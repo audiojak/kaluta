@@ -1025,6 +1025,12 @@ extension AppModel {
         case (_, .conversation):
             withAnimation(Self.itemMotion) { session.showsConversation.toggle() }
         case (_, .skip):
+            // The only item left: there is nothing to go on to, so the set
+            // ends with it undecided (spec §14.13).
+            if session.onLastItem {
+                await finishWorkflow()
+                return
+            }
             session.exit = .up
             if let core, let set = try? await core.skipWorkflowItem(set: session.workflowSet.id, key: item.key) {
                 await show(set, in: session)

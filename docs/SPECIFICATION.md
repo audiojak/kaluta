@@ -4841,7 +4841,11 @@ that day.
   one lighter.
 - **The set** is fixed on entry. Mail that arrives meanwhile waits: the
   end says "3 new arrived while you worked" and offers to start on them.
-  **Skip** (S) moves the current item to the end of the set. What was
+  **Skip** (S) moves the current item to the end of the set; on the
+  only item left it ends the set, which says "1 left for later" and
+  leaves the item undecided: a Triage conversation stays in the Inbox,
+  and elsewhere the item is in the workflow's next set (amended
+  2026-11-27). What was
   handled meanwhile, in Gmail or elsewhere in Kaluta, leaves it as *Done
   elsewhere* when the set resumes and after each decision: in Triage and
   Replies a conversation out of the Inbox or whose latest message is the

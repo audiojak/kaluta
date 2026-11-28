@@ -168,6 +168,8 @@ final class WorkflowSession {
     var items: [WorkflowItem] { workflowSet.items }
     var current: WorkflowItem? { workflowSet.items.first { $0.decision == nil } }
     var decided: Int { workflowSet.items.count { $0.decision != nil } }
+    /// One item is left undecided: Skip has nothing to go on to.
+    var onLastItem: Bool { total - decided == 1 }
     var total: Int { workflowSet.items.count }
     var isFinished: Bool { score != nil }
 
