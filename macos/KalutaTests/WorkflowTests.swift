@@ -244,6 +244,24 @@ struct WorkflowTests {
         #expect(session.progress == "3 of 3")
     }
 
+    /// Skip moves an item to the end; with one item left there is no end
+    /// to move it to, so the set ends and says what it left.
+    @Test func skippingTheLastItemEndsTheSetAndSaysWhatIsLeft() {
+        func session(decided: Int) -> WorkflowSession {
+            let items = ["thread:a", "thread:b", "thread:c"].enumerated().map { i, key in
+                WorkflowItem(key: key, threadId: String(key.dropFirst(7)), taskId: nil, decision: i < decided ? "archive" : nil)
+            }
+            return WorkflowSession(set: WorkflowSet(id: 1, kind: .triage, items: items, startedAt: 0, resumed: false))
+        }
+        #expect(!session(decided: 1).onLastItem, "two left: Skip goes on to the other")
+        let last = session(decided: 2)
+        #expect(last.onLastItem)
+        last.score = WorkflowScore(kind: .triage, decided: 2, items: 3, millis: 9_000, counts: [])
+        #expect(WorkflowEndView.headline(last) == "1 left for later.")
+        last.score = WorkflowScore(kind: .triage, decided: 3, items: 3, millis: 9_000, counts: [])
+        #expect(WorkflowEndView.headline(last) == "Everything new is decided.")
+    }
+
     @Test func aMissingSuggestionSaysWhyOnceItIsKnown() {
         #expect(TriageSuggestionLine.missing(looked: false, agentReady: true) == nil, "not looked up yet: nothing")
         #expect(TriageSuggestionLine.missing(looked: true, agentReady: true) == "Kaluta has not looked at this one yet")

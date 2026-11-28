@@ -1206,6 +1206,8 @@ struct WorkflowEndView: View {
 
     static func headline(_ session: WorkflowSession) -> String {
         guard session.total > 0 else { return "Nothing waiting here." }
+        // Ended by skipping what was left: not everything is decided.
+        if let left = leftForLater(session.score) { return left }
         switch session.kind {
         case .triage: return "Everything new is decided."
         case .tasks: return "Today's tasks are done."
@@ -1215,6 +1217,14 @@ struct WorkflowEndView: View {
         case .teach: return "Every proposal is decided."
         default: return "All done."
         }
+    }
+
+    /// The headline of a set ended with items skipped; nil when every item
+    /// was decided.
+    static func leftForLater(_ score: WorkflowScore?) -> String? {
+        guard let score, score.items > score.decided else { return nil }
+        let left = score.items - score.decided
+        return "\(left) left for later."
     }
 
     static func subline(_ score: WorkflowScore?) -> String? {
