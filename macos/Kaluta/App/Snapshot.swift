@@ -553,6 +553,13 @@ enum Snapshot {
                     if let file = defaults.string(forKey: "KalutaSnapshotWorkflowAttach") {
                         model.workflowSession?.writer?.attach([URL(filePath: file)])
                     }
+                    // -KalutaSnapshotWorkflowCc <name>: the Cc line open,
+                    // with one person copied and this being typed.
+                    if let typed = defaults.string(forKey: "KalutaSnapshotWorkflowCc") {
+                        await model.performWorkflow(.addCc)
+                        model.workflowSession?.writer?.addCc(AddressInfo(name: "Jenn Park", email: "jenn@example.com"))
+                        model.workflowSession?.writer?.ccText = typed
+                    }
                 }
             }
             if let kind = defaults.string(forKey: "KalutaSnapshotFeedback").flatMap(FeedbackKind.init(rawValue:)),

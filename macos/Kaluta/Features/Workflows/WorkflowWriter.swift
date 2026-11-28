@@ -43,6 +43,13 @@ final class WorkflowWriter {
     /// Whom a forward goes to, and the name or address being typed.
     private(set) var recipients: [AddressInfo] = []
     var recipientText = ""
+    /// People the user copies on the reply (⇧⌘C), besides whoever the
+    /// reply already goes to, and the name or address being typed.
+    private(set) var cc: [AddressInfo] = []
+    var ccText = ""
+    /// The Cc line is open; each ask for it (⇧⌘C again) takes the keyboard.
+    private(set) var showsCc = false
+    private(set) var ccAsked = 0
     /// The email being answered, as read on screen.
     let email: String
     let questions: [String]
@@ -149,6 +156,50 @@ final class WorkflowWriter {
         addRecipient(address)
         recipientText = ""
         return true
+    }
+
+    /// Open the Cc line (⇧⌘C, *Add Cc*) and put the keyboard in it.
+    func askForCc() {
+        showsCc = true
+        ccAsked += 1
+    }
+
+    /// Close the Cc line when nobody is on it.
+    func closeCcIfEmpty() {
+        ccText = ""
+        if cc.isEmpty { showsCc = false }
+    }
+
+    /// Copy one more person (once per address).
+    func addCc(_ address: AddressInfo) {
+        guard !cc.contains(where: { $0.email.lowercased() == address.email.lowercased() }) else { return }
+        cc.append(address)
+        problem = nil
+    }
+
+    func removeCc(_ email: String) {
+        cc.removeAll { $0.email.lowercased() == email.lowercased() }
+    }
+
+    /// What was typed on the Cc line, as a person copied; false when it is
+    /// not an address (nothing typed is fine).
+    func takeTypedCc() -> Bool {
+        let typed = ccText.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else { return true }
+        guard let address = Self.address(from: typed) else {
+            problem = "“\(typed)” is not an email address."
+            return false
+        }
+        addCc(address)
+        ccText = ""
+        return true
+    }
+
+    /// The reply's Cc with the people the user copied: after whoever is
+    /// copied already, and nobody twice (on To or on Cc).
+    static func copied(_ added: [AddressInfo], to: [AddressInfo], cc: [AddressInfo]) -> [AddressInfo] {
+        var seen = Set((to + cc).map { $0.email.lowercased() })
+        return cc + added.filter { seen.insert($0.email.lowercased()).inserted }
     }
 
     /// Send the forward: the note, then the email as it was sent, to the
@@ -523,9 +574,11 @@ final class WorkflowWriter {
     func send(model: AppModel, keepTask: Bool = false) async -> Bool {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard step == .final, !body.isEmpty, let core = model.core, let account = model.openAccountID else { return false }
+        guard takeTypedCc() else { return false }
         step = .sending
         do {
             var draft = try await core.replyDraft(to: messageID, all: replyAll)
+            draft.cc = Self.copied(cc, to: draft.to, cc: draft.cc)
             draft.bodyHtml = ComposerHTML.html(from: NSAttributedString(string: body,
                                                                          attributes: [.font: ComposerHTML.bodyFont]))
             draft.attachments = attachments
