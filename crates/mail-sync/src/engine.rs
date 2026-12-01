@@ -159,6 +159,15 @@ const FIXED_PHASES: usize = 5;
 /// The first priority of the window's own phases.
 const WINDOW_PRIORITY: u8 = 3;
 pub const BACKFILL_BATCH: usize = 50;
+/// New mail up to this many messages in one round comes through the API,
+/// which gives every label (Inbox categories included) in one call each.
+/// More than this is a catch-up (the Mac was asleep, the app was closed):
+/// it would spend the API's per-minute quota in seconds, so it goes over
+/// IMAP like a backfill (spec §7.4 amendment 2026-11-30).
+pub const API_CATCH_UP: usize = 20;
+/// A catch-up is fetched and stored this many messages at a time, newest
+/// first, so mail shows as it arrives.
+pub const CATCH_UP_BATCH: usize = 50;
 
 const KEY_CURSOR: &str = "history_cursor";
 const KEY_BOOTSTRAPPED: &str = "bootstrap_listed";
@@ -330,6 +339,21 @@ impl NewMail {
     }
 }
 
+/// Store messages the change history added; the ones worth announcing.
+fn upsert_new_mail(
+    tx: &mail_store::Transaction<'_>,
+    w: &mut MailWriter<'_>,
+    incoming: &[IncomingMessage],
+) -> mail_store::StoreResult<Vec<NewMail>> {
+    let mut new_mail = Vec::new();
+    for m in incoming {
+        let stored = tx.prepare_cached("SELECT 1 FROM messages WHERE gmail_id = ?1")?.exists([m.id.as_str()])?;
+        new_mail.extend(NewMail::from_incoming(m, stored));
+        w.upsert_message(m)?;
+    }
+    Ok(new_mail)
+}
+
 pub struct SyncEngine {
     provider: Arc<dyn MailProvider>,
     /// Where backfill gets bodies; REST unless a bulk source is set.
@@ -427,6 +451,42 @@ impl SyncEngine {
         ids: &[MessageId],
         priority: Priority,
     ) -> SyncResult<Vec<provider_api::FetchedMessage>> {
+        Ok(self.fetch_bodies_via(ids, priority).await?.0)
+    }
+
+    /// One batch of a long catch-up (spec §7.4 amendment 2026-11-30): over
+    /// IMAP like a backfill, and anything IMAP does not hold (a label
+    /// hidden from IMAP, mail not there yet) through the API, so new mail
+    /// is never dropped. Also says whether IMAP served.
+    async fn fetch_catch_up(&self, ids: &[MessageId]) -> SyncResult<(Vec<provider_api::FetchedMessage>, bool)> {
+        use crate::transport::{Job, Timer, Via};
+        let (mut fetched, via) = self.fetch_bodies_via(ids, Priority::Background).await?;
+        if via == Via::Api {
+            return Ok((fetched, false));
+        }
+        let have: BTreeSet<&MessageId> = fetched.iter().map(|m| &m.id).collect();
+        let missing: Vec<MessageId> = ids.iter().filter(|id| !have.contains(id)).cloned().collect();
+        if !missing.is_empty() {
+            let timer = Timer::start();
+            let rest = self.provider.fetch_messages(&missing, Priority::Background).await;
+            self.record_api(
+                &timer,
+                Job::Bodies,
+                "IMAP did not have these messages",
+                rest.as_ref().map_or(0, Vec::len),
+                rest.is_ok(),
+            );
+            fetched.extend(rest?);
+        }
+        Ok((fetched, true))
+    }
+
+    /// [`Self::fetch_bodies`], and which transport served.
+    async fn fetch_bodies_via(
+        &self,
+        ids: &[MessageId],
+        priority: Priority,
+    ) -> SyncResult<(Vec<provider_api::FetchedMessage>, crate::transport::Via)> {
         use crate::transport::{Job, Timer, Via};
         let source = self.backfill.read().unwrap_or_else(|e| e.into_inner()).clone();
         let reason = match self.imap_gate(source.as_ref()) {
@@ -436,7 +496,7 @@ impl SyncEngine {
                     Ok(v) => {
                         self.transport.imap_succeeded();
                         self.transport.record(timer.finish(Job::Bodies, Via::Imap, None, v.len(), true));
-                        return Ok(v);
+                        return Ok((v, Via::Imap));
                     }
                     Err(e) => self.imap_error(&e),
                 }
@@ -452,7 +512,7 @@ impl SyncEngine {
             result.as_ref().map_or(0, Vec::len),
             result.is_ok(),
         ));
-        Ok(result?)
+        Ok((result?, Via::Api))
     }
 
     /// Headers without bodies, when IMAP can give them cheaply; `None`
@@ -1276,13 +1336,7 @@ impl SyncEngine {
         };
 
         // Fetch every message added since the cursor (and any we are told
-        // about but do not have), then apply all changes in one transaction.
-        let mut to_fetch: BTreeSet<MessageId> = BTreeSet::new();
-        for change in &set.changes {
-            if let Change::MessageAdded { id, .. } = change {
-                to_fetch.insert(id.clone());
-            }
-        }
+        // about but do not have), newest first.
         let deleted: BTreeSet<MessageId> = set
             .changes
             .iter()
@@ -1291,14 +1345,57 @@ impl SyncEngine {
                 _ => None,
             })
             .collect();
-        to_fetch.retain(|id| !deleted.contains(id));
-        let fetch_ids: Vec<MessageId> = to_fetch.into_iter().collect();
-        let fetched = if fetch_ids.is_empty() {
-            vec![]
-        } else {
-            self.provider.fetch_messages(&fetch_ids, Priority::Background).await?
-        };
-        let incoming: Vec<_> = fetched.into_iter().map(to_incoming).collect();
+        let mut seen: BTreeSet<&MessageId> = BTreeSet::new();
+        let mut fetch_ids: Vec<MessageId> = Vec::new();
+        // The history is oldest first.
+        for change in set.changes.iter().rev() {
+            if let Change::MessageAdded { id, .. } = change
+                && !deleted.contains(id)
+                && seen.insert(id)
+            {
+                fetch_ids.push(id.clone());
+            }
+        }
+        // A handful of new messages come through the API. A long catch-up
+        // goes over IMAP in batches, each stored as it arrives; the cursor
+        // moves only with the last, so a round that fails part way is
+        // fetched again whole (stored messages are written over).
+        let catch_up = fetch_ids.len() > API_CATCH_UP;
+        let mut over_imap = false;
+        let mut report = IncrementalReport::default();
+        let mut fetched_ids: BTreeSet<String> = BTreeSet::new();
+        let mut incoming: Vec<IncomingMessage> = Vec::new();
+        let batches: Vec<&[MessageId]> = fetch_ids.chunks(CATCH_UP_BATCH).collect();
+        for (i, batch) in batches.iter().enumerate() {
+            let fetched = if catch_up {
+                let (fetched, imap) = self.fetch_catch_up(batch).await?;
+                over_imap |= imap;
+                fetched
+            } else {
+                self.provider.fetch_messages(batch, Priority::Background).await?
+            };
+            incoming = fetched.into_iter().map(to_incoming).collect();
+            fetched_ids.extend(incoming.iter().map(|m| m.id.0.clone()));
+            // The last batch is stored with the changes below.
+            if i + 1 == batches.len() {
+                break;
+            }
+            let batch_in = std::mem::take(&mut incoming);
+            let stored_labels = self.stored_labels();
+            let (changes, added, new_mail) = self
+                .db
+                .write(move |tx| {
+                    let mut w = MailWriter::new(tx)
+                        .with_sanitizer_version(mail_mime::SANITIZER_VERSION)
+                        .with_stored_labels(stored_labels);
+                    let new_mail = upsert_new_mail(tx, &mut w, &batch_in)?;
+                    Ok((w.finish()?, batch_in.len(), new_mail))
+                })
+                .await?;
+            report.added += added;
+            report.new_mail.extend(new_mail);
+            self.publish(&changes);
+        }
         let new_cursor = set.cursor.0.clone();
         let changes_in = set.changes;
 
@@ -1306,18 +1403,11 @@ impl SyncEngine {
         let (changes, report) = self
             .db
             .write(move |tx| {
-                let mut report = IncrementalReport::default();
                 let mut w = MailWriter::new(tx)
                     .with_sanitizer_version(mail_mime::SANITIZER_VERSION)
                     .with_stored_labels(stored_labels);
-                for m in &incoming {
-                    let stored =
-                        tx.prepare_cached("SELECT 1 FROM messages WHERE gmail_id = ?1")?.exists([m.id.as_str()])?;
-                    report.new_mail.extend(NewMail::from_incoming(m, stored));
-                    w.upsert_message(m)?;
-                    report.added += 1;
-                }
-                let fetched_ids: BTreeSet<&str> = incoming.iter().map(|m| m.id.as_str()).collect();
+                report.new_mail.extend(upsert_new_mail(tx, &mut w, &incoming)?);
+                report.added += incoming.len();
                 let mut unknown: Vec<MessageId> = Vec::new();
                 let mut external: Vec<(MessageId, Vec<LabelId>, bool)> = Vec::new();
                 for change in &changes_in {
@@ -1367,6 +1457,13 @@ impl SyncEngine {
         let (mut report, labeled) = report;
         report.external_label_changes = self.not_ours(labeled);
         self.publish(&changes);
+        // IMAP leaves Inbox categories out of a message's labels.
+        if over_imap && let Err(e) = self.sync_categories().await {
+            tracing::warn!(error = %e, "inbox categories not applied to the catch-up; retried on the next refresh");
+        }
+        if catch_up {
+            tracing::info!(messages = report.added, over_imap, "caught up on new mail");
+        }
         // Drafts are not in the history; a failure here waits for the next
         // round rather than failing this one.
         if let Err(e) = self.sync_drafts().await {
