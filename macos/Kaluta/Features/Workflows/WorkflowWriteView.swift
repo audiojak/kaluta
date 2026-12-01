@@ -92,6 +92,12 @@ struct WorkflowWriteView: View {
                         .keyboardShortcut("a", modifiers: [.command, .shift])
                         .hidden()
                 }
+                // ⇧⌘C from inside the text: copy someone on the reply.
+                if !writer.forwarding, writer.step == .say || writer.step == .final {
+                    Button("Add Cc") { perform(.addCc) } // no-help: hidden
+                        .keyboardShortcut("c", modifiers: [.command, .shift])
+                        .hidden()
+                }
                 if writer.step == .final {
                     Button("Hold these times") { perform(.holdTimes) } // no-help: hidden
                         .keyboardShortcut("h", modifiers: [.command, .shift])
@@ -327,6 +333,7 @@ struct WorkflowWriteView: View {
                      : "What you type is the email. Return starts a new line; ⌘Return sends it.")
                     .font(TypeRole.workflowContext).foregroundStyle(.secondary)
             }
+            whoItGoesTo
             HStack(alignment: .top, spacing: Space.m) {
                 TextField("Type it, or dictate it", text: $writer.field, selection: $sayCursor, axis: .vertical)
                     .font(TypeRole.workflowContent)
@@ -473,15 +480,51 @@ struct WorkflowWriteView: View {
         }
     }
 
+    /// Who the reply goes to, and the people the user copies on it: *Add
+    /// Cc* (⇧⌘C) opens a line for names, as Forward's To.
+    @ViewBuilder private var whoItGoesTo: some View {
+        if !writer.forwarding {
+            VStack(alignment: .leading, spacing: Space.s) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                    if let to = recipients, !to.isEmpty {
+                        Text("To: \(to)")
+                            .font(TypeRole.workflowContext)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .accessibilityLabel("It goes to \(to)")
+                    }
+                    if !writer.showsCc {
+                        Button { perform(.addCc) } label: {
+                            HStack(spacing: Space.s) {
+                                Text("Add Cc")
+                                Keycap(key: "⇧⌘C")
+                            }
+                        }
+                        .buttonStyle(.link)
+                        .hoverHelp("Copy someone on this reply (⇧⌘C)")
+                    }
+                }
+                if writer.showsCc {
+                    WorkflowCcField(writer: writer, kind: session.kind) { backToTheWords() }
+                }
+            }
+        }
+    }
+
+    /// From the Cc line back to what is being written.
+    private func backToTheWords() {
+        Task { @MainActor in
+            for _ in 0..<8 {
+                if writer.step == .final { textFocused = true } else { fieldFocused = true }
+                try? await Task.sleep(for: .milliseconds(50))
+                if textFocused || fieldFocused { return }
+            }
+        }
+    }
+
     private var finalEmail: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            if let to = recipients, !to.isEmpty {
-                Text("To: \(to)")
-                    .font(TypeRole.workflowContext)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .accessibilityLabel("It goes to \(to)")
-            }
+            whoItGoesTo
             HStack(spacing: Space.m) {
                 Text(Self.saidLine(writer.said))
                     .font(TypeRole.workflowContext)

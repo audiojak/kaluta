@@ -226,6 +226,7 @@
 		E58279C3E1F8AF3953F1F217 /* agent-system-prompt.md in Resources */ = {isa = PBXBuildFile; fileRef = 4BA81684911B5A3A24F963AC /* agent-system-prompt.md */; };
 		E59248C9EE4B55B257E87189 /* ContactSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F840EC2E124E438F6A1D410 /* ContactSheets.swift */; };
 		E5FB9EEABFFC706B0807F4E2 /* EmbeddingIndexer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0468D45ABEDC6787483C73A7 /* EmbeddingIndexer.swift */; };
+		E62E5FD5B3F188F6D892D8D6 /* WorkflowCcField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26C5B85E0B37DA53D97DFAC0 /* WorkflowCcField.swift */; };
 		E6346BD88E191F6B0B72CD02 /* AccountSwitchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 495AB4CE21DE1F03F1E594A9 /* AccountSwitchTests.swift */; };
 		E6D38ED067644A4350FED4B2 /* TipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB4CD90B7656ACB4E75E1C12 /* TipTests.swift */; };
 		E8D90219BD75CCFE30593EAE /* MessageWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD65AAA17530F1FCA5EBDEE5 /* MessageWebView.swift */; };
@@ -328,6 +329,7 @@
 		233F7CCB32B5A6AF7F1C0EA9 /* ReviewMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewMode.swift; sourceTree = "<group>"; };
 		23EECBC93DDEB4FB81F0E632 /* ActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionTests.swift; sourceTree = "<group>"; };
 		2601FF67062FD014F26B2F81 /* RichTextCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichTextCommands.swift; sourceTree = "<group>"; };
+		26C5B85E0B37DA53D97DFAC0 /* WorkflowCcField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkflowCcField.swift; sourceTree = "<group>"; };
 		270EA7FF62555DF87314CDDE /* AttachmentStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentStrip.swift; sourceTree = "<group>"; };
 		297977E7C2BB58CB399414A2 /* WorkflowTaskForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkflowTaskForm.swift; sourceTree = "<group>"; };
 		2AD5AD309FC75125E8B5FCB8 /* LinkSafety.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkSafety.swift; sourceTree = "<group>"; };
@@ -1088,6 +1090,7 @@
 				6C90AAC01B5C353EC82F3694 /* InboxTidyCard.swift */,
 				E83AAF6B20A125F9CFDADC3B /* StartScreenView.swift */,
 				739E07DF5DB114C7564F2B06 /* TeachItemView.swift */,
+				26C5B85E0B37DA53D97DFAC0 /* WorkflowCcField.swift */,
 				5C3DDA153B2D81B9B9451397 /* WorkflowCommand.swift */,
 				D54C810D6E812DF274D182FF /* WorkflowHostView.swift */,
 				A39C2F1BC79FAA09D06134C2 /* WorkflowKeysView.swift */,
@@ -1550,6 +1553,7 @@
 				6A4C3172D6A58203F1F2C40C /* WindowCapture.swift in Sources */,
 				EFA2A992B4DBEF4224B9C592 /* WordDiff.swift in Sources */,
 				2314086CE01E31EC9915BB37 /* Workflow.swift in Sources */,
+				E62E5FD5B3F188F6D892D8D6 /* WorkflowCcField.swift in Sources */,
 				FA6C347680C90D3CF8BEACF7 /* WorkflowCommand.swift in Sources */,
 				0668AB77C7EBD22BD43E76F8 /* WorkflowHostView.swift in Sources */,
 				A3E8E7EB87113BE85556E40E /* WorkflowKeysView.swift in Sources */,

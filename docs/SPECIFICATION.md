@@ -5012,6 +5012,16 @@ are looked for as each account opens.
   them) and quick changes (Shorter, Warmer, *Tell Kaluta what to
   change…*); and Send. The same holds outside workflows (§10.4,
   amended; files amended 2026-10-26).
+- **Copying someone on a reply** *(amendment 2026-11-28, from the
+  user's use: there was no way to Cc from a workflow)*. Where a reply
+  is typed or read before sending (*What do you want to say?* and the
+  editable email), a line says who it goes to, with *Add Cc* (⇧⌘C)
+  beside it. That opens a Cc line as Forward's To: names from the
+  mailbox as they are typed (↑↓ or Tab, Return to choose), each person
+  a removable chip. Return or Tab with nothing typed, or Esc, goes back
+  to the email, and a line with nobody on it closes. The people added
+  are copied after whoever the reply copies already, nobody twice. A
+  forward has its own To and no Cc line.
 - **What the user tells Kaluta is evidence.** A direction ("fine on the
   cap, keep 30 days") is recorded with the composition (ADR 0013, the
   user's instruction) and read by the daily review (§14.10) as it reads

@@ -67,6 +67,8 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
     case skipQuestion
     /// A file to go with the email (the final screen).
     case attach
+    /// Copy someone on the reply (⇧⌘C): the Cc line.
+    case addCc
     /// Hold the times the email offers on the user's calendar (⇧⌘H).
     case holdTimes
     /// M: write or change the task's note (Tasks).
@@ -122,6 +124,7 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
         case .tellKaluta: "/"
         case .skipQuestion: "⇧Return"
         case .attach: "⇧⌘A"
+        case .addCc: "⇧⌘C"
         case .holdTimes: "⇧⌘H"
         case .note: "M"
         case .back: "Esc"
@@ -158,6 +161,7 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
         if modifiers == .command, characters.lowercased() == "g" { return .firstPass }
         if modifiers == [.command, .shift], characters.lowercased() == "m" { return .ownWords }
         if modifiers == [.command, .shift], characters.lowercased() == "a" { return .attach }
+        if modifiers == [.command, .shift], characters.lowercased() == "c" { return .addCc }
         if modifiers == [.command, .shift], characters.lowercased() == "h" { return .holdTimes }
         guard modifiers.isDisjoint(with: [.command, .control, .option]),
               let c = characters.lowercased().first, characters.count == 1 else { return nil }
@@ -221,6 +225,7 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
         case .tellKaluta: "Tell Kaluta what to say"
         case .skipQuestion: "Skip the question"
         case .attach: "Attach a file"
+        case .addCc: "Add Cc"
         case .holdTimes: "Hold these times"
         case .note: "Add a note"
         case .ownWords: "Write it myself"

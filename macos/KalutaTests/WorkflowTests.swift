@@ -40,6 +40,7 @@ struct WorkflowTests {
             (KeyEquivalent("e"), "e", [.command, .shift], nil),
             (KeyEquivalent("m"), "m", [.command, .shift], .ownWords),
             (KeyEquivalent("a"), "a", [.command, .shift], .attach),
+            (KeyEquivalent("c"), "c", [.command, .shift], .addCc),
             (KeyEquivalent("m"), "m", [], .note),
             (KeyEquivalent("x"), "x", [], nil),
         ]
@@ -260,6 +261,33 @@ struct WorkflowTests {
         #expect(WorkflowEndView.headline(last) == "1 left for later.")
         last.score = WorkflowScore(kind: .triage, decided: 3, items: 3, millis: 9_000, counts: [])
         #expect(WorkflowEndView.headline(last) == "Everything new is decided.")
+    }
+
+    /// A reply copies the people the user adds (⇧⌘C), once each, after
+    /// whoever the reply copies already.
+    @Test func aReplyCopiesThePeopleAdded() {
+        let writer = WorkflowWriter(threadID: "t", messageID: "m", replyAll: false, taskID: nil, email: "Can you come?")
+        #expect(WorkflowCommand.addCc.keyLabel == "⇧⌘C" && WorkflowCommand.addCc.title(in: .triage) == "Add Cc")
+        writer.askForCc()
+        writer.ccText = "not an address"
+        #expect(!writer.takeTypedCc() && writer.cc.isEmpty)
+        writer.ccText = "Jenn Park <jenn@example.com>"
+        #expect(writer.takeTypedCc() && writer.ccText.isEmpty)
+        writer.addCc(AddressInfo(name: nil, email: "JENN@example.com"))
+        #expect(writer.cc.map(\.email) == ["jenn@example.com"], "once per address")
+        // Nothing typed is fine; an empty line closes, one with people stays.
+        #expect(writer.takeTypedCc())
+        writer.closeCcIfEmpty()
+        #expect(writer.showsCc)
+        writer.removeCc("jenn@example.com")
+        writer.closeCcIfEmpty()
+        #expect(!writer.showsCc)
+        // On the draft: after its own Cc, and nobody already on To or Cc.
+        let david = AddressInfo(name: "David", email: "david@example.com")
+        let sam = AddressInfo(name: nil, email: "sam@example.com")
+        let jenn = AddressInfo(name: "Jenn Park", email: "jenn@example.com")
+        let copied = WorkflowWriter.copied([jenn, david, AddressInfo(name: nil, email: "Sam@example.com")], to: [david], cc: [sam])
+        #expect(copied.map(\.email) == ["sam@example.com", "jenn@example.com"])
     }
 
     @Test func aMissingSuggestionSaysWhyOnceItIsKnown() {
@@ -689,6 +717,11 @@ struct WorkflowTests {
         #expect(!model.workflowActions().contains { $0.command == .ownWords })
         await model.performWorkflow(.attach)
         #expect(writer.choosingFiles)
+        // Someone is copied from here too (⇧⌘C, Add Cc on the To line).
+        #expect(model.workflowActions().contains { $0.command == .addCc && !$0.shown })
+        #expect(!writer.showsCc)
+        await model.performWorkflow(.addCc)
+        #expect(writer.showsCc)
         #expect(!model.workflowActions().contains { $0.command == .primary }, "Return is the field's new line")
     }
 
