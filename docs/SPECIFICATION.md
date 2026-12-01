@@ -1108,6 +1108,22 @@ catch-up that fails part way is fetched again whole. Tested against the
 fakes (`a_long_catch_up_comes_over_imap_in_batches_newest_first` and its
 neighbours in `crates/mail-sync/tests/sync.rs`).
 
+*Stale mail (amended 2026-11-30).* The engine records when a round for new
+mail last went through (`sync_state` `mail_checked_at`; in the sync
+diagnostics as `last_checked`). When that is more than 15 minutes ago for
+the open account, the Dashboard and every workflow show a band above their
+content: "Mail was last checked on Saturday at 12:57 PM", then what is
+happening about it (checking now; the provider asked Kaluta to wait, with
+the countdown; this Mac is offline; sync is paused; sign in again) and
+"What is here may be out of date or already answered." The sidebar's sync
+footer is out of sight in both places, and a workflow may be offering an
+email that was answered elsewhere since. The band waits three seconds
+before it shows, so a Mac that wakes and checks at once does not flash it,
+and goes as soon as a round goes through. Not before an account's first
+round, which says it is downloading. On the Dashboard the sign-in notice
+takes its place. It does not yet cover the other accounts, and a workflow's
+set is not rebuilt when the catch-up ends.
+
 *Record.* Every operation is recorded (job, transport, why the API, time,
 items, success; the last 200 per account) and shown in the Sync Debugger
 (§14.7a).

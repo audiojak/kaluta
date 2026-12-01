@@ -84,6 +84,9 @@ pub struct SyncDiagnostics {
     pub imap_capabilities: Vec<String>,
     /// IMAP bytes per day before the API takes over.
     pub imap_budget_bytes: u64,
+    /// When a round for new mail last went through (Unix ms); `None`
+    /// before the first, and when not syncing.
+    pub last_checked: Option<i64>,
 }
 
 /// One job measured one way (the Sync Debugger's comparison).
@@ -865,6 +868,13 @@ impl Core {
                 ..Default::default()
             };
         };
+        let last_checked = {
+            let service = service.clone();
+            runtime::run(async move { service.engine().last_checked().await.map_err(CoreError::from) })
+                .await
+                .ok()
+                .flatten()
+        };
         let snap = service.engine().transport_snapshot();
         let op = |r: &mail_sync::transport::OpRecord| TransportOp {
             job: r.job.name().to_owned(),
@@ -885,6 +895,7 @@ impl Core {
             recent: snap.recent.iter().map(op).collect(),
             imap_capabilities,
             imap_budget_bytes,
+            last_checked,
         }
     }
 

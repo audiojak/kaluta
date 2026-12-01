@@ -40,7 +40,8 @@ struct SyncDebuggerTests {
         var d = SyncDiagnostics(syncing: true,
                                 backfill: BackfillStatus(transport: "imap", imapBytesToday: 0, storedMessages: 0),
                                 breakerOpenUntil: nil, consecutiveImapFailures: 0, lastImapError: nil,
-                                latestByJob: [], recent: [], imapCapabilities: [], imapBudgetBytes: 0)
+                                latestByJob: [], recent: [], imapCapabilities: [], imapBudgetBytes: 0,
+                                lastChecked: nil)
         #expect(SyncDebugger.breaker(d) == "Closed")
         d.consecutiveImapFailures = 3
         let now = Date(timeIntervalSince1970: 1_000)

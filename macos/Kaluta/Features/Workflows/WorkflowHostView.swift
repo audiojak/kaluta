@@ -21,6 +21,10 @@ struct WorkflowHostView: View {
                 model.leaveWorkflow()
             }
             WorkflowProgress(kind: session.kind, decided: session.decided, total: session.total)
+            // The sidebar's sync footer is out of sight here.
+            if let since = model.staleMailSince, !session.isFinished {
+                StaleMailNotice(checkedAt: since)
+            }
             HStack(spacing: 0) {
             // Tasks: today's set beside the task, done ones ticked.
             // Writing needs the room: the rail steps aside meanwhile.

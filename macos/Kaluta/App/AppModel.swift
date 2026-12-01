@@ -360,6 +360,45 @@ final class AppModel {
         return nil
     }
     @ObservationIgnored private var transportCheckedAt: Date = .distantPast
+    /// When mail was last checked, while that is long enough ago that what
+    /// is shown may be out of date (`StaleMailNotice`); nil otherwise.
+    private(set) var staleMailSince: Date?
+    @ObservationIgnored private var staleMailTask: Task<Void, Never>?
+    /// A round for new mail usually ends within this: the notice waits, so
+    /// it does not flash each time the Mac wakes.
+    static let staleMailDelay: Duration = .seconds(3)
+
+    /// Show or clear the stale-mail notice for when mail was last checked.
+    private func noteMailChecked(_ checkedAt: Date?, confirmed: Bool = false) {
+        guard StaleMailNotice.isStale(checkedAt: checkedAt, now: .now), let checkedAt else {
+            staleMailTask?.cancel()
+            staleMailTask = nil
+            if staleMailSince != nil { staleMailSince = nil }
+            return
+        }
+        if staleMailSince != nil || confirmed {
+            if staleMailSince != checkedAt { staleMailSince = checkedAt }
+            return
+        }
+        guard staleMailTask == nil, let core, let id = openAccountID else { return }
+        staleMailTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.staleMailDelay)
+            guard !Task.isCancelled else { return }
+            let diagnostics = await core.syncDiagnostics(id)
+            guard !Task.isCancelled, let self, self.openAccountID == id else { return }
+            self.staleMailTask = nil
+            self.noteMailChecked(Self.date(ms: diagnostics.lastChecked), confirmed: true)
+        }
+    }
+
+    private static func date(ms: Int64?) -> Date? {
+        ms.map { Date(timeIntervalSince1970: TimeInterval($0) / 1_000) }
+    }
+
+    /// For snapshots and tests: as if mail was last checked then.
+    func showStaleMail(since: Date?) {
+        staleMailSince = since
+    }
     /// Set when Google rejected the stored credentials; shows a banner.
     private(set) var needsReauthentication = false
     /// Why a sign-in is needed, so Settings can say what happened.
@@ -771,6 +810,7 @@ final class AppModel {
             reauthenticationReason = nil
             backfillTransport = nil
             syncPausedUntil = nil
+            noteMailChecked(nil)
             cancelChecking()
             if core.isAgent(accountID) { Task { await refreshAgentPlan(accountID) } }
             await refreshFailedSends()
@@ -1130,7 +1170,10 @@ final class AppModel {
 
     /// Re-read the backfill transport at most every few seconds.
     private func refreshTransport(force: Bool = false) {
-        guard let core, let id = openAccountID, force || Date().timeIntervalSince(transportCheckedAt) > 5 else { return }
+        // While mail is out of date every status change is read, so the
+        // notice goes as soon as a round goes through.
+        guard let core, let id = openAccountID,
+              force || staleMailSince != nil || Date().timeIntervalSince(transportCheckedAt) > 5 else { return }
         transportCheckedAt = Date()
         Task {
             let diagnostics = await core.syncDiagnostics(id)
@@ -1138,6 +1181,7 @@ final class AppModel {
             if backfillTransport != diagnostics.backfill.transport { backfillTransport = diagnostics.backfill.transport }
             let note = Self.transportNote(diagnostics)
             if transportNote != note { transportNote = note }
+            noteMailChecked(Self.date(ms: diagnostics.lastChecked))
         }
     }
 

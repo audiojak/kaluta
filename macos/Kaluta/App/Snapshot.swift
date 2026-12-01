@@ -538,6 +538,11 @@ enum Snapshot {
             // -KalutaDemoWorkflows YES; the Dashboard needs only that.
             let workflows: [String: WorkflowKind] = ["triage": .triage, "replies": .replies, "tasks": .tasks,
                                                      "waiting": .waiting, "reading": .reading, "teach": .teach]
+            // -KalutaSnapshotStaleMail <hours>: as if mail was last checked
+            // that long ago (the Dashboard's and a workflow's notice).
+            if defaults.object(forKey: "KalutaSnapshotStaleMail") != nil, let model = delegate.model {
+                model.showStaleMail(since: Date(timeIntervalSinceNow: -defaults.double(forKey: "KalutaSnapshotStaleMail") * 3_600))
+            }
             if let kind = defaults.string(forKey: "KalutaSnapshotWorkflow").flatMap({ workflows[$0] }),
                let model = delegate.model {
                 // Awaited: its set is fixed when this returns, and the
