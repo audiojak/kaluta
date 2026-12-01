@@ -19,6 +19,10 @@ struct StartScreenView: View {
                     StaleMailNotice(checkedAt: since)
                         .clipShape(RoundedRectangle(cornerRadius: Radius.panel))
                 }
+                if let why = model.agentWaiting {
+                    AgentWaitingNotice(why: why)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.panel))
+                }
                 header(overview)
                 if let overview, let next = overview.next,
                    let summary = overview.workflows.first(where: { $0.kind == next }) {

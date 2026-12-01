@@ -2039,6 +2039,22 @@ ids are left out. The Tasks, Writing Guide and Facts pages name no list.
 The visible ids are references like the rest and do not change the
 session's scope (§10.3).
 
+### 9.9 Background work waiting for an agent
+
+*(Added 2026-12-01.)* When the
+background jobs (§14.13: suggestions, answers written ahead, learning)
+cannot run because the agent chosen for them is not ready, the reason was
+only logged, and showed in the app only as a paused run in the Writing
+Guide and as "Kaluta has not looked at this one yet" on a workflow's item.
+The core now keeps the reason per account and gives it in the workflow
+overview (`agent_waiting`); the Dashboard and every workflow show a band:
+what is wrong in a few words ("Claude's sign-in has expired", "is not
+installed", "needs updating", "could not be reached"), that Kaluta is not
+looking at new mail ahead of the user until it is connected again, and
+*Agent Settings…*. It goes when a look by the jobs runs. In a workflow
+it is as it was when the workflow opened, since the jobs wait while one
+is open.
+
 ---
 
 ## 10. MCP Server and Permission Engine

@@ -98,15 +98,32 @@ impl Core {
         let core = self.clone();
         let scoped = account.clone();
         let job = runtime::runtime().spawn(crate::registry::scoped(Some(account.clone()), async move {
-            if let Err(e) = core.run_jobs(jobs).await {
-                tracing::warn!(error = %e, "workflow jobs waiting");
-                if e.kind() == ErrorKind::Agent {
-                    core.agents
-                        .workflow_job_retry
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .insert(scoped, mail_sync::now_millis() + RETRY_MS);
+            let waiting = match core.run_jobs(jobs).await {
+                Ok(()) => None,
+                Err(e) => {
+                    tracing::warn!(error = %e, "workflow jobs waiting");
+                    (e.kind() == ErrorKind::Agent).then(|| e.to_string())
                 }
+            };
+            if waiting.is_some() {
+                core.agents
+                    .workflow_job_retry
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(scoped.clone(), mail_sync::now_millis() + RETRY_MS);
+            }
+            // The app says why nothing is being prepared, and when it is again.
+            let changed = {
+                let mut all = core.agents.workflow_jobs_waiting.lock().unwrap_or_else(|e| e.into_inner());
+                let before = all.get(&scoped).cloned();
+                match &waiting {
+                    Some(why) => all.insert(scoped, why.clone()),
+                    None => all.remove(&scoped),
+                };
+                before != waiting
+            };
+            if changed {
+                core.account_events().emit(CoreEvent::WorkflowsChanged);
             }
         }));
         running.insert(account, job);
@@ -270,9 +287,16 @@ pub(crate) mod tests {
         core.set_workflow_open(false);
 
         // Batch by batch until the cap of seven: 3, 3, 1.
+        core.agents
+            .workflow_jobs_waiting
+            .lock()
+            .unwrap()
+            .insert(core.effective_account_id().unwrap(), "was waiting".into());
         rt(core.run_jobs_tick(TEST_JOBS, mail_sync::now_millis()));
         wait(core);
         assert_eq!(items(core), 7);
+        // A look that ran clears what an earlier one was waiting for.
+        assert_eq!(rt(core.workflow_overview()).unwrap().agent_waiting, None);
         assert_eq!(PENDING.load(Ordering::SeqCst), 3, "the rest waits for tomorrow");
         assert_eq!(*BUDGETS.lock().unwrap(), vec![7, 4, 1]);
 
@@ -281,5 +305,26 @@ pub(crate) mod tests {
         wait(core);
         assert_eq!(items(core), 7);
         assert_eq!(BUDGETS.lock().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn jobs_waiting_for_an_agent_say_why_on_the_dashboard() {
+        use agent_api::AgentStatus;
+        let s = crate::guide::tests::demo("workflow-jobs-waiting");
+        let core = &s.1;
+        stop_scheduler(core);
+        core.debug_use_agents_with(
+            AgentStatus::Error { message: "Failed to authenticate: OAuth session expired".into() },
+            AgentStatus::NotInstalled,
+        );
+        learned(core);
+        settled(core);
+        core.set_workflow_jobs_on(true);
+        assert_eq!(rt(core.workflow_overview()).unwrap().agent_waiting, None, "nothing has been tried");
+
+        rt(core.run_jobs_tick(TEST_JOBS, mail_sync::now_millis()));
+        wait(core);
+        let why = rt(core.workflow_overview()).unwrap().agent_waiting.expect("the Dashboard can say why");
+        assert!(why.starts_with("Claude could not be checked (Failed to authenticate"), "{why}");
     }
 }
