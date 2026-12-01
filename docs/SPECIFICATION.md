@@ -1108,6 +1108,18 @@ catch-up that fails part way is fetched again whole. Tested against the
 fakes (`a_long_catch_up_comes_over_imap_in_batches_newest_first` and its
 neighbours in `crates/mail-sync/tests/sync.rs`).
 
+*Finding new mail over IMAP (amended 2026-12-01).* IMAP fetches by UID, so
+the source keeps a map from Gmail's message ids to UIDs. Reading it whole
+(`UID FETCH 1:*` in every folder) takes minutes in a large mailbox, and
+the first catch-up after the amendment above waited for it at launch with
+"Checking for New Mail" showing throughout. For ids the map does not hold,
+the source now looks where new mail is: the last 5,000 UIDs of All Mail
+(from the folder's `UIDNEXT`) and the Drafts, Spam and Trash folders
+whole. The whole map is read only when an id is older than everything
+looked at, as a backfill's are. A search's results (listing a phase,
+Inbox categories) are resolved by asking for those UIDs, up to 10,000;
+beyond that the whole map is read.
+
 *Stale mail (amended 2026-11-30).* The engine records when a round for new
 mail last went through (`sync_state` `mail_checked_at`; in the sync
 diagnostics as `last_checked`). When that is more than 15 minutes ago for

@@ -158,6 +158,32 @@ struct State {
     names: HashMap<Folder, String>,
     /// X-GM-MSGID → where it is.
     map: HashMap<u64, Located>,
+    /// All Mail's next UID, from when it was last opened: new mail sits
+    /// just below it.
+    uid_next: Option<u32>,
+}
+
+/// How far back from the end of All Mail new mail is looked for before
+/// the whole mailbox's ids are read.
+const RECENT_UIDS: u32 = 5_000;
+/// A search with more results than this not in the map reads the whole
+/// map instead of asking for them.
+const LIST_RESOLVE_MAX: usize = 10_000;
+/// UIDs named in one command.
+const UID_SET: usize = 500;
+
+/// What an id-map row says.
+fn located(attrs: &[AttributeValue<'_>], folder: Folder) -> Option<(u64, Located)> {
+    let (mut uid, mut msgid, mut size) = (None, None, 0);
+    for a in attrs {
+        match a {
+            AttributeValue::Uid(u) => uid = Some(*u),
+            AttributeValue::GmailMsgId(m) => msgid = Some(*m),
+            AttributeValue::Rfc822Size(s) => size = *s,
+            _ => {}
+        }
+    }
+    Some((msgid?, Located { folder, uid: uid?, size }))
 }
 
 impl State {
@@ -180,8 +206,11 @@ impl State {
         }
         let name = self.names.get(&folder).cloned().unwrap_or_else(|| folder.default_name().to_owned());
         match tokio::time::timeout(IO_TIMEOUT, session.examine(&name)).await {
-            Ok(Ok(_)) => {
+            Ok(Ok(mailbox)) => {
                 self.selected = Some(folder);
+                if folder == Folder::AllMail {
+                    self.uid_next = mailbox.uid_next;
+                }
                 Ok(true)
             }
             Ok(Err(async_imap::error::Error::No(_))) if folder != Folder::AllMail => {
@@ -202,17 +231,8 @@ impl State {
                 continue;
             }
             for_each_fetch(session, "UID FETCH 1:* (UID X-GM-MSGID RFC822.SIZE)", |attrs| {
-                let (mut uid, mut msgid, mut size) = (None, None, 0);
-                for a in attrs {
-                    match a {
-                        AttributeValue::Uid(u) => uid = Some(*u),
-                        AttributeValue::GmailMsgId(m) => msgid = Some(*m),
-                        AttributeValue::Rfc822Size(s) => size = *s,
-                        _ => {}
-                    }
-                }
-                if let (Some(uid), Some(msgid)) = (uid, msgid) {
-                    map.entry(msgid).or_insert(Located { folder, uid, size });
+                if let Some((msgid, at)) = located(attrs, folder) {
+                    map.entry(msgid).or_insert(at);
                 }
             })
             .await
@@ -220,6 +240,61 @@ impl State {
         }
         tracing::debug!(messages = map.len(), "IMAP id map loaded");
         self.map = map;
+        Ok(())
+    }
+
+    /// Look for `wanted` where new mail is: the end of All Mail, and the
+    /// small folders whole. Reading every id in a large mailbox takes
+    /// minutes, and a round for new mail must not wait for it. `false`
+    /// when one of them may still be further back in All Mail (it is
+    /// older than everything looked at), so the whole map is needed.
+    async fn load_recent(&mut self, session: &mut Session, wanted: &[u64]) -> ProviderResult<bool> {
+        if !self.open(session, Folder::AllMail).await? {
+            return Ok(false);
+        }
+        let Some(next) = self.uid_next else { return Ok(false) };
+        let from = next.saturating_sub(RECENT_UIDS).max(1);
+        let mut found: Vec<(u64, Located)> = Vec::new();
+        for_each_fetch(session, &format!("UID FETCH {from}:* (UID X-GM-MSGID RFC822.SIZE)"), |attrs| {
+            found.extend(located(attrs, Folder::AllMail));
+        })
+        .await
+        .map_err(|e| ProviderError::Network(format!("IMAP recent ids: {e}")))?;
+        // Everything in All Mail was looked at, or everything from this id on.
+        let oldest = if from == 1 { 0 } else { found.iter().map(|(m, _)| *m).min().unwrap_or(u64::MAX) };
+        self.map.extend(found);
+        for folder in [Folder::Drafts, Folder::Spam, Folder::Trash] {
+            if !self.open(session, folder).await? {
+                continue;
+            }
+            let mut found: Vec<(u64, Located)> = Vec::new();
+            for_each_fetch(session, "UID FETCH 1:* (UID X-GM-MSGID RFC822.SIZE)", |attrs| {
+                found.extend(located(attrs, folder));
+            })
+            .await
+            .map_err(|e| ProviderError::Network(format!("IMAP recent ids: {e}")))?;
+            for (msgid, at) in found {
+                self.map.entry(msgid).or_insert(at);
+            }
+        }
+        Ok(wanted.iter().all(|m| self.map.contains_key(m) || *m >= oldest))
+    }
+
+    /// The ids of these UIDs in the open folder (a search's results),
+    /// without reading the rest of the mailbox.
+    async fn load_uids(&mut self, session: &mut Session, folder: Folder, uids: &[u32]) -> ProviderResult<()> {
+        for chunk in uids.chunks(UID_SET) {
+            let set = chunk.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+            let mut found: Vec<(u64, Located)> = Vec::new();
+            for_each_fetch(session, &format!("UID FETCH {set} (UID X-GM-MSGID RFC822.SIZE)"), |attrs| {
+                found.extend(located(attrs, folder));
+            })
+            .await
+            .map_err(|e| ProviderError::Network(format!("IMAP ids: {e}")))?;
+            for (msgid, at) in found {
+                self.map.entry(msgid).or_insert(at);
+            }
+        }
         Ok(())
     }
 }
@@ -450,18 +525,21 @@ impl ImapBackfill {
 impl BackfillSource for ImapBackfill {
     async fn fetch(&self, ids: &[MessageId]) -> ProviderResult<Vec<FetchedMessage>> {
         self.available().await?;
-        // Ids the map does not know yet: reload it once (new mail since).
+        // Ids the map does not know yet (new mail since): look where new
+        // mail is, and read the whole map only for one that may be older.
         let parsed: Vec<(MessageId, Option<u64>)> =
             ids.iter().map(|id| (id.clone(), u64::from_str_radix(id.as_str(), 16).ok())).collect();
-        let needs_map = {
-            let state = self.state.lock().await;
-            parsed.iter().any(|(_, m)| m.is_some_and(|m| !state.map.contains_key(&m)))
-        };
-        if needs_map {
+        {
             let mut state = self.state.lock().await;
-            let mut session = state.session(self).await?;
-            state.load_map(&mut session).await?;
-            state.session = Some(session);
+            let missing: Vec<u64> =
+                parsed.iter().filter_map(|(_, m)| *m).filter(|m| !state.map.contains_key(m)).collect();
+            if !missing.is_empty() {
+                let mut session = state.session(self).await?;
+                if !state.load_recent(&mut session, &missing).await? {
+                    state.load_map(&mut session).await?;
+                }
+                state.session = Some(session);
+            }
         }
         let (via_imap, via_rest) = {
             let state = self.state.lock().await;
@@ -574,8 +652,14 @@ impl BackfillSource for ImapBackfill {
             state.map.iter().filter(|(_, l)| l.folder == folder).map(|(m, l)| (l.uid, *m)).collect()
         };
         let mut by_uid = in_folder(&state);
-        if uids.iter().any(|u| !by_uid.contains_key(u)) {
-            state.load_map(&mut session).await?;
+        let missing: Vec<u32> = uids.iter().filter(|u| !by_uid.contains_key(u)).copied().collect();
+        if !missing.is_empty() {
+            // A few: ask for those. Most of a mailbox: read its map.
+            if missing.len() <= LIST_RESOLVE_MAX {
+                state.load_uids(&mut session, folder, &missing).await?;
+            } else {
+                state.load_map(&mut session).await?;
+            }
             by_uid = in_folder(&state);
         }
         state.session = Some(session);
