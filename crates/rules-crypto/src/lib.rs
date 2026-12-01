@@ -426,6 +426,19 @@ mod tests {
         assert_eq!(format!("{agent:?}"), "SecretKey(***)");
     }
 
+    /// RFC 7748 §6.1: a key stored by an older build still gives the same
+    /// public key, whatever version of the curve library is underneath.
+    #[test]
+    fn an_app_key_gives_the_standards_public_key() {
+        let hex = |s: &str| -> Vec<u8> {
+            (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+        };
+        let private = hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+        let public = hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a");
+        let app = AppKey::from_base64(&b64(&private)).unwrap();
+        assert_eq!(app.public_base64(), b64(&public));
+    }
+
     #[test]
     fn boxes_sealed_to_the_app_open_only_with_its_private_key_and_context() {
         let app = AppKey::generate();
