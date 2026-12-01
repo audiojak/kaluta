@@ -170,6 +170,10 @@ pub const API_CATCH_UP: usize = 20;
 pub const CATCH_UP_BATCH: usize = 50;
 
 const KEY_CURSOR: &str = "history_cursor";
+/// When a round for new mail last went through (Unix ms): what the app
+/// shows may be out of date when this is long ago (spec §7.4 amendment
+/// 2026-11-30, stale mail).
+const KEY_CHECKED: &str = "mail_checked_at";
 const KEY_BOOTSTRAPPED: &str = "bootstrap_listed";
 const KEY_EMAIL: &str = "account_email";
 pub const KEY_WINDOW: &str = "sync_window";
@@ -1444,6 +1448,7 @@ impl SyncEngine {
                 // backfill will fetch them with current labels.
                 queue::enqueue_urgent(tx, &unknown)?;
                 read::set_sync_state(tx, KEY_CURSOR, &new_cursor)?;
+                read::set_sync_state(tx, KEY_CHECKED, &crate::outbox::now_millis().to_string())?;
                 // Thread ids for the label changes, while we hold the store.
                 let mut threads: Vec<(MessageId, ThreadId, Vec<LabelId>, bool)> = Vec::new();
                 for (id, labels, added) in external {
@@ -1471,6 +1476,12 @@ impl SyncEngine {
         }
         self.report(SyncPhase::Incremental).await;
         Ok(report)
+    }
+
+    /// When a round for new mail last went through (Unix ms); `None`
+    /// before the first.
+    pub async fn last_checked(&self) -> SyncResult<Option<i64>> {
+        Ok(self.db.read(|c| read::sync_state(c, KEY_CHECKED)).await?.and_then(|v| v.parse().ok()))
     }
 
     /// Drop the changes Kaluta's outbox made; group the rest per message.

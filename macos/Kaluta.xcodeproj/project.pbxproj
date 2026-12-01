@@ -138,6 +138,7 @@
 		76F9A3C00F2534336026DFFC /* InviteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AE1EF42CB4F08446759B295 /* InviteTests.swift */; };
 		78294CEC73271652F7F40F57 /* CategoryTabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12FE43BADCF8FA8D76138CF8 /* CategoryTabTests.swift */; };
 		79026E0D1825BB2FF3E09660 /* WritingText.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9BB40ED2B87516B62B2366D /* WritingText.swift */; };
+		79B9DC5A8D7B5EAB1D419DBE /* StaleMailNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 445C255B543DA3F686FC06F7 /* StaleMailNotice.swift */; };
 		7A154F193ECCDE092AF5ECAB /* KeychainSecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11B7F126F4D350F096DA77A4 /* KeychainSecretStore.swift */; };
 		7B840CBEEC2AFD0335AF5803 /* InviteBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D535DA1ADB4E53CC6B04E58 /* InviteBar.swift */; };
 		7C1FC0FCEF04934469DC7FE9 /* ReaderStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B149CDCE1665861B2B5955B /* ReaderStore.swift */; };
@@ -194,6 +195,7 @@
 		B572F9BCC6D6D47CD60C7C48 /* InboxTidyCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C90AAC01B5C353EC82F3694 /* InboxTidyCard.swift */; };
 		B8D149FE6AE6D781342E82A1 /* FeedbackReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CBB8853F2A7E799DA7D2754 /* FeedbackReport.swift */; };
 		BBBA24E61D964817400192D4 /* KnowledgeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A66FE716C588D513CA1DE1 /* KnowledgeView.swift */; };
+		BD8D956AD880B84EABF9B2EE /* StaleMailNoticeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDB32D1CAA2C2AD9356815EA /* StaleMailNoticeTests.swift */; };
 		BE08ED8C7FF92BFD1DD40886 /* ActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23EECBC93DDEB4FB81F0E632 /* ActionTests.swift */; };
 		BE7396754D7859BE6AAE7A8E /* AgentSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6ABAFCCDF9F53AFBF2A5256 /* AgentSuggestions.swift */; };
 		C14E1035461BF4D2CCF64C51 /* SayKeysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00A41A615163E97ACB370CA7 /* SayKeysTests.swift */; };
@@ -355,6 +357,7 @@
 		41CA094E6C1388B1B4897233 /* FactsSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FactsSettings.swift; sourceTree = "<group>"; };
 		41CD2A70EFE48277BF4FB88E /* ConversationStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationStack.swift; sourceTree = "<group>"; };
 		429900E2DBB094C3C8566BDC /* LabelPickerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabelPickerTests.swift; sourceTree = "<group>"; };
+		445C255B543DA3F686FC06F7 /* StaleMailNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaleMailNotice.swift; sourceTree = "<group>"; };
 		457704FFE194239C4B4BA91A /* SyncDebuggerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncDebuggerTests.swift; sourceTree = "<group>"; };
 		4614017187EC60A14EACD4ED /* AccountSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSettings.swift; sourceTree = "<group>"; };
 		46DB0CCE2A313ABE2DE66165 /* RulesServerSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesServerSettings.swift; sourceTree = "<group>"; };
@@ -464,6 +467,7 @@
 		BAAED5A2DBF0B7415ABAFA82 /* PerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceTests.swift; sourceTree = "<group>"; };
 		BD42D6C8981215D14A3B36C8 /* GuideAudiences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideAudiences.swift; sourceTree = "<group>"; };
 		BD65AAA17530F1FCA5EBDEE5 /* MessageWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageWebView.swift; sourceTree = "<group>"; };
+		BDB32D1CAA2C2AD9356815EA /* StaleMailNoticeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaleMailNoticeTests.swift; sourceTree = "<group>"; };
 		BE48AA33985A7D97BBED0E5F /* SchemeHandlers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemeHandlers.swift; sourceTree = "<group>"; };
 		BE9238142B19F6AA323469E8 /* IntegrationSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrationSettings.swift; sourceTree = "<group>"; };
 		BED381521B150F07DE226178 /* RecipientField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipientField.swift; sourceTree = "<group>"; };
@@ -771,6 +775,7 @@
 				D721273CBBF9A9AA9955695F /* SerialReadsTests.swift */,
 				E8F8A1945B37EB8C91A43602 /* SidebarTreeTests.swift */,
 				9928CD25E1DDC89FFD4FC6EF /* SnippetTests.swift */,
+				BDB32D1CAA2C2AD9356815EA /* StaleMailNoticeTests.swift */,
 				457704FFE194239C4B4BA91A /* SyncDebuggerTests.swift */,
 				8585C78E4256FF9D5378DFB1 /* TaskKeysTests.swift */,
 				760162BF54D4D9B0666B5F98 /* TaskMatchTests.swift */,
@@ -944,6 +949,7 @@
 				7863C444DC7E8A65EDAD7053 /* Migration.swift */,
 				60B94CE9D248963C2F47148D /* SignInNotice.swift */,
 				F2734C44F95889415DD8FCCF /* Snapshot.swift */,
+				445C255B543DA3F686FC06F7 /* StaleMailNotice.swift */,
 				99C1935B7BD9CC46286E0927 /* Updater.swift */,
 				EB919C101CD77354CAA66FC2 /* WindowCapture.swift */,
 			);
@@ -1373,6 +1379,7 @@
 				AD067C1D9AF5C4B66DFEAB21 /* SerialReadsTests.swift in Sources */,
 				214F230756FB5BF67B6D29C1 /* SidebarTreeTests.swift in Sources */,
 				768CFBBB8DECC7693E69B5E1 /* SnippetTests.swift in Sources */,
+				BD8D956AD880B84EABF9B2EE /* StaleMailNoticeTests.swift in Sources */,
 				049F2000C7D180DA2543073A /* SyncDebuggerTests.swift in Sources */,
 				EA91A23092BE860D9ABE78E7 /* TaskKeysTests.swift in Sources */,
 				35C2E2507DA55F14B991ADEE /* TaskMatchTests.swift in Sources */,
@@ -1526,6 +1533,7 @@
 				D71E4D1E653FC76210D54151 /* SnippetPicker.swift in Sources */,
 				756698CA552275EC126E3D54 /* SnippetText.swift in Sources */,
 				87E1DDD36927BD628C7DC065 /* SnippetsSettings.swift in Sources */,
+				79B9DC5A8D7B5EAB1D419DBE /* StaleMailNotice.swift in Sources */,
 				ED24D21C181CC74851D53894 /* StartScreenView.swift in Sources */,
 				252CE15622DD283911C21D68 /* Surfaces.swift in Sources */,
 				1E8303DFD1D89BBAF00E8D46 /* SyncDebuggerView.swift in Sources */,

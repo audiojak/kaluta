@@ -14,6 +14,10 @@ struct StartScreenView: View {
                 // Nothing new arrives until this is fixed: said first.
                 if model.needsReauthentication {
                     SignInNotice()
+                } else if let since = model.staleMailSince {
+                    // What is waiting below may already be dealt with.
+                    StaleMailNotice(checkedAt: since)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.panel))
                 }
                 header(overview)
                 if let overview, let next = overview.next,

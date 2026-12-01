@@ -742,6 +742,9 @@ async fn incremental_sync_applies_new_mail_label_changes_and_deletions() {
         assert!(inbox_change.removed.contains("t1") && inbox_change.removed.contains("t2"));
     }
 
+    let checked = engine.last_checked().await.unwrap().expect("a round that went through is recorded");
+    assert!(checked > NOW, "by the clock, for saying how old the mail shown is");
+
     // Running again with nothing new is a no-op.
     let again = engine.sync_incremental().await.unwrap();
     assert_eq!((again.added, again.relabeled, again.deleted), (0, 0, 0));
@@ -807,6 +810,7 @@ async fn an_expired_cursor_triggers_a_full_resync() {
 async fn incremental_before_bootstrap_is_an_error() {
     let (_fake, _db, _recorder, engine) = setup("early");
     assert!(matches!(engine.sync_incremental().await.unwrap_err(), SyncError::NotBootstrapped));
+    assert_eq!(engine.last_checked().await.unwrap(), None, "no round has gone through");
 }
 
 #[tokio::test]
