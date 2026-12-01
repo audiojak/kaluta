@@ -487,6 +487,11 @@ final class AppModel {
     }
     /// The start screen's counts, estimates and Done today.
     var workflowOverview: WorkflowOverview?
+    /// Why Kaluta's background work is waiting for an agent, when it is
+    /// (`AgentWaitingNotice`).
+    var agentWaiting: String? { agentWaitingShown ?? workflowOverview?.agentWaiting }
+    /// For snapshots: shown whatever the core says.
+    var agentWaitingShown: String?
     /// The Dashboard's catch-up line: what came in since the user last looked.
     var catchUp: CatchUp?
     /// Briefs for the next day's meetings (meeting prep).

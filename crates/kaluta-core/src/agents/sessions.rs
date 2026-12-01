@@ -356,11 +356,15 @@ impl Core {
     pub async fn list_agent_providers(self: Arc<Self>, refresh: bool) -> Vec<AgentProviderInfo> {
         let core = self.clone();
         runtime::run(async move {
+            let statuses = core.agent_runtime().manager.statuses(refresh).await;
+            // A fresh look that finds an agent ready (the user signed in
+            // again, Settings › Agents checked): background work waiting
+            // for one tries again on its next look, not in an hour.
+            if refresh && statuses.iter().any(|(_, s)| matches!(s, AgentStatus::Ready { .. })) {
+                core.agents.workflow_job_retry.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            }
             Ok::<_, CoreError>(
-                core.agent_runtime()
-                    .manager
-                    .statuses(refresh)
-                    .await
+                statuses
                     .into_iter()
                     .map(|(id, status)| AgentProviderInfo {
                         id: id.as_str().to_owned(),

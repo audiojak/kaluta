@@ -100,6 +100,9 @@ pub(crate) struct AgentHub {
     /// is on screen (jobs wait while one is).
     pub(crate) workflow_jobs: Mutex<HashMap<String, tokio::task::JoinHandle<()>>>,
     pub(crate) workflow_job_retry: Mutex<HashMap<String, i64>>,
+    /// Per account: why the background jobs are waiting for an agent, in
+    /// the words the app shows (the Dashboard and workflows say so).
+    pub(crate) workflow_jobs_waiting: Mutex<HashMap<String, String>>,
     pub(crate) workflow_open: std::sync::atomic::AtomicBool,
     /// Workflows are on in the app: until then no job runs (they use the
     /// agent, and nothing would show what they made).

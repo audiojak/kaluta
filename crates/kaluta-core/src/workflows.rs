@@ -153,6 +153,10 @@ pub struct WorkflowOverview {
     pub next: Option<WorkflowKind>,
     pub estimate_secs: u32,
     pub done_today: Vec<WorkflowDay>,
+    /// Why Kaluta's background work (suggestions, answers written ahead,
+    /// learning) is waiting for an agent, when it is: its sign-in
+    /// expired, it is not installed. `None` while it runs.
+    pub agent_waiting: Option<String>,
 }
 
 /// Which part of a Triage set an item is in (spec §14.13 amendment
@@ -452,6 +456,9 @@ impl Core {
         let now = mail_sync::now_millis();
         let core_free = self.workflow_fresh().await;
         let granola = self.granola_status().map(|s| s.connected).unwrap_or(false);
+        let agent_waiting = self.effective_account_id().and_then(|account| {
+            self.agents.workflow_jobs_waiting.lock().unwrap_or_else(|e| e.into_inner()).get(&account).cloned()
+        });
         runtime::run(async move {
             Ok(db
                 .read(move |c| {
@@ -503,7 +510,7 @@ impl Core {
                             })
                         })
                         .collect();
-                    Ok(WorkflowOverview { workflows, next, estimate_secs, done_today })
+                    Ok(WorkflowOverview { workflows, next, estimate_secs, done_today, agent_waiting })
                 })
                 .await?)
         })

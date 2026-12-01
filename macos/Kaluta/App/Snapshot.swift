@@ -548,6 +548,11 @@ enum Snapshot {
                 // Awaited: its set is fixed when this returns, and the
                 // snapshot's own delay (below) lets the item draw.
                 await model.beginWorkflow(kind)
+                // -KalutaSnapshotAgentWaiting YES: as if the agent's sign-in
+                // had expired (the workflow's notice).
+                if defaults.bool(forKey: "KalutaSnapshotAgentWaiting") {
+                    model.agentWaitingShown = "Claude could not be checked (Failed to authenticate: OAuth session expired and could not be refreshed). Connect Claude Code or Codex in Settings › Agents to learn from your mail."
+                }
                 // -KalutaSnapshotWorkflowSay <words>: Reply, on *What do
                 // you want to say?*, with these words typed ("" for none).
                 if let words = defaults.string(forKey: "KalutaSnapshotWorkflowSay") {

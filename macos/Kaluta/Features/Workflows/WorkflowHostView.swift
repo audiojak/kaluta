@@ -25,6 +25,9 @@ struct WorkflowHostView: View {
             if let since = model.staleMailSince, !session.isFinished {
                 StaleMailNotice(checkedAt: since)
             }
+            if let why = model.agentWaiting, !session.isFinished {
+                AgentWaitingNotice(why: why)
+            }
             HStack(spacing: 0) {
             // Tasks: today's set beside the task, done ones ticked.
             // Writing needs the room: the rail steps aside meanwhile.
