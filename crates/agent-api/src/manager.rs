@@ -178,6 +178,7 @@ mod tests {
             system_prompt_file: PathBuf::from("/x/prompt.md"),
             working_dir: std::env::temp_dir(),
             model: None,
+            effort: None,
             max_turns: SessionConfig::DEFAULT_MAX_TURNS,
             max_budget_usd: None,
             resume: None,

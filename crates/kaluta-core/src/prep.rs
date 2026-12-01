@@ -157,7 +157,7 @@ impl Core {
             let met: Vec<String> = mail.iter().filter_map(|(p, _)| p.email.clone()).collect();
             let known = self.contact_sections(met).await.unwrap_or_default();
             let asked = crate::contacts_prompt::with_contacts(prompt(&row, &mail), &known);
-            let answer = self.ask_agent_hidden(&step.agent, asked).await?;
+            let answer = self.ask_agent_hidden(&step.agent, crate::guide_run::AgentTask::MeetingPrep, asked).await?;
             done += 1;
             let Some(text) = brief(&answer) else { continue };
             let (write, id) = (db.clone(), row.meeting_id.clone());

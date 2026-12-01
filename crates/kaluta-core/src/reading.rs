@@ -201,7 +201,7 @@ impl Core {
         }
         let ids: Vec<String> = batch.iter().map(|f| f.thread_id.clone()).collect();
         let emails = self.email_blocks(ids.clone(), BODY_CAP).await?;
-        let answer = self.ask_agent_hidden(&step.agent, prompt(&emails)).await?;
+        let answer = self.ask_agent_hidden(&step.agent, crate::guide_run::AgentTask::Reading, prompt(&emails)).await?;
         let found = parse(&answer, &ids).unwrap_or_default();
         let rows: Vec<store::Summary> = found
             .into_iter()

@@ -6,6 +6,9 @@ import SwiftUI
 /// again on Check Again.
 struct AgentSettings: View {
     @Environment(AppModel.self) private var model
+    /// How Kaluta keeps its own work quick and cheap, whatever the model.
+    static let effortNote = "Kaluta sets how hard the agent works by task, not by model: quick for sorting mail in the background, more for writing answers and learning how you write. What you ask for yourself uses the agent's own setting."
+
     @State private var providers: [AgentProviderInfo] = []
     @State private var checking = false
     /// A fix was started in Terminal; the footer says what happens next.
@@ -46,9 +49,15 @@ struct AgentSettings: View {
                      : "Kaluta uses the Claude Code or Codex command-line tool you already have, signed in with your own account. It never reads their credentials.")
                     .foregroundStyle(.secondary)
             }
-            // The model Kaluta asks for, where the agent lists its account's.
-            if let codex = providers.first(where: { $0.id == "codex" }), AgentStatusText(codex).isReady {
-                AgentModelSection(provider: codex)
+            // The model Kaluta asks for: by default the agent's own
+            // setting, so a new model arrives without choosing again.
+            ForEach(providers.filter { AgentStatusText($0).isReady }, id: \.id) { provider in
+                AgentModelSection(provider: provider)
+            }
+            Section {
+                EmptyView()
+            } footer: {
+                Text(Self.effortNote).foregroundStyle(.secondary)
             }
             Section {
                 Button(checking ? "Checking…" : "Check Again") { Task { await load(refresh: true) } }
@@ -194,7 +203,7 @@ struct AgentModelSection: View {
                 if let fallback {
                     Label(Self.fallbackNote(fallback, agent: provider.name), systemImage: "exclamationmark.triangle")
                 }
-                Text("\(provider.name)'s own setting is the model it uses in Terminal. If the model asked for isn't available to your account, Kaluta uses your account's default instead.")
+                Text(Self.note(for: provider))
             }
             .foregroundStyle(.secondary)
         }
@@ -204,6 +213,15 @@ struct AgentModelSection: View {
             models = await model.core?.agentModels(provider: provider.id) ?? []
             loading = false
         }
+    }
+
+    /// What the choice means. Claude offers families, not versions: each
+    /// name is that family's latest model, so nothing here goes out of date.
+    static func note(for provider: AgentProviderInfo) -> String {
+        let own = "\(provider.name)'s own setting is the model it uses in Terminal, so you get its latest without choosing again."
+        return provider.id == "codex"
+            ? "\(own) If the model asked for isn't available to your account, Kaluta uses your account's default instead."
+            : "\(own) Each name here is that family's latest model."
     }
 
     /// "Codex's own setting, gpt-6.1-sol, isn't available to your account,

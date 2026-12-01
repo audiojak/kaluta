@@ -153,6 +153,9 @@ pub(crate) struct CodexSession {
     state: Arc<Mutex<TurnState>>,
     sink: EventSink,
     fallback: Fallback,
+    /// Sent with each turn; dropped for the session once Codex refuses it
+    /// (a model that does not offer this level).
+    effort: Mutex<Option<agent_api::Effort>>,
 }
 
 pub(crate) async fn start(
@@ -339,7 +342,7 @@ impl CodexSession {
             reader.closed();
         });
 
-        let session = Self { child, rpc, running, state, sink, fallback };
+        let session = Self { child, rpc, running, state, sink, fallback, effort: Mutex::new(cfg.effort) };
         session
             .request(
                 "initialize",
@@ -418,11 +421,27 @@ impl AgentSession for CodexSession {
             s.retried = false;
         }
         self.sink.emit(AgentEvent::TurnStarted);
-        let params = json!({
+        let mut params = json!({
             "threadId": self.thread_id(),
             "input": [{ "type": "text", "text": turn.full_prompt() }],
         });
-        let mut started = self.request("turn/start", params).await;
+        let effort = *self.effort.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(effort) = effort {
+            params["effort"] = json!(effort.as_str());
+        }
+        let mut started = self.request("turn/start", params.clone()).await;
+        // A model that does not offer this effort level: its own instead.
+        if let Err(e) = &started
+            && effort.is_some()
+            && e.to_lowercase().contains("effort")
+        {
+            tracing::warn!(error = %e, "Codex refused the effort level; using its own setting");
+            *self.effort.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            if let Some(o) = params.as_object_mut() {
+                o.remove("effort");
+            }
+            started = self.request("turn/start", params).await;
+        }
         // Refused when the turn starts: the account's default instead.
         if let Err(e) = &started
             && let Some(refused) = refused_model(e)

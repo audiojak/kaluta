@@ -227,7 +227,8 @@ impl Core {
             if let Some(why) = self.agent_not_ready(&agent).await? {
                 return Err(CoreError::new(ErrorKind::Agent, why));
             }
-            let answer = self.ask_agent_hidden(&agent, prompt(&conflicts)).await?;
+            let answer =
+                self.ask_agent_hidden(&agent, crate::guide_run::AgentTask::GuideMerge, prompt(&conflicts)).await?;
             parse(&answer, conflicts.clone()).unwrap_or_else(|| fallback(conflicts))
         };
         let have: Vec<String> = self.list_audience_groups().await?.into_iter().map(|g| g.name.to_lowercase()).collect();

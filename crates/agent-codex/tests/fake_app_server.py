@@ -36,6 +36,11 @@ for line in sys.stdin:
                 {"id": "gpt-5.5", "model": "gpt-5.5", "displayName": "GPT-5.5", "isDefault": True, "hidden": False}],
                 "nextCursor": None}})
     elif method == "turn/start":
+        # A model that does not offer the effort level asked for.
+        if msg["params"]["input"][0]["text"].endswith("picky") and msg["params"].get("effort"):
+            send({"id": msg["id"], "error": {"code": -32600,
+                "message": "Unsupported reasoning effort 'low' for this model"}})
+            continue
         turns += 1
         turn = "turn_%d" % turns
         send({"id": msg["id"], "result": {"turn": {"id": turn, "status": "inProgress", "items": []}}})

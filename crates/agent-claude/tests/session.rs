@@ -36,6 +36,7 @@ fn config(dir: &Path) -> SessionConfig {
         system_prompt_file: prompt,
         working_dir: dir.to_owned(),
         model: None,
+        effort: None,
         max_turns: 40,
         max_budget_usd: None,
         resume: None,
@@ -173,4 +174,47 @@ async fn a_cli_that_dies_reports_its_error() {
         missing.start_session(config(&d), EventSink::new(SessionId("b".into()), tx)).await.err(),
         Some(AgentError::NotInstalled(_))
     ));
+}
+
+/// A model and an effort level reach the CLI only when Kaluta has one to
+/// ask for: with neither, the CLI's own settings apply, so the user is on
+/// its latest model without choosing again.
+#[tokio::test]
+async fn a_model_and_an_effort_level_are_passed_only_when_set() {
+    let run = |name: &'static str, cfg: fn(SessionConfig) -> SessionConfig| async move {
+        let d = dir(name);
+        let log = d.join("args.log");
+        install(
+            &d,
+            &format!(
+                r#"for a in "$@"; do printf '%s\n' "$a"; done > "{log}"
+echo '{{"type":"system","subtype":"init","session_id":"s","mcp_servers":[{{"name":"kaluta","status":"connected"}}]}}'
+echo '{{"type":"result","subtype":"success","is_error":false,"session_id":"s","usage":{{"input_tokens":1,"output_tokens":1}}}}'"#,
+                log = log.display()
+            ),
+        );
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let provider = ClaudeProvider::new(Locator::only(vec![d.clone()]));
+        let mut session =
+            provider.start_session(cfg(config(&d)), EventSink::new(SessionId("agent-7".into()), tx)).await.unwrap();
+        rx.recv().await.unwrap();
+        session.send(turn("go")).await.unwrap();
+        until_done(&mut rx).await;
+        std::fs::read_to_string(&log).unwrap().lines().map(str::to_owned).collect::<Vec<String>>()
+    };
+    let after = |args: &[String], flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].clone());
+
+    let plain = run("effort-none", |c| c).await;
+    assert!(!plain.iter().any(|a| a == "--model" || a == "--effort"), "the CLI's own settings");
+
+    let set =
+        run("effort-set", |c| SessionConfig { model: Some("opus".into()), effort: Some(agent_api::Effort::Low), ..c })
+            .await;
+    assert_eq!(after(&set, "--model").as_deref(), Some("opus"), "an alias: the latest of its family");
+    assert_eq!(after(&set, "--effort").as_deref(), Some("low"));
+
+    use agent_api::AgentProvider;
+    let offered = ClaudeProvider::new(Locator::only(vec![])).models().await.unwrap();
+    assert_eq!(offered.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["fable", "opus", "sonnet"]);
+    assert!(offered.iter().all(|m| !m.is_default), "the default is the CLI's own setting, not one of these");
 }

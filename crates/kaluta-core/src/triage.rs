@@ -343,7 +343,13 @@ impl Core {
         let weekday = chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d")
             .map(|d| d.format("%A").to_string())
             .unwrap_or_default();
-        let answer = self.ask_agent_hidden(&step.agent, prompt(&emails, &today, &weekday, &categories)).await?;
+        let answer = self
+            .ask_agent_hidden(
+                &step.agent,
+                crate::guide_run::AgentTask::Triage,
+                prompt(&emails, &today, &weekday, &categories),
+            )
+            .await?;
         let Some(found) = parse(&answer, &ids, &categories) else {
             tracing::warn!("triage suggestions: unreadable answer");
             // Asked all the same: the cap counts what was asked.

@@ -34,6 +34,7 @@ fn config(d: &Path, resume: Option<&str>) -> SessionConfig {
         system_prompt_file: d.join("prompt.md"),
         working_dir: d.to_owned(),
         model: None,
+        effort: None,
         max_turns: 40,
         max_budget_usd: None,
         resume: resume.map(str::to_owned),
@@ -211,4 +212,43 @@ fn a_refused_model_reads_as_what_to_do() {
     assert_eq!(agent_codex::readable_error(r#"{"error":{"message":"Rate limited."}}"#, None), "Rate limited.");
     assert_eq!(agent_codex::readable_error("Codex stopped", None), "Codex stopped");
     assert!(agent_codex::refused_model("Codex stopped").is_none());
+}
+
+/// Effort is Kaluta's control of speed and spend: sent with the turn when
+/// the task has a level, left to Codex's own setting when it has none,
+/// and dropped for a model that does not offer it.
+#[tokio::test]
+async fn a_tasks_effort_goes_with_the_turn_and_is_dropped_when_refused() {
+    let d = setup("effort");
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let provider = CodexProvider::new(Locator::only(vec![d.clone()]));
+    let cfg = SessionConfig { effort: Some(agent_api::Effort::Low), ..config(&d, None) };
+    let mut session = provider.start_session(cfg, EventSink::new(SessionId("agent-3".into()), tx)).await.unwrap();
+    rx.recv().await.unwrap();
+    session.send(turn("sort these")).await.unwrap();
+    until_done(&mut rx).await;
+    session.send(turn("this model is picky")).await.unwrap();
+    let events = until_done(&mut rx).await;
+    assert!(matches!(events.last(), Some(AgentEvent::TurnCompleted { .. })), "{events:?}");
+    session.send(turn("and again")).await.unwrap();
+    until_done(&mut rx).await;
+    let starts: Vec<Value> = received(&d).into_iter().filter(|m| m["method"] == "turn/start").collect();
+    assert_eq!(starts.len(), 4);
+    assert_eq!(starts[0]["params"]["effort"], "low");
+    assert_eq!(starts[1]["params"]["effort"], "low", "asked for, and refused");
+    assert!(starts[2]["params"].get("effort").is_none(), "the same turn again on the model's own setting");
+    assert!(starts[3]["params"].get("effort").is_none(), "not asked for again in this session");
+    session.close().await;
+
+    let d = setup("no-effort");
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let provider = CodexProvider::new(Locator::only(vec![d.clone()]));
+    let mut session =
+        provider.start_session(config(&d, None), EventSink::new(SessionId("agent-3".into()), tx)).await.unwrap();
+    rx.recv().await.unwrap();
+    session.send(turn("what you asked directly")).await.unwrap();
+    until_done(&mut rx).await;
+    let starts: Vec<Value> = received(&d).into_iter().filter(|m| m["method"] == "turn/start").collect();
+    assert!(starts[0]["params"].get("effort").is_none(), "Codex's own setting");
+    session.close().await;
 }

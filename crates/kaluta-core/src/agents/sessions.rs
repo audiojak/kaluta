@@ -425,7 +425,7 @@ impl Core {
     ) -> Result<String, CoreError> {
         let provider = provider_id(&provider)?;
         let id = self.agent_runtime().manager.new_session_id();
-        self.start_session_with_id(provider, id, selection, resume, true, false).await
+        self.start_session_with_id(provider, id, selection, resume, true, false, None).await
     }
 
     /// A session whose tools may only read (spec §14.5, §14.8): the
@@ -437,11 +437,7 @@ impl Core {
         provider: String,
         selection: Vec<String>,
     ) -> Result<String, CoreError> {
-        let provider = provider_id(&provider)?;
-        let id = self.agent_runtime().manager.new_session_id();
-        let session = self.clone().start_session_with_id(provider, id, Some(selection), None, false, true).await?;
-        self.agents.with_session(&session, |s| s.read_only = true);
-        Ok(session)
+        self.start_read_only_session_for(provider, selection, None).await
     }
 
     /// Continue a stored conversation (spec §9.3, §9.4): the agent CLI
@@ -457,7 +453,7 @@ impl Core {
             .await?
             .ok_or_else(|| CoreError::new(ErrorKind::NotFound, "no such conversation"))?;
         let provider = provider_id(&row.provider)?;
-        self.start_session_with_id(provider, SessionId(session_id), None, row.external_id, true, false).await
+        self.start_session_with_id(provider, SessionId(session_id), None, row.external_id, true, false, None).await
     }
 
     /// Stored conversations, newest first.
@@ -574,6 +570,23 @@ impl Core {
 }
 
 impl Core {
+    /// [`Self::start_read_only_agent_session`] at an effort level: the
+    /// core's own background tasks say how hard each is (spec §9.8).
+    pub(crate) async fn start_read_only_session_for(
+        self: Arc<Self>,
+        provider: String,
+        selection: Vec<String>,
+        effort: Option<agent_api::Effort>,
+    ) -> Result<String, CoreError> {
+        let provider = provider_id(&provider)?;
+        let id = self.agent_runtime().manager.new_session_id();
+        let session =
+            self.clone().start_session_with_id(provider, id, Some(selection), None, false, true, effort).await?;
+        self.agents.with_session(&session, |s| s.read_only = true);
+        Ok(session)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     async fn start_session_with_id(
         self: Arc<Self>,
         provider: ProviderId,
@@ -582,6 +595,7 @@ impl Core {
         resume: Option<String>,
         with_guide: bool,
         ephemeral: bool,
+        effort: Option<agent_api::Effort>,
     ) -> Result<String, CoreError> {
         let db = self.db()?; // an account must be open: the tools read it
         // Sessions that may draft mail follow the account's writing guide
@@ -616,6 +630,7 @@ impl Core {
             system_prompt_file: self.system_prompt_for_session(&resources.system_prompt_path, &working_dir, &guide),
             working_dir,
             model: self.agents.models.read().unwrap_or_else(|e| e.into_inner()).get(provider.as_str()).cloned(),
+            effort,
             max_turns: SessionConfig::DEFAULT_MAX_TURNS,
             max_budget_usd: None,
             resume,

@@ -42,6 +42,7 @@ async fn requests_match_the_codex_schema() {
         system_prompt_file: d.join("prompt.md"),
         working_dir: d.clone(),
         model: Some("gpt-5.5".into()),
+        effort: Some(agent_api::Effort::Low),
         max_turns: 40,
         max_budget_usd: None,
         resume: None,

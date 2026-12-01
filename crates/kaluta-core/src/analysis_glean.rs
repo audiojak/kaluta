@@ -626,7 +626,13 @@ impl Core {
             let categories = self.fact_categories().await?;
             let facts = self.list_facts(vec![FactStatus::Accepted]).await?;
             let history = self.glean_history().await?;
-            let answer = self.ask_agent_hidden(agent, prompt(&sent, &categories, &facts, &history)).await?;
+            let answer = self
+                .ask_agent_hidden(
+                    agent,
+                    crate::guide_run::AgentTask::Review,
+                    prompt(&sent, &categories, &facts, &history),
+                )
+                .await?;
             match parse(&answer, &sent, &categories, &facts, &history) {
                 Some(found) => self.merge_glean(found).await?,
                 None => tracing::warn!(run, "fact gleaning skipped: unreadable answer"),

@@ -70,6 +70,24 @@ pub struct McpEndpoint {
     pub socket_path: PathBuf,
 }
 
+/// How hard an agent works on a task. Both CLIs take these three words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Effort {
+    Low,
+    Medium,
+    High,
+}
+
+impl Effort {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Effort::Low => "low",
+            Effort::Medium => "medium",
+            Effort::High => "high",
+        }
+    }
+}
+
 /// Everything a provider needs to start a session.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionConfig {
@@ -80,8 +98,12 @@ pub struct SessionConfig {
     pub system_prompt_file: PathBuf,
     /// A private, empty working directory for the CLI.
     pub working_dir: PathBuf,
-    /// `None` uses the CLI's own default model (no model picker, §20).
+    /// `None` uses the CLI's own setting, so the user gets its latest
+    /// model without choosing again when one comes out.
     pub model: Option<String>,
+    /// How hard the agent works on this session's task: Kaluta's control
+    /// of speed and spend (spec §9.8). `None`: the CLI's own setting.
+    pub effort: Option<Effort>,
     pub max_turns: u32,
     /// Where the provider supports it.
     pub max_budget_usd: Option<f64>,

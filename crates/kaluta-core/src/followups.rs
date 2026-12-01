@@ -289,7 +289,7 @@ impl Core {
                     prompt(&row, &people, me.as_deref(), &notes, &transcript),
                     &known,
                 );
-                let answer = self.ask_agent_hidden(&step.agent, asked).await?;
+                let answer = self.ask_agent_hidden(&step.agent, crate::guide_run::AgentTask::FollowUps, asked).await?;
                 Ok::<_, CoreError>(parse(&answer, &people, me.as_deref()))
             }
             .await;
