@@ -435,3 +435,75 @@ async fn idle_reports_new_mail_at_once_and_times_out_quietly() {
     let (_s2, _r2, refused) = setup("wrong-token").await;
     assert!(refused.watch(Duration::from_millis(50)).await.is_err());
 }
+
+/// A mailbox too large to read every id of while new mail waits: 6,000
+/// older messages below the three from `setup`.
+async fn large_mailbox() -> (FakeImapServer, Arc<FakeProvider>, ImapBackfill) {
+    let (server, rest, source) = setup("good-token").await;
+    for n in 0..6_000u32 {
+        server.add(FakeImapMessage {
+            uid: 1_000 + n,
+            msgid: 0x2000_0000 + u64::from(n),
+            thrid: THREAD,
+            labels: vec![],
+            flags: vec![],
+            raw: FixtureMessage::simple(4).to_rfc822(),
+        });
+    }
+    (server, rest, source)
+}
+
+const NEW_UID: u32 = 7_500;
+const NEW_MSG: u64 = 0x3000_0000;
+
+fn new_mail(server: &FakeImapServer) {
+    server.add(FakeImapMessage {
+        uid: NEW_UID,
+        msgid: NEW_MSG,
+        thrid: THREAD,
+        labels: vec!["\\Inbox".into()],
+        flags: vec![],
+        raw: FixtureMessage::simple(5).to_rfc822(),
+    });
+}
+
+#[tokio::test]
+async fn new_mail_is_found_at_the_end_of_all_mail_without_reading_every_id() {
+    let (server, rest, source) = large_mailbox().await;
+    new_mail(&server);
+    let fetched = source.fetch(&[hex(NEW_MSG)]).await.unwrap();
+    assert_eq!(fetched.len(), 1);
+    let all_mail: Vec<String> =
+        server.id_fetches().into_iter().filter(|(f, _)| f.contains("All Mail")).map(|(_, set)| set).collect();
+    assert_eq!(all_mail, [format!("{}:*", NEW_UID + 1 - 5_000)], "only the last 5,000 UIDs");
+    assert_eq!(rest.fetch_calls.load(std::sync::atomic::Ordering::SeqCst), 0, "no API calls");
+
+    // New mail IMAP does not hold (not in any folder) is not looked for
+    // further back: it goes to the API at once.
+    let before = server.id_fetches().len();
+    rest.seed(FetchedMessage { id: hex(NEW_MSG + 1), subject: "from REST".into(), ..Default::default() });
+    let fetched = source.fetch(&[hex(NEW_MSG + 1)]).await.unwrap();
+    assert_eq!(fetched[0].subject, "from REST");
+    assert!(
+        !server.id_fetches()[before..].iter().any(|(f, set)| f.contains("All Mail") && set == "1:*"),
+        "All Mail is not read whole for it"
+    );
+}
+
+#[tokio::test]
+async fn an_older_message_still_reads_the_whole_map() {
+    let (server, _rest, source) = large_mailbox().await;
+    // UID 1,000: below the last 5,000.
+    let fetched = source.fetch(&[hex(0x2000_0000)]).await.unwrap();
+    assert_eq!(fetched.len(), 1);
+    assert!(server.id_fetches().iter().any(|(f, set)| f.contains("All Mail") && set == "1:*"));
+}
+
+#[tokio::test]
+async fn a_searchs_results_are_resolved_without_reading_every_id() {
+    let (server, rest, source) = large_mailbox().await;
+    let ids = source.list("in:inbox").await.unwrap().expect("IMAP can list");
+    assert_eq!(ids, [hex(MSG_A)]);
+    assert_eq!(server.id_fetches(), [("[Gmail]/All Mail".to_owned(), "10".to_owned())], "just the UID found");
+    assert_eq!(rest.fetch_calls.load(std::sync::atomic::Ordering::SeqCst), 0, "no API calls");
+}

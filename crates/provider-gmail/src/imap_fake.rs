@@ -57,6 +57,9 @@ struct State {
     now: Option<i64>,
     searches: usize,
     idles: usize,
+    /// The UID set of every `UID FETCH` without bodies or headers (the
+    /// id map), with its folder.
+    id_fetches: Vec<(String, String)>,
 }
 
 /// A running fake server. Dropping it stops accepting connections.
@@ -83,6 +86,11 @@ impl FakeImapServer {
     /// `IDLE` commands started.
     pub fn idles(&self) -> usize {
         self.state.lock().unwrap().idles
+    }
+
+    /// Folder and UID set of each id-map fetch (no bodies, no headers).
+    pub fn id_fetches(&self) -> Vec<(String, String)> {
+        self.state.lock().unwrap().id_fetches.clone()
     }
 
     /// `UID SEARCH` commands answered.
@@ -227,6 +235,17 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, bell: Arc<tokio::syn
                 write.write_all(b"* FLAGS (\\Answered \\Flagged \\Draft \\Deleted \\Seen)\r\n").await?;
                 write.write_all(format!("* {count} EXISTS\r\n* 0 RECENT\r\n").as_bytes()).await?;
                 write.write_all(b"* OK [UIDVALIDITY 7] UIDs valid.\r\n").await?;
+                let next = state
+                    .lock()
+                    .unwrap()
+                    .messages
+                    .iter()
+                    .filter(|(f, _)| *f == selected)
+                    .map(|(_, m)| m.uid)
+                    .max()
+                    .unwrap_or(0)
+                    + 1;
+                write.write_all(format!("* OK [UIDNEXT {next}] Predicted next UID.\r\n").as_bytes()).await?;
                 let mode = if command.eq_ignore_ascii_case("EXAMINE") { "READ-ONLY" } else { "READ-WRITE" };
                 write.write_all(format!("{tag} OK [{mode}] {selected} selected. (Success)\r\n").as_bytes()).await?;
             }
@@ -270,6 +289,9 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, bell: Arc<tokio::syn
                     .split_once("BODY.PEEK[TEXT]<0.")
                     .and_then(|(_, rest)| rest.split_once('>'))
                     .and_then(|(n, _)| n.parse().ok());
+                if !with_body && !with_header && partial_text.is_none() {
+                    state.lock().unwrap().id_fetches.push((selected.clone(), set.to_owned()));
+                }
                 if with_body {
                     state.lock().unwrap().body_fetches += messages.len();
                 }
