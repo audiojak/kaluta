@@ -230,7 +230,7 @@ impl Core {
         }
         let ids: Vec<String> = batch.iter().map(|u| u.thread_id.clone()).collect();
         let emails = self.email_blocks(ids.clone(), BODY_CAP).await?;
-        let answer = self.ask_agent_hidden(&step.agent, prompt(&emails)).await?;
+        let answer = self.ask_agent_hidden(&step.agent, crate::guide_run::AgentTask::Waiting, prompt(&emails)).await?;
         let verdicts = parse(&answer, &ids).unwrap_or_default();
         for u in &batch {
             let Some(v) = verdicts.iter().find(|v| v.thread_id == u.thread_id) else { continue };
@@ -465,7 +465,7 @@ impl Core {
             }
         }
         let prompt = nudge_prompt(&emails, &days) + &crate::contacts_prompt::per_thread(&notes);
-        let answer = self.ask_agent_hidden(&step.agent, prompt).await?;
+        let answer = self.ask_agent_hidden(&step.agent, crate::guide_run::AgentTask::Nudges, prompt).await?;
         let found = parse_nudges(&answer, &ids).unwrap_or_default();
         let db = self.db()?;
         let at = mail_sync::now_millis();

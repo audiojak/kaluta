@@ -9,7 +9,9 @@ mod stream;
 use std::sync::Arc;
 
 use agent_api::process::Locator;
-use agent_api::{AgentProvider, AgentResult, AgentSession, AgentStatus, EventSink, ProviderId, SessionConfig};
+use agent_api::{
+    AgentModel, AgentProvider, AgentResult, AgentSession, AgentStatus, EventSink, ProviderId, SessionConfig,
+};
 use async_trait::async_trait;
 
 pub use detect::{MINIMUM_VERSION, auth_probe_args};
@@ -43,4 +45,18 @@ impl AgentProvider for ClaudeProvider {
     async fn start_session(&self, cfg: SessionConfig, sink: EventSink) -> AgentResult<Box<dyn AgentSession>> {
         session::start(&self.locator, cfg, sink).await
     }
+
+    /// The CLI lists no models, but takes an alias for the latest of each
+    /// family (`claude --help`, `--model`): a choice that never goes stale.
+    async fn models(&self) -> AgentResult<Vec<AgentModel>> {
+        Ok(MODEL_ALIASES
+            .iter()
+            .map(|(id, name)| AgentModel { id: (*id).to_owned(), name: (*name).to_owned(), is_default: false })
+            .collect())
+    }
 }
+
+/// The model aliases offered in Settings › Agents: each is the latest
+/// model of its family, whatever that is when the session starts.
+pub const MODEL_ALIASES: &[(&str, &str)] =
+    &[("fable", "Fable (latest)"), ("opus", "Opus (latest)"), ("sonnet", "Sonnet (latest)")];

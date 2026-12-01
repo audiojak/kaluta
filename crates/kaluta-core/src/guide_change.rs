@@ -197,7 +197,9 @@ impl Core {
         }
         let entries = self.list_guide_entries(vec![GuideStatus::Accepted]).await?;
         let groups = self.list_audience_groups().await?;
-        let answer = self.ask_agent_hidden(&agent, prompt(&request, &entries, &groups)).await?;
+        let answer = self
+            .ask_agent_hidden(&agent, crate::guide_run::AgentTask::GuideChange, prompt(&request, &entries, &groups))
+            .await?;
         let questions = parse(&answer, &entries)
             .ok_or_else(|| CoreError::new(ErrorKind::Agent, "the agent's answer was not the changes asked for"))?;
         if questions.is_empty() {

@@ -516,7 +516,7 @@ impl Core {
         }
         let prompt = crate::analysis_compare::prompt(&pairs, &entries);
         for attempt in 1..=2 {
-            let answer = self.ask_agent_hidden(agent, prompt.clone()).await?;
+            let answer = self.ask_agent_hidden(agent, crate::guide_run::AgentTask::Review, prompt.clone()).await?;
             let db = self.db()?;
             let now = runtime::run(async move { Ok(db.read(move |c| store::get_run(c, run)).await?) }).await?;
             if now.is_none_or(|r| r.status == "cancelled") {

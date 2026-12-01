@@ -158,7 +158,13 @@ impl Core {
             let free = if asks_to_meet(email) { self.free_slots(30, 10).await.ok().flatten() } else { None };
             let labels: Vec<String> = free.iter().flat_map(|f| f.slots.iter().map(|s| s.label.clone())).collect();
             let times = free.as_ref().map(|f| (f.time_zone.as_str(), labels.as_slice()));
-            let answer = self.ask_agent_hidden(&step.agent, prompt(email, &options, &from, &guide, times)).await?;
+            let answer = self
+                .ask_agent_hidden(
+                    &step.agent,
+                    crate::guide_run::AgentTask::ReplyAnswers,
+                    prompt(email, &options, &from, &guide, times),
+                )
+                .await?;
             asked += 1;
             let written = parse(&answer, &options);
             if written.is_none() {

@@ -103,6 +103,9 @@ pub fn turn_args(cfg: &SessionConfig, prompt: &str, resume: Option<&str>) -> Vec
     if let Some(model) = &cfg.model {
         args.extend(["--model".into(), model.clone()]);
     }
+    if let Some(effort) = cfg.effort {
+        args.extend(["--effort".into(), effort.as_str().into()]);
+    }
     if let Some(budget) = cfg.max_budget_usd {
         args.extend(["--max-budget-usd".into(), format!("{budget:.2}")]);
     }

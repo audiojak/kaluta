@@ -213,14 +213,15 @@ impl Core {
             _ => return Ok(quick()),
         };
         let ids: Vec<i64> = shown.iter().map(|t| t.id).collect();
-        let picked = match self.ask_agent_hidden(&agent, prompt(&email, &shown)).await {
-            Ok(answer) => parse(&answer, &ids),
-            Err(e) if e.kind() == ErrorKind::Cancelled => return Ok(vec![]),
-            Err(e) => {
-                tracing::warn!(error = %e, "the agent could not look for a matching task");
-                None
-            }
-        };
+        let picked =
+            match self.ask_agent_hidden(&agent, crate::guide_run::AgentTask::TaskMatch, prompt(&email, &shown)).await {
+                Ok(answer) => parse(&answer, &ids),
+                Err(e) if e.kind() == ErrorKind::Cancelled => return Ok(vec![]),
+                Err(e) => {
+                    tracing::warn!(error = %e, "the agent could not look for a matching task");
+                    None
+                }
+            };
         let Some(picked) = picked else { return Ok(quick()) };
         Ok(picked
             .into_iter()

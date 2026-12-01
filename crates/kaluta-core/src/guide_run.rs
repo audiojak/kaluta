@@ -159,6 +159,70 @@ fn provider(id: &str) -> Result<ProviderId, CoreError> {
     }
 }
 
+/// What the core asks an agent for on its own, in the background. Each
+/// has an effort level: how hard the agent works on it is how Kaluta
+/// controls speed and spend, whatever model the agent is on (spec §9.8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AgentTask {
+    /// A suggestion for each new conversation.
+    Triage,
+    /// Sorting what is to read.
+    Reading,
+    /// Whether mail the user is waiting on was answered.
+    Waiting,
+    /// Which waiting conversations deserve a nudge, and its words.
+    Nudges,
+    /// Which task an email belongs to.
+    TaskMatch,
+    /// Notes about a contact from their mail.
+    ContactNotes,
+    /// Folding duplicate contact facts together.
+    ContactMerge,
+    /// Answers written ahead of a reply.
+    ReplyAnswers,
+    /// Follow-ups drafted from a meeting's notes.
+    FollowUps,
+    /// What to know before a meeting.
+    MeetingPrep,
+    /// A longer look at one contact.
+    ContactDive,
+    /// Learning the Writing Guide from sent mail.
+    GuideLearn,
+    /// Settling entries that disagree.
+    GuideMerge,
+    /// Changing the guide as the user asked.
+    GuideChange,
+    /// The daily review of what Kaluta wrote against what was sent.
+    Review,
+}
+
+impl AgentTask {
+    /// Sorting and matching are quick; anything that writes in the user's
+    /// voice, or decides what Kaluta learns, gets more thought. Nothing
+    /// in the background runs at high: what the user asks for directly
+    /// keeps the agent's own setting.
+    pub(crate) fn effort(self) -> agent_api::Effort {
+        use agent_api::Effort::{Low, Medium};
+        match self {
+            AgentTask::Triage
+            | AgentTask::Reading
+            | AgentTask::Waiting
+            | AgentTask::TaskMatch
+            | AgentTask::ContactNotes
+            | AgentTask::ContactMerge => Low,
+            AgentTask::ReplyAnswers
+            | AgentTask::Nudges
+            | AgentTask::FollowUps
+            | AgentTask::MeetingPrep
+            | AgentTask::ContactDive
+            | AgentTask::GuideLearn
+            | AgentTask::GuideMerge
+            | AgentTask::GuideChange
+            | AgentTask::Review => Medium,
+        }
+    }
+}
+
 /// Why an agent cannot do the work, in the words the app shows (spec
 /// §14.9: all processing goes through the user's connected agent).
 pub(crate) fn not_ready(name: &str, status: &AgentStatus) -> Option<String> {
@@ -261,23 +325,34 @@ impl Core {
 
     /// Ask the agent one prompt in a hidden, read-only session and wait for
     /// the whole answer.
-    pub(crate) async fn ask_agent_hidden(self: &Arc<Self>, agent: &str, prompt: String) -> Result<String, CoreError> {
-        self.ask_agent_in_hidden_session(agent, prompt, false).await
+    pub(crate) async fn ask_agent_hidden(
+        self: &Arc<Self>,
+        agent: &str,
+        task: AgentTask,
+        prompt: String,
+    ) -> Result<String, CoreError> {
+        self.ask_agent_in_hidden_session(agent, task, prompt, false).await
     }
 
     /// As [`Self::ask_agent_hidden`], in a session that is refused every
     /// tool: the agent sees its prompt and nothing else in the store.
-    pub(crate) async fn ask_agent_sealed(self: &Arc<Self>, agent: &str, prompt: String) -> Result<String, CoreError> {
-        self.ask_agent_in_hidden_session(agent, prompt, true).await
+    pub(crate) async fn ask_agent_sealed(
+        self: &Arc<Self>,
+        agent: &str,
+        task: AgentTask,
+        prompt: String,
+    ) -> Result<String, CoreError> {
+        self.ask_agent_in_hidden_session(agent, task, prompt, true).await
     }
 
     async fn ask_agent_in_hidden_session(
         self: &Arc<Self>,
         agent: &str,
+        task: AgentTask,
         prompt: String,
         sealed: bool,
     ) -> Result<String, CoreError> {
-        let session = self.clone().start_read_only_agent_session(agent.to_owned(), vec![]).await?;
+        let session = self.clone().start_read_only_session_for(agent.to_owned(), vec![], Some(task.effort())).await?;
         self.agents.with_session(&session, |s| {
             s.hidden = true;
             s.sealed = sealed;
@@ -406,7 +481,7 @@ impl Core {
                 let mut attempts = 0;
                 loop {
                     attempts += 1;
-                    let answer = match self.ask_agent_hidden(&agent, prompt.clone()).await {
+                    let answer = match self.ask_agent_hidden(&agent, AgentTask::GuideLearn, prompt.clone()).await {
                         Ok(a) => a,
                         Err(e) if e.kind() == ErrorKind::Agent && attempts < 2 => continue,
                         Err(e) => {
@@ -591,6 +666,24 @@ mod tests {
 
     use super::*;
     use crate::guide::tests::demo;
+
+    #[test]
+    fn background_tasks_are_quick_to_sort_and_think_more_to_write_or_learn() {
+        use agent_api::Effort::{Low, Medium};
+        for task in [AgentTask::Triage, AgentTask::Reading, AgentTask::Waiting, AgentTask::TaskMatch] {
+            assert_eq!(task.effort(), Low, "{task:?}");
+        }
+        for task in [AgentTask::ContactNotes, AgentTask::ContactMerge] {
+            assert_eq!(task.effort(), Low, "{task:?}");
+        }
+        for task in [AgentTask::ReplyAnswers, AgentTask::Nudges, AgentTask::FollowUps, AgentTask::MeetingPrep] {
+            assert_eq!(task.effort(), Medium, "{task:?}");
+        }
+        for task in [AgentTask::ContactDive, AgentTask::GuideLearn, AgentTask::GuideMerge, AgentTask::GuideChange] {
+            assert_eq!(task.effort(), Medium, "{task:?}");
+        }
+        assert_eq!(AgentTask::Review.effort(), Medium);
+    }
 
     fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
         for _ in 0..500 {

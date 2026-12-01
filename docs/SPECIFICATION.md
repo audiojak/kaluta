@@ -2051,6 +2051,28 @@ ids are left out. The Tasks, Writing Guide and Facts pages name no list.
 The visible ids are references like the rest and do not change the
 session's scope (§10.3).
 
+### 9.8 Models and effort
+
+*(Added 2026-12-01.)* Kaluta does not pin a model. By
+default a session passes none, so each agent uses its own setting and the
+user gets its latest model without choosing again. Settings › Agents
+offers a choice for each ready agent: Codex lists its account's models;
+Claude's CLI lists none, so Kaluta offers its aliases (`fable`, `opus`,
+`sonnet`), each the latest model of its family.
+
+Speed and spend are controlled by effort, not by model. Each background
+task has a level, sent as `--effort` to Claude and as the turn's `effort`
+to Codex (dropped for the session if the model refuses the level):
+
+| Effort | Tasks |
+| --- | --- |
+| low | Triage suggestions, sorting Reading, Waiting checks, matching mail to tasks, contact notes, merging contact facts |
+| medium | Answers written ahead, nudges, follow-ups from meetings, meeting prep, a contact's deeper look, learning the Writing Guide, merging and changing its entries, the daily review |
+| the agent's own setting | What the user asks for directly: the agent column, writing help, task suggestions |
+
+The map is `AgentTask::effort` in `crates/kaluta-core/src/guide_run.rs`,
+fixed in code; nothing in the background runs at high.
+
 ### 9.9 Background work waiting for an agent
 
 *(Added 2026-12-01.)* When the

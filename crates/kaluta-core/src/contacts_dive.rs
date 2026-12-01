@@ -325,7 +325,9 @@ impl Core {
         let candidates = if reading.messages.is_empty() {
             Vec::new()
         } else {
-            let answer = self.ask_agent_sealed(agent, dive_prompt(&notes, &tags, &reading)).await?;
+            let answer = self
+                .ask_agent_sealed(agent, crate::guide_run::AgentTask::ContactDive, dive_prompt(&notes, &tags, &reading))
+                .await?;
             parse(&answer).unwrap_or_default()
         };
         let read = ids.len() as u32;
@@ -350,7 +352,8 @@ impl Core {
         if items.len() < 2 {
             return Ok(());
         }
-        let answer = self.ask_agent_sealed(agent, merge_prompt(&items)).await?;
+        let answer =
+            self.ask_agent_sealed(agent, crate::guide_run::AgentTask::ContactMerge, merge_prompt(&items)).await?;
         let (join, close) = parse_merge(&answer);
         if join.is_empty() && close.is_empty() {
             return Ok(());

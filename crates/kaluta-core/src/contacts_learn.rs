@@ -578,7 +578,9 @@ impl Core {
             mark_read(ids).await?;
             return Ok(Read::default());
         }
-        let answer = self.ask_agent_sealed(agent, prompt(&notes, &tags, &reading)).await?;
+        let answer = self
+            .ask_agent_sealed(agent, crate::guide_run::AgentTask::ContactNotes, prompt(&notes, &tags, &reading))
+            .await?;
         // An answer that is not JSON teaches nothing; the messages are
         // still read, or they would cost a turn every day.
         let candidates = parse(&answer).unwrap_or_default();
