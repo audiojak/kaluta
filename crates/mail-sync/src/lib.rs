@@ -16,9 +16,10 @@ pub use compose::{
 };
 pub use convert::to_incoming;
 pub use engine::{
-    BACKFILL_BATCH, BodyWindow, EveryHeader, ExternalLabelChange, INBOX_PHASES, IncrementalReport, KEY_BODY_WINDOW,
-    KEY_CLEANUP_HEADERS, KEY_WINDOW, NewMail, Phase, SyncEngine, SyncObserver, SyncPhase, SyncProgress, SyncWindow,
-    cleanup_headers_paused, load_every_header_stored, load_waiting_headers_stored, phases_for,
+    API_CATCH_UP, BACKFILL_BATCH, BodyWindow, CATCH_UP_BATCH, EveryHeader, ExternalLabelChange, INBOX_PHASES,
+    IncrementalReport, KEY_BODY_WINDOW, KEY_CLEANUP_HEADERS, KEY_WINDOW, NewMail, Phase, SyncEngine, SyncObserver,
+    SyncPhase, SyncProgress, SyncWindow, cleanup_headers_paused, load_every_header_stored, load_waiting_headers_stored,
+    phases_for,
 };
 pub use error::{SyncError, SyncResult};
 pub use mail_store::undo::MessageDiff;

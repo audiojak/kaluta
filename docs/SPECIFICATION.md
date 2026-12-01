@@ -1094,6 +1094,20 @@ never open the breaker. When the API is serving for one of these reasons,
 the sidebar's sync footer says so in a quiet note ("Using the Gmail API ·
 IMAP was refused for this account").
 
+*Catching up (amended 2026-11-30).* A round of new mail is the messages
+the change history added since the last one. Up to 20 come through the API,
+one call each: it gives every label, Inbox categories included, and costs
+little. More than 20 is a catch-up (the Mac was asleep, the app was closed
+for days) and would spend the API's per-minute quota in seconds, with all
+requests paused for a minute each time Gmail refuses. A catch-up goes over
+IMAP like a backfill: 50 messages at a time, newest first, each batch
+stored and shown as it arrives; a message IMAP does not hold comes through
+the API; the API serves a batch when IMAP fails. Inbox categories are
+applied when it ends. The history cursor moves with the last batch, so a
+catch-up that fails part way is fetched again whole. Tested against the
+fakes (`a_long_catch_up_comes_over_imap_in_batches_newest_first` and its
+neighbours in `crates/mail-sync/tests/sync.rs`).
+
 *Record.* Every operation is recorded (job, transport, why the API, time,
 items, success; the last 200 per account) and shown in the Sync Debugger
 (§14.7a).

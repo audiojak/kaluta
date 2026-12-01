@@ -1049,3 +1049,132 @@ async fn sync_stores_what_the_provider_concluded_about_each_sender() {
     assert_eq!(said("silent").as_deref(), Some("none"));
     assert_eq!(said("unsaid"), None, "a provider that says nothing stores nothing");
 }
+
+/// Gmail's IMAP standing in: answers from the fake provider in the
+/// batches it is asked for, without Inbox categories, and does not hold
+/// some messages at all.
+struct ImapLike {
+    fake: Arc<FakeProvider>,
+    batches: Mutex<Vec<Vec<String>>>,
+    hidden: Vec<MessageId>,
+}
+
+impl ImapLike {
+    fn new(fake: &Arc<FakeProvider>, hidden: &[&str]) -> Arc<Self> {
+        Arc::new(Self {
+            fake: fake.clone(),
+            batches: Mutex::default(),
+            hidden: hidden.iter().map(|id| MessageId::new(*id)).collect(),
+        })
+    }
+
+    fn batches(&self) -> Vec<Vec<String>> {
+        self.batches.lock().unwrap().clone()
+    }
+}
+
+#[async_trait::async_trait]
+impl provider_api::BackfillSource for ImapLike {
+    async fn fetch(&self, ids: &[MessageId]) -> provider_api::ProviderResult<Vec<FetchedMessage>> {
+        use provider_api::MailProvider;
+        self.batches.lock().unwrap().push(ids.iter().map(|id| id.0.clone()).collect());
+        let held: Vec<MessageId> = ids.iter().filter(|id| !self.hidden.contains(id)).cloned().collect();
+        let mut all = self.fake.fetch_messages(&held, provider_api::Priority::Background).await?;
+        for m in &mut all {
+            m.label_ids.retain(|l| !l.as_str().starts_with("CATEGORY_"));
+        }
+        Ok(all)
+    }
+    fn name(&self) -> &'static str {
+        "imap"
+    }
+}
+
+async fn caught_up(name: &str) -> (Arc<FakeProvider>, Db, Arc<Recorder>, SyncEngine) {
+    let (fake, db, recorder, engine) = setup(name);
+    seed_mailbox(&fake);
+    engine.bootstrap_prepare().await.unwrap();
+    engine.bootstrap_list_rest().await.unwrap();
+    engine.backfill_all().await.unwrap();
+    recorder.changes.lock().unwrap().clear();
+    (fake, db, recorder, engine)
+}
+
+fn labels_of(db: &Db, id: &str) -> Vec<String> {
+    let id = MessageId::new(id);
+    let m = db.read_blocking(move |c| read::get_message(c, &id)).unwrap().expect("stored");
+    m.label_ids.iter().map(|l| l.as_str().to_owned()).collect()
+}
+
+#[tokio::test]
+async fn a_long_catch_up_comes_over_imap_in_batches_newest_first() {
+    use mail_sync::transport::{Job, Via};
+    let (fake, db, recorder, engine) = caught_up("catch-up").await;
+    // Two days of mail arrived while the app was closed.
+    for n in 0..120 {
+        let labels: &[&str] = if n == 7 { &["INBOX", "UNREAD", "CATEGORY_PROMOTIONS"] } else { &["INBOX", "UNREAD"] };
+        fake.deliver(message(&format!("new-{n:03}"), &format!("n{n:03}"), 0, labels));
+    }
+    let imap = ImapLike::new(&fake, &["new-042"]);
+    engine.set_backfill_source(imap.clone());
+
+    let report = engine.sync_incremental().await.unwrap();
+    assert_eq!(report.added, 120);
+    assert_eq!(report.new_mail.len(), 120, "every one is announced once");
+
+    let batches = imap.batches();
+    assert_eq!(batches.iter().map(Vec::len).collect::<Vec<_>>(), vec![50, 50, 20]);
+    assert_eq!(batches[0][0], "new-119", "the newest mail first");
+    assert_eq!(batches[2][19], "new-000");
+    assert!(recorder.changes.lock().unwrap().len() >= 3, "each batch shows as it is stored");
+
+    let snap = engine.transport_snapshot();
+    let bodies: Vec<_> = snap.recent.iter().filter(|r| r.job == Job::Bodies).collect();
+    assert_eq!(bodies.iter().filter(|r| r.via == Via::Imap).count(), 3);
+    // The first download, before IMAP was set up, is recorded too.
+    let api: Vec<_> = bodies
+        .iter()
+        .filter(|r| r.via == Via::Api && r.reason.as_deref() == Some("IMAP did not have these messages"))
+        .collect();
+    assert_eq!(api.len(), 1, "only what IMAP did not hold came through the API");
+    assert_eq!(api[0].items, 1);
+    assert_eq!(body_state(&db, "new-042").as_deref(), Some("full"));
+
+    assert!(
+        labels_of(&db, "new-007").contains(&"CATEGORY_PROMOTIONS".to_owned()),
+        "IMAP leaves categories out: they are applied when the catch-up ends"
+    );
+    let again = engine.sync_incremental().await.unwrap();
+    assert_eq!(again.added, 0, "the cursor moved with the last batch");
+    assert_eq!(imap.batches().len(), 3);
+    assert_consistent(&db);
+}
+
+#[tokio::test]
+async fn a_handful_of_new_messages_still_comes_through_the_api() {
+    let (fake, db, _recorder, engine) = caught_up("catch-up-small").await;
+    let imap = ImapLike::new(&fake, &[]);
+    engine.set_backfill_source(imap.clone());
+    for n in 0..mail_sync::API_CATCH_UP {
+        fake.deliver(message(&format!("new-{n:02}"), &format!("n{n:02}"), 0, &["INBOX", "CATEGORY_SOCIAL"]));
+    }
+    let report = engine.sync_incremental().await.unwrap();
+    assert_eq!(report.added, mail_sync::API_CATCH_UP);
+    assert!(imap.batches().is_empty(), "IMAP was not asked");
+    assert!(labels_of(&db, "new-03").contains(&"CATEGORY_SOCIAL".to_owned()), "categories arrive with the mail");
+    assert_consistent(&db);
+}
+
+#[tokio::test]
+async fn a_long_catch_up_falls_back_to_the_api_when_imap_fails() {
+    let (fake, db, _recorder, engine) = caught_up("catch-up-broken").await;
+    engine.set_backfill_source(Arc::new(BrokenImap(Default::default())));
+    for n in 0..60 {
+        fake.deliver(message(&format!("new-{n:02}"), &format!("n{n:02}"), 0, &["INBOX"]));
+    }
+    let report = engine.sync_incremental().await.unwrap();
+    assert_eq!(report.added, 60);
+    assert_eq!(body_state(&db, "new-00").as_deref(), Some("full"));
+    assert_eq!(body_state(&db, "new-59").as_deref(), Some("full"));
+    assert_consistent(&db);
+}

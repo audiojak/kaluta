@@ -157,9 +157,9 @@ pub struct LabelOp {
 }
 
 /// Where backfill fetches message bodies from (spec §7.4, IMAP amendment):
-/// the REST API by default, or a bulk transport such as Gmail IMAP. Only
-/// bulk backfill goes through here; history, writes and new-mail fetches
-/// stay on [`MailProvider`].
+/// the REST API by default, or a bulk transport such as Gmail IMAP. Bulk
+/// backfill goes through here, and so does a long catch-up on new mail;
+/// history, writes and a handful of new messages stay on [`MailProvider`].
 #[async_trait]
 pub trait BackfillSource: Send + Sync {
     /// Full messages for `ids`, in any order; ids it cannot find are
