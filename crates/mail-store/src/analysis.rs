@@ -148,8 +148,10 @@ pub fn next_batch(conn: &Connection, run_id: i64) -> StoreResult<Option<(i64, Ve
     Ok(Some((batch, ids)))
 }
 
-/// A batch was compared: its compositions are reviewed, and the run counts
-/// it; `elapsed_ms` is how long the agent took, when it was asked.
+/// A batch was compared: its matched compositions are reviewed (one never
+/// sent keeps its status: it is counted as discarded or unmatched), and
+/// the run counts it; `elapsed_ms` is how long the agent took, when it was
+/// asked.
 pub fn finish_batch(
     tx: &Transaction<'_>,
     run_id: i64,
@@ -165,7 +167,8 @@ pub fn finish_batch(
     }
     tx.prepare_cached(
         "UPDATE ai_compositions SET status = 'reviewed', reviewed_at = ?3, updated_at = ?3
-         WHERE id IN (SELECT composition_id FROM analysis_run_pairs WHERE run_id = ?1 AND batch = ?2)",
+         WHERE status = 'matched'
+           AND id IN (SELECT composition_id FROM analysis_run_pairs WHERE run_id = ?1 AND batch = ?2)",
     )?
     .execute(params![run_id, batch, now])?;
     tx.prepare_cached("UPDATE analysis_run_pairs SET done = 1 WHERE run_id = ?1 AND batch = ?2")?
@@ -207,11 +210,16 @@ pub fn pairs_taken_on(conn: &Connection, day: &str) -> StoreResult<u32> {
 }
 
 /// Matched pairs the user changed, oldest first: what a run compares. At
-/// most `limit` (the cost cap); the rest wait for the next day.
+/// most `limit` (the cost cap); the rest wait for the next day. A draft
+/// the user directed and never sent (discarded, or given up on) is
+/// compared too, for what they told Kaluta alone (spec §14.10, amended
+/// 2026-12-01).
 pub fn pairs_to_compare(conn: &Connection, limit: u32) -> StoreResult<Vec<i64>> {
     Ok(conn
         .prepare_cached(&format!(
-            "SELECT id FROM ai_compositions WHERE status = 'matched' AND (distance > ?1 OR {DIRECTED})
+            "SELECT id FROM ai_compositions
+             WHERE ((status = 'matched' AND (distance > ?1 OR {DIRECTED}))
+                 OR (status IN ('unmatched', 'discarded') AND {DIRECTED} AND ai_text IS NOT NULL))
              AND id NOT IN (SELECT composition_id FROM analysis_run_pairs)
              ORDER BY created_at, id LIMIT ?2"
         ))?
@@ -712,6 +720,59 @@ mod tests {
         let told = directed(&db, 2, 0.0, "Keep it short, no exclamation marks");
         assert_eq!(db.read_blocking(|c| pairs_to_compare(c, 50)).unwrap(), vec![told]);
         assert_eq!(db.read_blocking(unchanged_pairs).unwrap(), vec![plain], "\"write a reply\" directs nothing");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A directed draft that was never sent is compared for what the user
+    /// told Kaluta, and keeps its status: it still counts as discarded.
+    #[test]
+    fn a_directed_draft_never_sent_is_compared_and_stays_discarded() {
+        let (db, dir) = db("unsent");
+        let record = |at: Millis, instruction: &'static str| {
+            db.write_blocking(move |tx| {
+                let new = NewComposition {
+                    source: Source::WritingHelp,
+                    agent: None,
+                    kind: Kind::Reply,
+                    draft_id: at,
+                    thread_id: None,
+                    in_reply_to: None,
+                    recipients: Recipients::default(),
+                    subject: String::new(),
+                    instruction: instruction.into(),
+                    ai_text: "text".into(),
+                    ai_html: None,
+                    guide_version: None,
+                    audiences: vec![],
+                };
+                let id = compositions::record(tx, &new, at)?;
+                compositions::draft_gone(tx, at, false, at)?;
+                Ok(id)
+            })
+            .unwrap()
+        };
+        let _plain = record(1, "Write a reply");
+        let told = record(2, "shorter, and drop the thanks");
+        assert_eq!(db.read_blocking(|c| pairs_to_compare(c, 50)).unwrap(), vec![told]);
+        let run = db
+            .write_blocking(move |tx| {
+                let new = NewRun {
+                    day: "2026-12-01",
+                    trigger: "daily",
+                    agent: None,
+                    matched: 0,
+                    unmatched: 0,
+                    unchanged: 0,
+                    pairs: &[told],
+                    batch_size: 10,
+                };
+                create_run(tx, &new, 10)
+            })
+            .unwrap();
+        db.write_blocking(move |tx| finish_batch(tx, run, 0, None, 20)).unwrap();
+        let after = db.read_blocking(move |c| compositions::get(c, told)).unwrap().unwrap();
+        assert_eq!(after.status, compositions::Status::Discarded);
+        assert!(db.read_blocking(|c| pairs_to_compare(c, 50)).unwrap().is_empty(), "compared once");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

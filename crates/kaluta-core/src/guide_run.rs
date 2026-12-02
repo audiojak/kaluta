@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_api::{AgentStatus, ProviderId};
+use mail_domain::Millis;
 use mail_store::guide::{self as store, RunRow};
 
 use crate::guide::{CATEGORIES, GuideEntry, GuideStatus, category};
@@ -107,6 +108,9 @@ pub struct GuideRunInfo {
     /// About how many seconds are left, from the batches timed so far; nil
     /// before the first batch is done or once the run has ended.
     pub seconds_left: Option<u32>,
+    /// Started by Kaluta itself (the weekly look at new sent mail): its
+    /// decisions wait in Teach Kaluta and the app does not ask about them.
+    pub automatic: bool,
 }
 
 /// The two progress bars (spec §14.9).
@@ -148,7 +152,30 @@ fn info(r: RunRow) -> GuideRunInfo {
         started_at: r.started_at,
         finished_at: r.finished_at,
         seconds_left: left,
+        automatic: r.automatic,
     }
+}
+
+/// `guide_meta`: the last run's filter, as JSON, for the weekly run.
+const LAST_FILTER: &str = "last_filter";
+/// `guide_meta`: when the weekly run last started, and was last tried.
+const AUTO_LEARN_AT: &str = "auto_learn_at";
+const AUTO_LEARN_TRIED_AT: &str = "auto_learn_tried_at";
+/// `analysis_meta`: "off" stops the weekly run (Learning Settings).
+pub(crate) const WEEKLY_LEARNING: &str = "weekly_learning";
+/// The weekly run reads at most this many new sent messages.
+pub const AUTO_LEARN_COUNT: u32 = 100;
+/// And waits for at least this many: a few messages show no habit.
+pub const AUTO_LEARN_MIN: u32 = 10;
+const AUTO_LEARN_EVERY_MS: Millis = 7 * 24 * 60 * 60 * 1000;
+const AUTO_LEARN_RETRY_MS: Millis = 60 * 60 * 1000;
+
+fn filter_json(f: &GuideSampleFilter) -> String {
+    serde_json::to_string(f).unwrap_or_else(|_| "{}".into())
+}
+
+fn filter_from(json: Option<&str>) -> GuideSampleFilter {
+    json.and_then(|j| serde_json::from_str(j).ok()).unwrap_or_default()
 }
 
 fn provider(id: &str) -> Result<ProviderId, CoreError> {
@@ -517,6 +544,87 @@ impl Core {
     }
 }
 
+impl Core {
+    /// One look from the scheduler (spec §14.9, amended 2026-12-01): once
+    /// a week, learn from the mail sent since the last run, wherever it
+    /// was sent from. Quiet: problems wait for the next look.
+    pub(crate) async fn guide_auto_tick(self: &Arc<Self>, now: Millis) {
+        if let Err(e) = self.guide_auto_tick_inner(now).await {
+            tracing::warn!(error = %e, "weekly learning not started");
+        }
+    }
+
+    async fn guide_auto_tick_inner(self: &Arc<Self>, now: Millis) -> Result<(), CoreError> {
+        if self.effective_account_id().is_none() || !self.analysis_available().await? {
+            return Ok(());
+        }
+        let db = self.db()?;
+        let (on, last, tried, busy, filter) = runtime::run(async move {
+            Ok(db
+                .read(move |c| {
+                    let at = |k: &str| {
+                        Ok::<_, mail_store::StoreError>(store::meta(c, k)?.and_then(|v| v.parse::<Millis>().ok()))
+                    };
+                    Ok((
+                        mail_store::analysis::meta(c, WEEKLY_LEARNING)?.is_none_or(|v| v != "off"),
+                        at("last_run_at")?.max(at(AUTO_LEARN_AT)?),
+                        at(AUTO_LEARN_TRIED_AT)?,
+                        store::active_run(c)?.is_some() || mail_store::analysis::active_run(c)?.is_some(),
+                        filter_from(store::meta(c, LAST_FILTER)?.as_deref()),
+                    ))
+                })
+                .await?)
+        })
+        .await?;
+        // A run by hand starts the week again; one run of either kind at a time.
+        let Some(last) = last else { return Ok(()) };
+        if !on || busy || now - last < AUTO_LEARN_EVERY_MS || tried.is_some_and(|t| now - t < AUTO_LEARN_RETRY_MS) {
+            return Ok(());
+        }
+        // After sync has settled, so the week's sent mail is in.
+        if self.sync_service().is_some_and(|s| !s.settled()) {
+            return Ok(());
+        }
+        let db = self.db()?;
+        runtime::run(async move {
+            Ok(db.write(move |tx| store::set_meta(tx, AUTO_LEARN_TRIED_AT, &now.to_string())).await?)
+        })
+        .await?;
+        let agent = match self.ready_learning_agent().await {
+            Ok(agent) => agent,
+            Err(e) if e.kind() == ErrorKind::Agent => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        let request =
+            GuideRunRequest { kind: GuideRunKind::Newer, count: AUTO_LEARN_COUNT, filter, focus: None, agent };
+        if self.guide_run_preview(request.clone()).await? < AUTO_LEARN_MIN {
+            return Ok(());
+        }
+        let run = match self.clone().start_guide_run(request).await {
+            Ok(run) => run,
+            // Started by hand meanwhile, or the agent went: next look.
+            Err(e) if matches!(e.kind(), ErrorKind::Agent | ErrorKind::InvalidInput | ErrorKind::NotFound) => {
+                return Ok(());
+            }
+            Err(e) => return Err(e),
+        };
+        let db = self.db()?;
+        let id = run.id;
+        runtime::run(async move {
+            Ok(db
+                .write(move |tx| {
+                    store::mark_automatic(tx, id)?;
+                    store::set_meta(tx, AUTO_LEARN_AT, &now.to_string())
+                })
+                .await?)
+        })
+        .await?;
+        tracing::info!(messages = run.total, "weekly learning started");
+        self.emit_progress();
+        Ok(())
+    }
+}
+
 #[uniffi::export]
 impl Core {
     /// Start learning (spec §14.9). Refused, with the reason to show, when
@@ -548,6 +656,8 @@ impl Core {
                         return Ok(None);
                     }
                     let focus = req.focus.as_deref().map(|f| category(f).map(|c| c.id).unwrap_or(f).to_owned());
+                    // What to leave out, remembered for the weekly run.
+                    store::set_meta(tx, LAST_FILTER, &filter_json(&req.filter))?;
                     let id = store::create_run(
                         tx,
                         req.kind.as_str(),
@@ -697,6 +807,51 @@ mod tests {
 
     fn request(kind: GuideRunKind, count: u32) -> GuideRunRequest {
         GuideRunRequest { kind, count, filter: GuideSampleFilter::default(), focus: None, agent: "claude-code".into() }
+    }
+
+    /// A week after the last run, Kaluta reads the mail sent since by
+    /// itself, wherever it was sent from; the run is marked as its own.
+    #[test]
+    fn once_a_week_kaluta_learns_from_mail_sent_since_the_last_run() {
+        let s = demo("weekly");
+        let core = &s.1;
+        core.debug_use_fake_agents();
+        crate::analysis_run::tests::stop_scheduler(core);
+        block_on(core.debug_seed_demo_mailbox(150)).unwrap();
+        let now = mail_sync::now_millis();
+        // An earlier run read only the oldest sent mail, just over a week ago.
+        let db = core.db().unwrap();
+        db.write_blocking(move |tx| {
+            let rows = store::sent_messages(tx, store::sent_count(tx)?, &BTreeSet::new())?;
+            let oldest: Vec<String> = rows.iter().rev().take(3).map(|r| r.message_id.clone()).collect();
+            let run = store::create_run(tx, "latest", None, Some("claude-code"), &oldest, 20, 1)?;
+            store::finish_batch(tx, run, 0, None)?;
+            store::set_run_status(tx, run, "done", None, 2)?;
+            store::set_meta(tx, "last_run_at", &(now - AUTO_LEARN_EVERY_MS - 1).to_string())
+        })
+        .unwrap();
+        let active = || core.db().unwrap().read_blocking(store::active_run).unwrap();
+
+        block_on(core.guide_auto_tick(now - 10));
+        assert!(active().is_none(), "not a week yet");
+        block_on(core.guide_auto_tick(now));
+        let run = block_on(core.guide_progress()).unwrap().run.expect("it started");
+        assert!(run.automatic && run.kind == GuideRunKind::Newer, "{run:?}");
+        assert!((AUTO_LEARN_MIN..=AUTO_LEARN_COUNT).contains(&run.total), "{run:?}");
+        wait_for("the weekly run", || {
+            block_on(core.guide_progress()).unwrap().run.is_some_and(|r| r.status == GuideRunStatus::Done)
+        });
+        // The week starts again; and it can be turned off.
+        block_on(core.guide_auto_tick(now + 2 * 60 * 60 * 1000));
+        assert!(active().is_none());
+        let runs = block_on(core.guide_runs(10)).unwrap();
+        assert_eq!(runs.iter().filter(|r| r.automatic).count(), 1, "{runs:?}");
+        let mut settings = block_on(core.analysis_settings()).unwrap();
+        assert!(settings.weekly_learning, "on unless turned off");
+        settings.weekly_learning = false;
+        block_on(core.set_analysis_settings(settings)).unwrap();
+        block_on(core.guide_auto_tick(now + 3 * AUTO_LEARN_EVERY_MS));
+        assert!(active().is_none(), "off in Learning Settings");
     }
 
     #[test]

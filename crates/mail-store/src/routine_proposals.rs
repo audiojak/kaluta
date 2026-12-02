@@ -95,6 +95,74 @@ pub fn propose(
     }
 }
 
+/// The key of a triage rule: mail from `sender` is suggested as `kind`
+/// (`archive` or `leave`).
+pub fn triage_key(kind: &str, sender: &str) -> String {
+    format!("triage:{kind}:{sender}")
+}
+
+/// Propose a triage rule with the conversations that show it now, or
+/// bring a waiting one's evidence up to date. One already accepted or
+/// rejected is not raised again: `None`.
+pub fn propose_triage(
+    tx: &Transaction,
+    statement: &str,
+    rule: &str,
+    match_key: &str,
+    evidence: &[Evidence],
+    now: Millis,
+) -> StoreResult<Option<i64>> {
+    let json = serde_json::to_string(evidence).unwrap_or_else(|_| "[]".into());
+    let existing = tx
+        .prepare_cached(&format!("SELECT {COLUMNS} FROM routine_proposals WHERE match_key = ?1"))?
+        .query_row([match_key], row)
+        .optional()?;
+    match existing {
+        Some(p) if p.status != "proposed" => Ok(None),
+        Some(p) => {
+            tx.execute(
+                "UPDATE routine_proposals SET evidence_json = ?2, updated_at = ?3 WHERE id = ?1",
+                params![p.id, json, now],
+            )?;
+            Ok(Some(p.id))
+        }
+        None => {
+            tx.execute(
+                "INSERT INTO routine_proposals
+                   (op, statement, rule, match_key, status, evidence_json, created_at, updated_at)
+                 VALUES ('triage', ?1, ?2, ?3, 'proposed', ?4, ?5, ?5)",
+                params![statement, rule, match_key, json, now],
+            )?;
+            Ok(Some(tx.last_insert_rowid()))
+        }
+    }
+}
+
+/// A triage rule still waiting no longer holds (the user decided such
+/// mail another way): it goes. A decided one stays decided.
+pub fn withdraw_triage(tx: &Transaction, match_key: &str) -> StoreResult<()> {
+    tx.execute(
+        "DELETE FROM routine_proposals WHERE match_key = ?1 AND op = 'triage' AND status = 'proposed'",
+        [match_key],
+    )?;
+    Ok(())
+}
+
+/// The triage rules the user accepted: sender to kind (`archive`, `leave`).
+pub fn accepted_triage(conn: &Connection) -> StoreResult<std::collections::BTreeMap<String, String>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT match_key FROM routine_proposals WHERE op = 'triage' AND status = 'accepted' ORDER BY id",
+    )?;
+    let keys: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(keys
+        .iter()
+        .filter_map(|k| {
+            let (kind, sender) = k.strip_prefix("triage:")?.split_once(':')?;
+            Some((sender.to_owned(), kind.to_owned()))
+        })
+        .collect())
+}
+
 /// Undo of a move back to the Inbox: the conversation no longer counts; a
 /// proposal left with none goes.
 pub fn withdraw(tx: &Transaction, id: i64, thread_id: &str, now: Millis) -> StoreResult<()> {

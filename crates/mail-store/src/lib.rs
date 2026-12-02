@@ -36,6 +36,7 @@ pub mod scheduled;
 pub mod search;
 pub mod snippets;
 pub mod tasks;
+pub mod triage_outcomes;
 pub mod undo;
 pub mod waiting;
 pub mod watches;

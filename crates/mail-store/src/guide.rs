@@ -377,10 +377,12 @@ pub struct RunRow {
     /// Batches timed so far and their total milliseconds (the estimate).
     pub timed_batches: i64,
     pub timed_ms: i64,
+    /// Started by Kaluta itself (the weekly look at new sent mail).
+    pub automatic: bool,
 }
 
-const RUN_COLUMNS: &str =
-    "id, kind, focus, status, batch_size, total, done, agent, error, started_at, finished_at, timed_batches, timed_ms";
+const RUN_COLUMNS: &str = "id, kind, focus, status, batch_size, total, done, agent, error, started_at, finished_at, \
+                           timed_batches, timed_ms, automatic";
 
 fn run(r: &Row<'_>) -> rusqlite::Result<RunRow> {
     Ok(RunRow {
@@ -397,6 +399,7 @@ fn run(r: &Row<'_>) -> rusqlite::Result<RunRow> {
         finished_at: r.get(10)?,
         timed_batches: r.get(11)?,
         timed_ms: r.get(12)?,
+        automatic: r.get(13)?,
     })
 }
 
@@ -424,6 +427,12 @@ pub fn create_run(
         stmt.execute(params![id, m, (i / batch_size) as i64, i as i64])?;
     }
     Ok(id)
+}
+
+/// The run was started by Kaluta itself, not by the user.
+pub fn mark_automatic(tx: &Transaction<'_>, id: i64) -> StoreResult<()> {
+    tx.prepare_cached("UPDATE guide_runs SET automatic = 1 WHERE id = ?1")?.execute([id])?;
+    Ok(())
 }
 
 pub fn get_run(conn: &Connection, id: i64) -> StoreResult<Option<RunRow>> {

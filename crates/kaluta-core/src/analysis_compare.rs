@@ -20,6 +20,8 @@ pub const COMPARE_MARKER: &str = "Kaluta analysis compare";
 /// Pairs a proposal needs before it shows: a guideline two, a rule three.
 pub const GUIDELINE_PAIRS: i64 = 2;
 pub const RULE_PAIRS: i64 = 3;
+/// What a pair shows for a draft that was never sent.
+const NEVER_SENT: &str = "(never sent)";
 const STATEMENT_CAP: usize = 400;
 const QUOTE_CAP: usize = 300;
 /// Text of each side of a pair in a prompt, at most.
@@ -34,6 +36,8 @@ pub struct Pair {
     pub audiences: Vec<String>,
     pub instruction: String,
     pub ai: String,
+    /// Empty for a draft that was never sent: only what the user told
+    /// Kaluta is evidence then.
     pub sent: String,
     /// Accepted entries (not facts) that applied to the message.
     pub applied: Vec<i64>,
@@ -145,7 +149,7 @@ pub fn prompt(pairs: &[Pair], entries: &[GuideEntry]) -> String {
                 },
                 if applied.is_empty() { "(none)".to_owned() } else { applied },
                 fenced(&capped(&p.ai)),
-                fenced(&capped(&p.sent)),
+                if p.sent.is_empty() { NEVER_SENT.to_owned() } else { fenced(&capped(&p.sent)) },
             )
         })
         .collect::<Vec<_>>()
@@ -160,7 +164,11 @@ pub fn prompt(pairs: &[Pair], entries: &[GuideEntry]) -> String {
          about something else) is not style: leave it out.\n\n\
          What the user told Kaluta is evidence too: a direction about how to write (\"keep it short\", \
          \"no exclamation marks\") may support a change even when the sent text matches the AI's. A direction \
-         about this one message's content (\"say Friday works\") is not style.\n\n\
+         about this one message's content (\"say Friday works\") is not style. A pair whose <sent> is \
+         {NEVER_SENT} was never sent: only what the user told Kaluta is evidence there, quoted as \"asked\". \
+         \"Chose: X\" with \"Offered: X / Y / Z\" means the user picked one of several answers written ahead: \
+         a kind of answer picked over the others again and again (the shorter one, the one that declines) is \
+         a preference worth a guideline; one pick is not.\n\n\
          The guide now (rules and guidelines, by #id):\n{}\n\n\
          Categories: {categories}\n\n\
          {blocks}\n\n\
@@ -243,6 +251,8 @@ pub fn parse(text: &str, pairs: &[Pair], entries: &[GuideEntry]) -> Option<Vec<C
                 || (given("ai") && ai.is_none())
                 || (given("asked") && asked.is_none())
                 || (sent.is_none() && ai.is_none() && asked.is_none())
+                // Never sent: the AI's text alone shows nothing.
+                || (pair.sent.is_empty() && asked.is_none())
             {
                 continue;
             }
@@ -398,7 +408,14 @@ impl Core {
                     audiences: c.audiences.clone(),
                     instruction: c.instruction.clone(),
                     ai: c.ai_text.clone()?,
-                    sent: c.sent_text.clone()?,
+                    // A matched pair whose text has gone is left out; a
+                    // draft never sent has none.
+                    sent: match c.status {
+                        mail_store::compositions::Status::Unmatched | mail_store::compositions::Status::Discarded => {
+                            String::new()
+                        }
+                        _ => c.sent_text.clone()?,
+                    },
                     applied,
                 })
             })
@@ -602,6 +619,24 @@ mod tests {
         assert_eq!((e.asked_quote.as_str(), e.sent_quote.as_str()), ("no exclamation marks", ""));
         let p = prompt(&[pair(5, "a", "b")], &[]);
         assert!(p.contains("The user told Kaluta: Write a reply"));
+    }
+
+    /// A draft the user directed and never sent: what they told Kaluta is
+    /// the only evidence, and the AI's own text shows nothing.
+    #[test]
+    fn a_draft_never_sent_counts_for_what_the_user_told_kaluta_alone() {
+        let mut unsent = pair(6, "Hi Ann, thanks so much!", "");
+        unsent.instruction = "Chose: Decline\nOffered: Accept / Decline / Ask for time\nshorter, no thanks".into();
+        let p = prompt(std::slice::from_ref(&unsent), &[]);
+        assert!(p.contains("<sent>\n(never sent)\n</sent>"), "{p}");
+        assert!(p.contains("Offered: Accept / Decline / Ask for time"));
+        let answer = r#"{"proposals": [
+            {"op": "add", "category": "C3", "statement": "Keep replies short", "evidence": [{"pair": 6, "asked": "shorter"}]},
+            {"op": "add", "category": "C3", "statement": "No thanks", "evidence": [{"pair": 6, "ai": "thanks so much"}]}
+        ]}"#;
+        let changes = parse(answer, &[unsent], &[]).unwrap();
+        assert_eq!(changes.len(), 1, "{changes:#?}");
+        assert_eq!(changes[0].evidence[0].asked_quote, "shorter");
     }
 
     #[test]

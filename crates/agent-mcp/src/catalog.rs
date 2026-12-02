@@ -257,6 +257,29 @@ fn spec(tool: Tool) -> ToolSpec {
                 &["start", "minutes", "title"],
             ),
         ),
+        Tool::GuideProposeRule => (
+            "Propose a rule for the user's writing guide when they state one in this conversation (\"always sign \
+             off with J\", \"never open with thanks\"). It is not applied: it waits in Teach Kaluta for the user \
+             to accept or reject, so tell them it is there. Only what the user said themselves, one sentence, as \
+             an instruction to someone drafting for them; never a rule you inferred, never a fact about them.",
+            object(
+                json!({
+                    "statement": { "type": "string", "description": "One sentence, under 400 characters." },
+                    "category": { "type": "string", "description":
+                        "The guide category it belongs to, by id: A1 overall voice, A2 tone by situation, A3 humour \
+                         emoji and exclamation marks, A4 directness, B1 greeting, B2 opening line, B3 body, B4 \
+                         length, B5 closing line, B6 sign-off and name, B8 subject lines, B10 calls to action, C2 \
+                         punctuation, C4 contractions, C5 numbers dates times and money, C7 favoured words and \
+                         phrases, C8 things never done, D2 particular people, E1 replies, E2 forwards, E3 \
+                         introductions, E4 scheduling, E5 follow-ups and chasers, E6 declines, E7 requests and \
+                         delegating, E9 thanks and acknowledgements, F1 commitments, F4 never invent, G1 plain \
+                         or rich text." },
+                    "kind": { "type": "string", "enum": ["rule", "guideline"], "description":
+                        "rule: always or never; guideline (the default): usually." }
+                }),
+                &["statement", "category"],
+            ),
+        ),
     };
     ToolSpec { tool, description, input_schema }
 }

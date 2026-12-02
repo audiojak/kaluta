@@ -1990,11 +1990,14 @@ final class AppModel {
             if finished {
                 await guide.load()
                 let waiting = Int(progress.decisionsTotal) - Int(progress.decisionsDone)
-                notifier.announceGuide(decisions: waiting, accountID: tagged.accountID)
+                // A run Kaluta started itself says nothing: its decisions
+                // wait in Teach Kaluta (spec §14.9, amended 2026-12-01).
+                let asked = progress.run?.automatic != true
+                if asked { notifier.announceGuide(decisions: waiting, accountID: tagged.accountID) }
                 // Its decisions wait in the Writing Guide's Proposed section.
                 analysisProgress = try? await core?.analysisProgress()
                 await analysis.load()
-                if waiting > 0, guideSheet == nil, !isGuide {
+                if asked, waiting > 0, guideSheet == nil, !isGuide {
                     guidePrompt = .finished(decisions: waiting)
                 }
             }

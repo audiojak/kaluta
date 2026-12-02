@@ -295,6 +295,10 @@ pub struct RoutineProposalInfo {
     pub statement: String,
     /// The line added to the routine's leave-alone rules.
     pub rule: String,
+    /// `leave_alone`: a change to the sorting routine, from mail moved
+    /// back to the Inbox. `triage`: a rule for what Triage suggests, from
+    /// suggestions the user overruled (amended 2026-12-01).
+    pub op: String,
     /// The conversations moved back to the Inbox, with the bucket each was in.
     pub evidence: Vec<RoutineEvidence>,
 }
@@ -322,6 +326,7 @@ fn proposal_info(p: mail_store::routine_proposals::Proposal) -> RoutineProposalI
         id: p.id,
         statement: p.statement,
         rule: p.rule,
+        op: p.op,
         evidence: p
             .evidence
             .into_iter()
@@ -477,7 +482,8 @@ impl Core {
         let p =
             proposal.ok_or_else(|| CoreError::new(crate::ErrorKind::NotFound, "that change is no longer proposed"))?;
         let mut routine_id = None;
-        if accept {
+        // A triage rule changes no routine: accepted, it is the rule.
+        if accept && p.op != "triage" {
             let mut routine = rows
                 .iter()
                 .filter(|r| p.routine_id.as_ref().is_none_or(|id| *id == r.uuid))
@@ -518,6 +524,7 @@ impl Core {
         .await?;
         let Some(p) = proposal else { return Ok(()) };
         if p.status == "accepted"
+            && p.op != "triage"
             && let Some(mut routine) = rows
                 .iter()
                 .filter(|r| p.routine_id.as_ref().is_some_and(|id| *id == r.uuid))

@@ -453,7 +453,7 @@ struct WorkflowTests {
         let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()))
         model.routineProposals = [
             RoutineProposalInfo(id: 7, statement: "Leave mail from news@example.com in the Inbox",
-                                rule: "Mail from news@example.com: leave it in the Inbox",
+                                rule: "Mail from news@example.com: leave it in the Inbox", op: "leave_alone",
                                 evidence: [RoutineEvidence(threadId: "t", subject: "Issue 42", bucket: "2-Weekly", at: 0, reason: "")]),
         ]
         model.enterReview(.teach)

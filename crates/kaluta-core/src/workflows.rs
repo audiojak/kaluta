@@ -601,6 +601,7 @@ impl Core {
             Ok(db
                 .write(move |tx| {
                     store::decide(tx, set_id, &key, &decision, now, millis)?;
+                    crate::triage_rules::on_decided(tx, set_id, &key, Some(&decision), now)?;
                     crate::followups::on_decided(tx, &key, Some(&decision), now)
                 })
                 .await?)
@@ -618,6 +619,7 @@ impl Core {
             Ok(db
                 .write(move |tx| {
                     let undone = store::undecide(tx, set_id, &key)?;
+                    crate::triage_rules::on_decided(tx, set_id, &key, None, now)?;
                     crate::followups::on_decided(tx, &key, None, now)?;
                     Ok(undone)
                 })

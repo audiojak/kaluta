@@ -36,6 +36,8 @@ struct AnalysisSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Section {
+                    Toggle("Learn from new sent mail each week", isOn: bind(\.weeklyLearning, settings))
+                        .hoverHelp("Once a week, read up to 100 messages you sent since the last learning run, from any app, and propose rules in Teach Kaluta")
                     Toggle("Review AI drafts each day", isOn: bind(\.dailyReview, settings))
                         .hoverHelp("Once a day, compare what AI drafted with what you sent, and propose changes to your writing guide")
                     Picker("Learn facts from", selection: bind(\.factsFrom, settings)) {

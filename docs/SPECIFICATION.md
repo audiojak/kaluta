@@ -2201,6 +2201,7 @@ not the app is open.
 | `mail.delete` | External | Moves to Trash (never permanent). Approval-gated. |
 | `calendar.free_slots` | ReadOnly | *(Amended 2026-10-29.)* Up to eight free times in the next `days` (1–21, default 10) for a meeting of `minutes` (15–240, default 30): the user's hours and zone, two hours' notice, two a day, labelled "Thu Oct 30, 2–3 pm". Slots only, never events. `not_connected` without a connected calendar. |
 | `calendar.hold` | Reversible | *(Amended 2026-10-29.)* One tentative, private event "Hold: <title>" for `minutes` (15–240) from `start` (RFC 3339, within 60 days); no attendees, no reminders; recorded so the user can release it (Settings › Accounts). |
+| `guide.propose_rule` | Reversible | *(Added 2026-12-01.)* Proposes a writing-guide rule the user stated in the conversation: `statement` (one sentence), `category` (a guide category id), `kind` (`rule` or `guideline`, the default). Never applied: the entry is *proposed* and waits in Teach Kaluta (§14.13). The same statement already waiting, in the guide or rejected is not added again (the answer says which); at most five such rules wait at once. Refused in read-only sessions like any Reversible tool. |
 
 Not exposed in MVP: raw HTML, attachment bytes, account settings, anything
 that reaches the filesystem or the network.
@@ -4209,6 +4210,21 @@ any other (a cloud agent's report excepted, §10.6). Migration 0048 puts
 the records given up on that way back to *waiting*, once, so the next
 review matches them or gives up on them again.
 
+*What the user told Kaluta, sent or not (amended 2026-12-01).* A draft
+the user directed (more than "write a reply") and never sent, discarded
+or given up on, is compared too, once, for what they told Kaluta alone:
+its pair shows `(never sent)` for the sent text, evidence for it must
+quote what the user said, and it keeps its status (it still counts as
+discarded or unmatched in the metrics). It counts against the day's
+pairs like any other.
+
+*Which answer the user picks (amended 2026-12-01).* A pick among the
+answers written ahead (§14.13) is recorded as "Chose: <label>" and, with
+more than one answer, "Offered: <label> / <label> / …". The comparison is
+told that a kind of answer picked over the others again and again is a
+preference worth a guideline, and that one pick is not; the usual
+thresholds apply.
+
 **The daily review**, per account:
 
 - *When*: the first chance each calendar day, once the day's first sync
@@ -5507,6 +5523,41 @@ it was decided.
 - A routine change has no *Edit…*; accepting one with no routine set up
   says so and leaves it waiting. What was decided on the Writing Guide or
   Facts page meanwhile leaves the set as decided.
+
+*More ways in (amended 2026-12-01).* Besides the daily review's
+comparison of AI drafts with what was sent:
+
+- **New sent mail, weekly.** Once a week (seven days after the last
+  learning run of either kind), after sync has settled and with no run
+  or review going, Kaluta starts a learning run (§14.9) by itself over
+  mail sent since the last one, wherever it was sent from: at most 100
+  messages, at least 10, leaving out what the last run left out, with
+  the agent learning uses. The run is marked automatic: the app does not
+  ask about its decisions or notify when it finishes; they wait here as
+  rules *From learning your sent mail*. With no ready agent it tries
+  again hourly. *Learn from new sent mail each week* in Learning Settings
+  turns it off (on by default).
+- **What the user tells the agent.** A rule stated in the agent column
+  ("always sign off with J") is proposed with the `guide_propose_rule`
+  tool (§10.2) and waits here as a rule *From what you told Kaluta*.
+- **Suggestions overruled in Triage** (no agent, no prompt: SQL over the
+  store). Each conversation decided in a Triage set while it had a
+  suggestion is recorded with what Kaluta suggested and what the user
+  did (`triage_outcomes`, migration 0050; an undone decision is
+  forgotten). When, over 90 days, the user decided every such
+  conversation from one sender the same way, by archiving it or by
+  leaving it in the Inbox, and Kaluta had suggested something else for
+  three or more of them, a *Triage rule* is proposed: "Suggest archiving
+  mail from news@example.com" or "Suggest keeping mail from … in the
+  Inbox", with the conversations Kaluta got wrong as evidence. One
+  decided another way withdraws a proposal still waiting; a rejected one
+  is not raised again. It waits among the routine changes
+  (`routine_proposals`, op `triage`); accepting it needs no sorting
+  routine. An accepted rule sets the suggestion for that sender's mail,
+  whatever the agent answers, with the reason "Your rule: …". Replies
+  and tasks make no rule: what to write or do is not something a sender
+  rule can say. As built, an accepted triage rule can be taken back only
+  by undoing the decision (⌘Z); there is no list of them yet.
 
 Review mode (§14.10, §14.11) stays the way to decide one page's queue
 from its band. *(Amended 2026-11-14, oagc-t7d8:)* its buttons show their

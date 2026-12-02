@@ -39,7 +39,7 @@ extension AppModel {
 
     static func teachLine(_ t: TeachItem) -> TeachLine {
         switch t {
-        case let .routine(p): TeachLine(title: p.statement, kind: "Routine change")
+        case let .routine(p): TeachLine(title: p.statement, kind: p.isTriageRule ? "Triage rule" : "Routine change")
         case let .forward(p): TeachLine(title: p.statement, kind: "Forwarding rule")
         case let .rule(entry): TeachLine(title: entry.statement, kind: entry.kind.title)
         case let .proposal(p): TeachLine(title: p.statement, kind: p.title)
@@ -146,7 +146,7 @@ extension AppModel {
                 try await core.decideRoutineProposal(p.id, accept: accept)
                 undoStep = { try? await core.reopenRoutineProposal(p.id) }
                 redoStep = { try? await core.decideRoutineProposal(p.id, accept: accept) }
-                notice = accept ? "The routine now leaves this mail alone" : "Left the routine as it is"
+                notice = p.decidedNotice(accept: accept)
             case let .forward(p):
                 // Accepting goes through `acceptForwardProposal`, with a mode.
                 guard !accept else { return }
