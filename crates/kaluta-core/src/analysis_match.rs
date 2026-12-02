@@ -130,13 +130,15 @@ pub fn match_records(
         let ai = record.ai_text.as_deref().unwrap_or_default();
         let after = |s: &&SentCandidate| s.at > record.created_at;
         let mut candidates: Vec<(&SentCandidate, Method)> = Vec::new();
-        // A draft sent with a Message-ID waits for that exact copy; one still
-        // open waits for its own send, for a day (it may go from Gmail).
+        // A draft still open waits for its own send, for a day (it may go
+        // from Gmail). One sent with a Message-ID got here because no sent
+        // copy carries it: the provider may give the copy an id of its own
+        // (Gmail's API does), so it is guessed at like the rest.
         let open = record.draft_id.is_some() && now - record.created_at < OPEN_DRAFT_MS;
         // A cloud agent's report is linked to its send by the report's own
         // matching (Message-ID, or recipient, subject and time), never
         // guessed at here: its agent may send many alike.
-        if record.rfc822_message_id.is_none() && !open && !compositions::is_reported(record) {
+        if !open && !compositions::is_reported(record) {
             if matches!(record.kind, Kind::Reply | Kind::Forward)
                 && let Some(thread) = record.thread_id.as_deref()
                 && let Some(next) = sent.iter().filter(after).find(|s| s.thread_id == thread)
@@ -449,6 +451,24 @@ mod tests {
         );
         let later = run(&[open], &sent, &[("m1", EDITED)], 100 + OPEN_DRAFT_MS + 1);
         assert_eq!(method(&later[0].1), Some(("m1", Method::ThreadNext)), "sent some other way, after a day");
+    }
+
+    /// The sent copy may not keep the Message-ID the draft was sent with
+    /// (Gmail's API gives it one of its own): the record then matches as
+    /// any reply does, by its conversation.
+    #[test]
+    fn a_draft_whose_sent_copy_has_another_message_id_matches_by_its_conversation() {
+        let mut reply = record(1, Kind::Reply, 100, Some("t1"), &["ann@x.com"], AI);
+        reply.rfc822_message_id = Some("abc.kaluta@example.com".into());
+        let both = [
+            sent("m1", "t1", 200, &["ann@x.com"], Some("CAxyz@mail.example")),
+            sent("m2", "t1", 300, &["ann@x.com"], Some("abc.kaluta@example.com")),
+        ];
+        let out = run(std::slice::from_ref(&reply), &both[..1], &[("m1", EDITED)], 400);
+        assert_eq!(method(&out[0].1), Some(("m1", Method::ThreadNext)));
+        // An exact copy still wins over the guess.
+        let out = run(&[reply], &both, &[("m1", EDITED), ("m2", EDITED)], 400);
+        assert_eq!(method(&out[0].1), Some(("m2", Method::SentDraft)));
     }
 
     #[test]

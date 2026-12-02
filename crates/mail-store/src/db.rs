@@ -64,6 +64,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0045_workflow_groups.sql"),
     include_str!("../migrations/0046_contact_facts.sql"),
     include_str!("../migrations/0047_sender_auth.sql"),
+    include_str!("../migrations/0048_rematch_sent_drafts.sql"),
 ];
 
 pub const READER_COUNT: usize = 4;
