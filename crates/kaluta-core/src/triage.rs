@@ -325,11 +325,25 @@ impl Core {
         let db = self.db()?;
         let now = step.now;
         let limit = BATCH.min(step.budget as usize);
-        let (batch, categories) = runtime::run(async move {
+        let (batch, categories, rules, senders) = runtime::run(async move {
             Ok(db
                 .read(move |c| {
                     let since = crate::workflows::triage_since(c, now)?;
-                    Ok((store::to_suggest(c, since, now, limit)?, mail_store::tasks::categories(c)?))
+                    let batch = store::to_suggest(c, since, now, limit)?;
+                    // The user's triage rules, and who each conversation is from.
+                    let rules = mail_store::routine_proposals::accepted_triage(c)?;
+                    let mut senders = std::collections::BTreeMap::new();
+                    if !rules.is_empty() {
+                        for b in &batch {
+                            if let Some((sender, _)) = mail_store::triage_outcomes::sender_of(
+                                c,
+                                &mail_domain::ThreadId::new(b.thread_id.as_str()),
+                            )? {
+                                senders.insert(b.thread_id.clone(), sender);
+                            }
+                        }
+                    }
+                    Ok((batch, mail_store::tasks::categories(c)?, rules, senders))
                 })
                 .await?)
         })
@@ -357,6 +371,10 @@ impl Core {
         };
         let rows: Vec<store::SuggestionRow> = found
             .into_iter()
+            .map(|mut s| {
+                crate::triage_rules::apply(&rules, senders.get(&s.thread_id).map(String::as_str), &mut s);
+                s
+            })
             .filter_map(|s| {
                 let message_id = batch.iter().find(|c| c.thread_id == s.thread_id)?.message_id.clone();
                 Some(store::SuggestionRow {

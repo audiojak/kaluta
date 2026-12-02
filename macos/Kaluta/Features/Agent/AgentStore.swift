@@ -58,6 +58,7 @@ final class AgentStore {
     static let changingTools: Set<String> = [
         "mail_create_draft", "mail_update_draft", "mail_attach_to_draft", "mail_archive", "mail_mark_read",
         "mail_mark_unread", "mail_add_label", "mail_remove_label", "mail_create_label", "calendar_hold",
+        "guide_propose_rule",
     ]
 
     private(set) var providers: [AgentProviderInfo] = []
@@ -515,6 +516,7 @@ final class AgentStore {
         case "mail_delete": "Asked to delete"
         case "calendar_free_slots": "Looked for free times"
         case "calendar_hold": "Held a time on your calendar"
+        case "guide_propose_rule": "Proposed a rule in Teach Kaluta"
         default: name
         }
     }

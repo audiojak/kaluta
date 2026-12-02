@@ -320,6 +320,8 @@ impl Core {
                     .await;
                     // The daily review (spec §14.10).
                     crate::registry::scoped(Some(account.clone()), core.analysis_tick(mail_sync::now_millis())).await;
+                    // The weekly look at new sent mail (spec §14.9).
+                    crate::registry::scoped(Some(account.clone()), core.guide_auto_tick(mail_sync::now_millis())).await;
                     // Workflow background jobs (spec §14.13).
                     crate::registry::scoped(Some(account.clone()), core.workflow_jobs_tick(mail_sync::now_millis()))
                         .await;

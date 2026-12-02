@@ -28,6 +28,9 @@ pub struct AnalysisSettings {
     pub agent: String,
     /// When that agent is not ready, learn with the other one.
     pub agent_fallback: bool,
+    /// Once a week, learn from the mail sent since the last learning run
+    /// (spec §14.9, amended 2026-12-01).
+    pub weekly_learning: bool,
 }
 
 #[uniffi::export]
@@ -50,6 +53,7 @@ impl Core {
                             .unwrap_or(DEFAULT_KEEP_DAYS),
                         agent: chosen_agent(c)?,
                         agent_fallback: get(keys::AGENT_FALLBACK)?.is_some_and(|v| v == "on"),
+                        weekly_learning: get(crate::guide_run::WEEKLY_LEARNING)?.is_none_or(|v| v != "off"),
                     })
                 })
                 .await?)
@@ -74,6 +78,11 @@ impl Core {
                     store::set_meta(tx, keys::AGENT, &settings.agent)?;
                     store::set_meta(tx, keys::AGENT_FALLBACK, if settings.agent_fallback { "on" } else { "off" })?;
                     store::set_meta(tx, keys::DAILY_REVIEW, if settings.daily_review { "on" } else { "off" })?;
+                    store::set_meta(
+                        tx,
+                        crate::guide_run::WEEKLY_LEARNING,
+                        if settings.weekly_learning { "on" } else { "off" },
+                    )?;
                     store::set_meta(tx, glean::FACTS_FROM, settings.facts_from.as_str())?;
                     store::set_meta(tx, keys::PAIRS_PER_DAY, &settings.pairs_per_day.to_string())?;
                     store::set_meta(tx, KEEP_DAYS_KEY, &settings.keep_days.to_string())
@@ -124,6 +133,7 @@ mod tests {
                 keep_days: 30,
                 agent: "claude-code".into(),
                 agent_fallback: false,
+                weekly_learning: true,
             }
         );
         let off = AnalysisSettings {
@@ -133,6 +143,7 @@ mod tests {
             keep_days: 90,
             agent: "codex".into(),
             agent_fallback: true,
+            weekly_learning: false,
         };
         block_on(core.set_analysis_settings(off.clone())).unwrap();
         assert_eq!(block_on(core.analysis_settings()).unwrap(), off);

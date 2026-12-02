@@ -248,6 +248,18 @@ Hold one time on the user's calendar while they wait for an answer: a tentative,
 | `start` | string | yes | RFC 3339 start, as calendar_free_slots gave it. |
 | `title` | string | yes | What the meeting is about, a few words. |
 
+## `guide_propose_rule`
+
+Propose a rule for the user's writing guide when they state one in this conversation ("always sign off with J", "never open with thanks"). It is not applied: it waits in Teach Kaluta for the user to accept or reject, so tell them it is there. Only what the user said themselves, one sentence, as an instruction to someone drafting for them; never a rule you inferred, never a fact about them.
+
+**Risk:** Reversible — allowed unless you ask to approve it
+
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `category` | string | yes | The guide category it belongs to, by id: A1 overall voice, A2 tone by situation, A3 humour emoji and exclamation marks, A4 directness, B1 greeting, B2 opening line, B3 body, B4 length, B5 closing line, B6 sign-off and name, B8 subject lines, B10 calls to action, C2 punctuation, C4 contractions, C5 numbers dates times and money, C7 favoured words and phrases, C8 things never done, D2 particular people, E1 replies, E2 forwards, E3 introductions, E4 scheduling, E5 follow-ups and chasers, E6 declines, E7 requests and delegating, E9 thanks and acknowledgements, F1 commitments, F4 never invent, G1 plain or rich text. |
+| `statement` | string | yes | One sentence, under 400 characters. |
+| `kind` | string |  | rule: always or never; guideline (the default): usually. |
+
 # Mailbox mode: agents outside Kaluta
 
 `kaluta-mcp --mailbox <address>` serves one agent mailbox to an agent that runs outside the app (Claude Code, Codex, a script), whether or not Kaluta is open (spec §10.1). *Connect an Agent…* in the mailbox's settings adds it to Claude Code or Codex. Only agent mailboxes are served, never the user's own accounts. With Kaluta open every call goes through it, as the app's own agents' do: the same permission engine, activity log and approvals. With Kaluta closed, reads open the mailbox's store read-only, and a send is checked and recorded the same way, then queued: it goes out when Kaluta next opens. A mailbox set to ask before each send cannot send while Kaluta is closed.

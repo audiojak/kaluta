@@ -282,6 +282,17 @@ final class WorkflowWriter {
         field = trimmed.isEmpty ? starter + ", " : trimmed + " " + starter
     }
 
+    /// What the user told Kaluta, as the daily review reads it. A pick
+    /// among the answers written ahead also says what was offered, so a
+    /// steady preference can be seen (spec §14.10, amended 2026-12-01).
+    var recordedInstruction: String {
+        var lines = directions
+        if lines.first?.hasPrefix("Chose: ") == true, answers.count > 1 {
+            lines.insert("Offered: " + answers.map(\.label).joined(separator: " / "), at: 1)
+        }
+        return lines.joined(separator: "\n")
+    }
+
     /// 1–3: the answer, on the editable screen.
     func pick(_ index: Int) {
         guard step == .choose, answers.indices.contains(index) else { return }
@@ -586,7 +597,7 @@ final class WorkflowWriter {
             if let aiText {
                 if let guideVersion { try? await core.setDraftGuideVersion(id, guideVersion) }
                 try? await core.recordWritingHelp(draftID: id, agent: model.agent.providerID,
-                                                  instruction: directions.joined(separator: "\n"), text: aiText,
+                                                  instruction: recordedInstruction, text: aiText,
                                                   guideVersion: guideVersion, audiences: [])
             }
             let held = try await core.sendDraft(id)

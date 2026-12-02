@@ -66,10 +66,14 @@ pub enum Tool {
     CalendarFreeSlots,
     /// A tentative hold on the user's calendar, no attendees.
     CalendarHold,
+    /// Propose a writing-guide rule the user stated (spec §14.13): it
+    /// waits in Teach Kaluta for the user to decide, and changes nothing
+    /// until they accept it.
+    GuideProposeRule,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 22] = [
+    pub const ALL: [Tool; 23] = [
         Tool::Search,
         Tool::GetThread,
         Tool::GetMessage,
@@ -92,6 +96,7 @@ impl Tool {
         Tool::Delete,
         Tool::CalendarFreeSlots,
         Tool::CalendarHold,
+        Tool::GuideProposeRule,
     ];
 
     /// The MCP tool name. Underscores, not dots: both the Anthropic and
@@ -120,6 +125,7 @@ impl Tool {
             Tool::Delete => "mail_delete",
             Tool::CalendarFreeSlots => "calendar_free_slots",
             Tool::CalendarHold => "calendar_hold",
+            Tool::GuideProposeRule => "guide_propose_rule",
         }
     }
 
@@ -147,7 +153,8 @@ impl Tool {
             | Tool::AddLabel
             | Tool::RemoveLabel
             | Tool::CreateLabel
-            | Tool::CalendarHold => Risk::Reversible,
+            | Tool::CalendarHold
+            | Tool::GuideProposeRule => Risk::Reversible,
             Tool::Send | Tool::Forward | Tool::Delete => Risk::External,
         }
     }

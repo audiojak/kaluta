@@ -33,11 +33,13 @@ pub struct GuideSampleInfo {
 }
 
 /// What to leave out of a sample.
-#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct GuideSampleFilter {
     /// Addresses or `@domain`s; a message to any of them is left out.
+    #[serde(default)]
     pub exclude_people: Vec<String>,
     /// Label ids; a message carrying any of them is left out.
+    #[serde(default)]
     pub exclude_labels: Vec<String>,
 }
 

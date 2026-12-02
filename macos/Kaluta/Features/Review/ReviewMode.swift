@@ -110,6 +110,7 @@ extension AppModel {
     /// "From 2 conversations you moved back to the Inbox".
     static func routineCaption(_ p: RoutineProposalInfo) -> String {
         let n = p.evidence.count
+        if p.isTriageRule { return "Triage rule · from \(n) suggestion\(n == 1 ? "" : "s") you overruled" }
         return "Routine change · from \(n) conversation\(n == 1 ? "" : "s") you moved back to the Inbox"
     }
 
@@ -239,7 +240,7 @@ extension AppModel {
         }
         await loadRoutineProposals()
         undo.record(accountID: accountID, actionName: accept ? "Accept Change" : "Reject Change",
-                    noticeText: accept ? "The routine now leaves this mail alone" : "Left the routine as it is",
+                    noticeText: proposal.decidedNotice(accept: accept),
                     undo: { [weak self] in
                         try? await core.reopenRoutineProposal(proposal.id)
                         await self?.loadRoutineProposals()
@@ -723,6 +724,18 @@ private struct SectionLabel: View {
     var body: some View { Text(text).font(TypeRole.groupLabel).foregroundStyle(.secondary).textCase(.uppercase) }
 }
 
+extension RoutineProposalInfo {
+    /// A rule for what Triage suggests, from suggestions the user
+    /// overruled; else a change to the sorting routine (spec §14.13).
+    var isTriageRule: Bool { op == "triage" }
+
+    /// What deciding it did, for the notice.
+    func decidedNotice(accept: Bool) -> String {
+        if isTriageRule { return accept ? "Triage will suggest this from now on" : "No rule; it will not be proposed again" }
+        return accept ? "The routine now leaves this mail alone" : "Left the routine as it is"
+    }
+}
+
 // MARK: - Bodies
 
 /// A change to the sorting routine: what it would leave alone, the rule
@@ -733,7 +746,12 @@ struct RoutineDecisionBody: View {
     var evidence = true
 
     var body: some View {
-        CueRow(kind: "Routine change", category: "Leave alone", source: "From what you moved back")
+        let triage = proposal.isTriageRule
+        if triage {
+            CueRow(kind: "Triage rule", category: nil, source: "From suggestions you overruled")
+        } else {
+            CueRow(kind: "Routine change", category: "Leave alone", source: "From what you moved back")
+        }
         Text(proposal.statement).font(TypeRole.display).fixedSize(horizontal: false, vertical: true)
         VStack(alignment: .leading, spacing: Space.s) {
             SectionLabel(text: "The rule it adds")
@@ -741,11 +759,12 @@ struct RoutineDecisionBody: View {
         }
         if evidence {
             VStack(alignment: .leading, spacing: Space.m) {
-                SectionLabel(text: "Moved back to the Inbox")
+                SectionLabel(text: triage ? "What you decided another way" : "Moved back to the Inbox")
                 ForEach(proposal.evidence, id: \.threadId) { e in
                     VStack(alignment: .leading, spacing: Space.hair) {
                         Text(e.subject.isEmpty ? "(no subject)" : e.subject).font(TypeRole.reading)
-                        Text("Was in \(e.bucket)").font(TypeRole.caption).foregroundStyle(.secondary)
+                        Text(triage ? "Kaluta suggested \(e.bucket)" : "Was in \(e.bucket)")
+                            .font(TypeRole.caption).foregroundStyle(.secondary)
                         if !e.reason.isEmpty {
                             Text("You said: \(e.reason)").font(TypeRole.caption)
                         }
@@ -796,9 +815,15 @@ struct RuleDecisionBody: View {
     /// The messages that show it (Teach Kaluta shows them on O).
     var evidence = true
 
+    /// Where a proposed rule came from: a learning run over sent mail, or
+    /// what the user told the agent in a chat (`guide_propose_rule`).
+    static func sourceText(_ entry: GuideEntry) -> String {
+        entry.source == .you ? "From what you told Kaluta" : "From learning your sent mail"
+    }
+
     var body: some View {
         CueRow(kind: entry.kind.title, kindStrong: entry.kind == .rule, category: categoryName,
-               source: "From learning your sent mail")
+               source: Self.sourceText(entry))
         Text(entry.statement).font(TypeRole.display).fixedSize(horizontal: false, vertical: true)
         if !entry.scope.isAlways {
             Text("Applies \(entry.scope.text)").font(TypeRole.reading).foregroundStyle(.secondary)

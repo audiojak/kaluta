@@ -429,6 +429,56 @@ fn archive_read_state_and_labels() {
     );
 }
 
+/// A rule the user states in the chat is proposed, never applied: it
+/// waits in Teach Kaluta, once, and a chat cannot fill the queue.
+#[test]
+fn a_rule_the_user_states_is_proposed_for_teach_kaluta() {
+    use crate::guide::{GuideSource, GuideStatus};
+    let core = demo("propose-rule");
+    let session = "s1";
+    core.agents.register(session, Scope::Mailbox, None);
+    let rule = json!({ "statement": "Always sign off with J", "category": "B6", "kind": "rule" });
+    let made = call(&core, session, Tool::GuideProposeRule, rule.clone()).unwrap();
+    assert_eq!(made["proposed"], true);
+    let waiting = block_on(core.list_guide_entries(vec![GuideStatus::Proposed])).unwrap();
+    let entry = waiting.iter().find(|e| e.statement == "Always sign off with J").expect("it waits");
+    assert_eq!(
+        (entry.source, entry.origin.as_deref(), entry.category.as_str()),
+        (GuideSource::You, Some("told"), "B6")
+    );
+    assert!(block_on(core.list_guide_entries(vec![GuideStatus::Accepted])).unwrap().iter().all(|e| e.id != entry.id));
+    let key = format!("rule:{}", entry.id);
+    let teach = core.db().unwrap().read_blocking(mail_store::workflows::teach_items).unwrap();
+    assert!(teach.contains(&key), "{teach:?}");
+
+    let again = call(
+        &core,
+        session,
+        Tool::GuideProposeRule,
+        json!({ "statement": "always sign off with j.", "category": "B6" }),
+    );
+    assert_eq!(again.unwrap()["state"], "already_waiting");
+    for bad in [
+        json!({ "statement": "x", "category": "Z9" }),
+        json!({ "statement": "My role is CEO", "category": "F3" }),
+        json!({ "statement": "x", "category": "B6", "kind": "law" }),
+        json!({ "statement": "", "category": "B6" }),
+    ] {
+        assert_eq!(call(&core, session, Tool::GuideProposeRule, bad).unwrap_err().0, "invalid_arguments");
+    }
+    for n in 0..4 {
+        call(
+            &core,
+            session,
+            Tool::GuideProposeRule,
+            json!({ "statement": format!("Rule number {n}"), "category": "B3" }),
+        )
+        .unwrap();
+    }
+    let full = call(&core, session, Tool::GuideProposeRule, json!({ "statement": "One more", "category": "B3" }));
+    assert_eq!(full.unwrap_err().0, "failed", "five wait: the user decides those first");
+}
+
 #[test]
 fn a_selection_session_cannot_change_other_threads() {
     let core = demo("scoped-writes");
@@ -574,9 +624,9 @@ fn a_user_policy_can_require_approval_for_reversible_tools() {
 fn the_policy_is_set_from_the_app() {
     let core = demo("policy-ffi");
     assert!(core.agent_policy().is_empty());
-    // The nine mail changes (attaching a file among them), and a hold on
-    // the user's calendar.
-    assert_eq!(core.configurable_agent_tools().len(), 10);
+    // The nine mail changes (attaching a file among them), a hold on the
+    // user's calendar, and a rule proposed for Teach Kaluta.
+    assert_eq!(core.configurable_agent_tools().len(), 11);
     assert!(core.configurable_agent_tools().contains(&"mail_attach_to_draft".to_owned()));
     assert!(core.configurable_agent_tools().contains(&"calendar_hold".to_owned()));
     core.set_agent_policy(vec!["mail_archive".into(), "mail_create_draft".into()]).unwrap();

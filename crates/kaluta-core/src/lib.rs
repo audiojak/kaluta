@@ -71,6 +71,7 @@ mod task_match;
 mod tasks;
 mod tasks_ai;
 mod triage;
+mod triage_rules;
 mod waiting;
 mod watches;
 mod workflow_jobs;

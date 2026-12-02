@@ -140,7 +140,7 @@ pub(crate) fn day_of(ms: Millis) -> String {
 impl Core {
     /// Reviews happen on this account: not an archive, and it has finished
     /// a learning run.
-    async fn analysis_available(&self) -> Result<bool, CoreError> {
+    pub(crate) async fn analysis_available(&self) -> Result<bool, CoreError> {
         if self.effective_account_id().is_some_and(|id| self.is_archive(&id)) {
             return Ok(false);
         }

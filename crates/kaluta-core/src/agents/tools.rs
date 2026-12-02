@@ -130,6 +130,7 @@ async fn run(core: &Arc<Core>, session: &str, tool: Tool, arguments: Value) -> O
         Tool::CreateLabel => create_label(core, arguments).await,
         Tool::CalendarFreeSlots => calendar_free_slots(core, arguments).await,
         Tool::CalendarHold => calendar_hold(core, arguments).await,
+        Tool::GuideProposeRule => guide_propose_rule(core, arguments).await,
         // External tools only ever run after approval.
         Tool::Send | Tool::Forward | Tool::Delete => {
             Err(Outcome::error("failed", "external actions run only after approval"))
@@ -1112,6 +1113,78 @@ async fn label_threads(core: &Arc<Core>, arguments: Value, add: bool) -> Result<
     };
     core.mutate_unrecorded(change).await.map_err(failed)?;
     Ok(Outcome::json(json!({ "label": label.name, if add { "labeled" } else { "unlabeled" }: n })))
+}
+
+/// Rules the agent proposed that still wait: more are refused, so a
+/// chat cannot fill Teach Kaluta.
+const TOLD_RULES_WAITING: usize = 5;
+/// The `origin` of a rule proposed from what the user told the agent.
+pub(crate) const TOLD_ORIGIN: &str = "told";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProposeRuleArgs {
+    statement: String,
+    category: String,
+    kind: Option<String>,
+}
+
+/// A rule the user stated in the chat, proposed: it waits in Teach Kaluta
+/// (spec §14.13) and changes nothing about how mail is written until the
+/// user accepts it there.
+async fn guide_propose_rule(core: &Arc<Core>, arguments: Value) -> Result<Outcome, Outcome> {
+    use crate::guide::{GuideEdit, GuideEntryFields, GuideKind, GuideScope, GuideSource, GuideStatus};
+    let a: ProposeRuleArgs = args(arguments)?;
+    let kind = match a.kind.as_deref().map(str::trim) {
+        None | Some("guideline") => GuideKind::Guideline,
+        Some("rule") => GuideKind::Rule,
+        Some(_) => return Err(Outcome::error("invalid_arguments", "kind is \"rule\" or \"guideline\"")),
+    };
+    let fields = crate::guide::validate(GuideEntryFields {
+        category: a.category.trim().to_owned(),
+        kind,
+        statement: a.statement,
+        scope: GuideScope::default(),
+        check: None,
+    })
+    .map_err(|e| Outcome::error("invalid_arguments", e.to_string()))?;
+    let all = core
+        .list_guide_entries(vec![GuideStatus::Proposed, GuideStatus::Accepted, GuideStatus::Rejected])
+        .await
+        .map_err(failed)?;
+    // The same words, whatever their case, spacing or final full stop.
+    let key = |s: &str| crate::guide_ai::loose(s).trim_end_matches(['.', '!']).to_owned();
+    let same = key(&fields.statement);
+    if let Some(was) = all.iter().find(|e| key(&e.statement) == same) {
+        let state = match was.status {
+            GuideStatus::Proposed => "already_waiting",
+            GuideStatus::Accepted => "already_in_the_guide",
+            GuideStatus::Rejected => "rejected_before",
+        };
+        return Ok(Outcome::json(json!({ "proposed": false, "state": state })));
+    }
+    let waiting =
+        all.iter().filter(|e| e.status == GuideStatus::Proposed && e.origin.as_deref() == Some(TOLD_ORIGIN)).count();
+    if waiting >= TOLD_RULES_WAITING {
+        return Err(Outcome::error(
+            "failed",
+            "the user has rules waiting in Teach Kaluta; ask them to decide those first",
+        ));
+    }
+    let edit = GuideEdit::Add {
+        fields,
+        status: GuideStatus::Proposed,
+        source: GuideSource::You,
+        origin: Some(TOLD_ORIGIN.to_owned()),
+    };
+    let change = core.apply_edits(vec![edit], "Proposed from what you told Kaluta".to_owned()).await.map_err(failed)?;
+    let id = change.entries.iter().map(|e| e.id).max();
+    core.account_events().emit(crate::CoreEvent::WorkflowsChanged);
+    Ok(Outcome::json(json!({
+        "proposed": true,
+        "entry_id": id,
+        "note": "It waits in Teach Kaluta; nothing changes until the user accepts it there."
+    })))
 }
 
 #[derive(Deserialize)]

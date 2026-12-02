@@ -425,7 +425,7 @@ struct FurtherAnalysisTests {
 struct GuideTimeLeftTests {
     private func run(_ status: GuideRunStatus, left: UInt32?) -> GuideRunInfo {
         GuideRunInfo(id: 1, kind: .latest, focus: nil, status: status, total: 100, done: 40, batches: 5, batchesDone: 2,
-                     agent: nil, error: nil, startedAt: 0, finishedAt: nil, secondsLeft: left)
+                     agent: nil, error: nil, startedAt: 0, finishedAt: nil, secondsLeft: left, automatic: false)
     }
 
     @Test func theTimeLeftReadsNaturally() {

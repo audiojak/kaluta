@@ -131,6 +131,11 @@ struct AnalysisPairCard: View {
                     side(Self.aiTitle(pair.agent), marked.ai)
                     side(Self.sentTitle(pair.agent), marked.sent)
                 }
+            } else if pair.aiText != nil {
+                // Never sent: what the user told Kaluta is the evidence.
+                Text("This draft was not sent. What you told Kaluta for it is the evidence.")
+                    .font(TypeRole.caption)
+                    .foregroundStyle(.secondary)
             } else {
                 Text("The texts are no longer kept (Settings › Learning › Keep AI drafts for).")
                     .font(TypeRole.caption)
