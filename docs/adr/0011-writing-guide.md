@@ -1,22 +1,43 @@
-# ADR 0011: A per-account writing guide, learned from sent mail through the user's own agent
+---
+version: 2
+name: 0011-writing-guide
+description: A per-account writing guide, learned from sent mail through the user's own agent
+metadata:
+  actual:
+    adr_id: d244d2de-32b4-4d6f-91ce-0074014f2154
+    status: accepted
+  scope:
+    root: .
+    paths:
+      - crates/writing-guide/**
+      - crates/kaluta-core/src/guide*.rs
+      - macos/Kaluta/Features/Guide/**
+---
 
-- Status: Accepted
-- Date: 2026-09-29
-- Amends: ADR 0001 register, **Agents** (a new use of the user's agent:
-  batch analysis) and **Storage** (migration `0010_writing_guide`)
-- Builds on: ADR 0004 (per-account store), ADR 0006 (exact undo),
-  ADR 0007 (read-only embedded sessions)
-- Spec: §14.9; plan `docs/plans/writing-guide.md`
+# A per-account writing guide, learned from sent mail through the user's own agent
+
+Status: accepted
+Date: 2026-09-29
+Deciders: John Kennedy
 
 ## Context
 
-AI drafts in OpenAGC (writing help, agent column, routines) sounded like
-an AI, not like the user. The maintainer wanted every AI-composed email to
-follow a ruleset and style guide they set, built interactively from their
-own past mail rather than written from scratch, and reviewable rule by
-rule.
+- Amends: ADR 0001 register, **Agents** (a new use of the user's agent: batch analysis) and **Storage** (migration `0010_writing_guide`)
+- Builds on: ADR 0004 (per-account store), ADR 0006 (exact undo), ADR 0007 (read-only embedded sessions)
+- Spec: §14.9; plan `docs/plans/writing-guide.md`
+- AI drafts in OpenAGC (writing help, agent column, routines) sounded like an AI, not like the user. The maintainer wanted every AI-composed email to follow a ruleset and style guide they set, built interactively from their own past mail rather than written from scratch, and reviewable rule by rule.
 
 ## Decision
+
+1. MUST: Learn the writing guide from sent mail only, using the user's own text with quoted replies, forwarded originals and signatures stripped.
+2. MUST: Keep one writing guide per account, in the account's store.
+3. MUST: Process guide learning only through the user's connected CLI agent, in read-only sessions.
+4. MUST_NOT: Make model calls of the app's own or ship an API key.
+5. MUST: Drop a proposal's quotes that do not occur in the cited messages.
+6. MUST_NOT: Run guide checks on what the user types; checks apply only to AI drafts.
+7. MUST: Make every guide change undoable and keep versions of the guide.
+
+## Original Decision
 
 - **Source: sent mail**, the user's own text only (quoted replies,
   forwarded originals and signatures stripped).
@@ -45,7 +66,7 @@ rule.
   gaps.
 - Every change is undoable (ADR 0006) and the guide keeps versions.
 
-## Consequences
+## Original Consequences
 
 - A first run over 1,000 messages is 50 agent turns: minutes to tens of
   minutes on the user's CLI and its quota. Hence the background job,

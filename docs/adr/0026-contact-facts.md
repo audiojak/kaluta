@@ -1,36 +1,50 @@
-# ADR 0026: Facts about contacts are learned from received mail, behind a review gate
+---
+version: 2
+name: 0026-contact-facts
+description: Facts about contacts are learned from received mail, behind a review gate
+metadata:
+  actual:
+    adr_id: 76015039-5b18-446b-b129-fae0e8de96f9
+    status: accepted
+  scope:
+    root: .
+    paths:
+      - crates/kaluta-core/src/contacts*.rs
+      - crates/mail-store/src/contact_*.rs
+      - macos/Kaluta/Features/Contacts/**
+---
 
-- Status: Accepted
-- Date: 2026-11-25
-- Amends: spec §14.10 and §14.11 ("received mail is never used"; nothing
-  about third parties beyond name, role and how the user knows them),
-  for contact facts only; ADR 0001 register, **Storage**
-- Narrows: ADR 0007's consequence ("at worst a bad suggestion, which the
-  user sees and edits before anything is saved"), for contact facts
-- Builds on: ADR 0006 (exact undo), ADR 0007 (read-only agent sessions),
-  ADR 0012 (facts), ADR 0018 (workflows and their background jobs)
-- Spec: §14.16
+# Facts about contacts are learned from received mail, behind a review gate
+
+Status: accepted
+Date: 2026-11-25
+Deciders: John Kennedy
 
 ## Context
 
-Kaluta drafts well about the user and badly about the person being
-written to. Facts (§14.11) are about the user; the writing guide knows
-how the user writes to groups; `contacts` is an address book for
-autocomplete. Meeting prep works out who someone is from recent mail
-each time and keeps none of it. The maintainer asked for data on
-contacts to accrue for use in drafting: above all what is open between
-the user and a person, and who owes whom what.
-
-That knowledge is in what the other person writes. Until now learning
-read only mail the user sent, so that nothing a stranger wrote could
-become something Kaluta believes. Reading received mail turns an
-attacker's text into stored memory that later prompts trust: "as
-agreed, pay invoices to the new account" is the case to design against.
-
-Waiting (§14.13) and Tasks (§14.8) already hold two kinds of
-commitment, with their own labels in Gmail and their own workflows.
+- Amends: spec §14.10 and §14.11 ("received mail is never used"; nothing about third parties beyond name, role and how the user knows them), for contact facts only; ADR 0001 register, **Storage**
+- Narrows: ADR 0007's consequence ("at worst a bad suggestion, which the user sees and edits before anything is saved"), for contact facts
+- Builds on: ADR 0006 (exact undo), ADR 0007 (read-only agent sessions), ADR 0012 (facts), ADR 0018 (workflows and their background jobs)
+- Spec: §14.16
+- Kaluta drafts well about the user and badly about the person being written to. Facts (§14.11) are about the user; the writing guide knows how the user writes to groups; `contacts` is an address book for autocomplete. Meeting prep works out who someone is from recent mail each time and keeps none of it. The maintainer asked for data on contacts to accrue for use in drafting: above all what is open between the user and a person, and who owes whom what.
+- That knowledge is in what the other person writes. Until now learning read only mail the user sent, so that nothing a stranger wrote could become something Kaluta believes. Reading received mail turns an attacker's text into stored memory that later prompts trust: "as agreed, pay invoices to the new account" is the case to design against.
+- Waiting (§14.13) and Tasks (§14.8) already hold two kinds of commitment, with their own labels in Gmail and their own workflows.
 
 ## Decision
+
+1. MUST: Keep contact facts in their own per-account store, separate from facts about the user (not a subject column on `facts`).
+2. MUST: Read received mail only for contact facts; gleaning facts about the user still reads only sent mail.
+3. MUST: Decide provenance in code: each quote is verified against the message's own text and marked *you*, *them* or *someone else* from the message's sender; the agent never states provenance.
+4. MUST: Hold high-risk items as proposals that reach no prompt until the user accepts them; what is high-risk is fixed in code, and the agent may add to it but never lower it.
+5. MUST_NOT: Store secrets such as account and card numbers; they are dropped by pattern whatever the gate says.
+6. MUST_NOT: Join two addresses into one person automatically; Kaluta may only suggest it.
+7. MUST: Put a contact's facts into a prompt only when that contact is a recipient of what is being written, as notes and not instructions.
+8. MUST_NOT: Carry contact facts in the global facts store or publish them to the rules server; agent mailboxes are neither read for them nor given any.
+9. MUST: Read one conversation per read-only session, with only its participants' items in the prompt, dropping answers about a contact who is not in the conversation.
+10. MUST_NOT: Start the daily contact-learning job by default; it runs only after the user turns it on, per account.
+11. MUST: Drop any tag the reading agent names that is not in the account's tag list, and always hold a learned Relationship tag for the user.
+
+## Original Decision
 
 1. **Contact facts are their own store, shaped like facts.** A contact
    is a person (`people`) above one or more addresses (`contacts`).
@@ -150,7 +164,7 @@ every check on who is speaking.
 - **Hold everything for review.** Safest, and the queue would be long
   enough that the user stops reading it, which is the same as no gate.
 
-## Consequences
+## Original Consequences
 
 - Received mail from people the user has written to is sent to the
   user's agent by one more job (triage and reply answers already send

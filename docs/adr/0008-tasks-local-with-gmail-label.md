@@ -1,20 +1,41 @@
-# ADR 0008: Tasks live on the Mac; Gmail sees them as a `Task` label
+---
+version: 2
+name: 0008-tasks-local-with-gmail-label
+description: Tasks live on the Mac; Gmail sees them as a `Task` label
+metadata:
+  actual:
+    adr_id: 367750ea-cd75-47c4-b1b9-da8bae34cd07
+    status: accepted
+  scope:
+    root: .
+    paths:
+      - crates/mail-store/src/tasks.rs
+      - crates/kaluta-core/src/tasks.rs
+      - macos/Kaluta/Features/Tasks/**
+---
 
-- Status: Accepted
-- Date: 2026-09-29
-- Amends: ADR 0001 register, **Storage** (migration `0009_tasks`, exclusion
-  narrowings)
-- Spec: §6.2, §14.8; plan `docs/plans/overnight-2026-09-29.md`
+# Tasks live on the Mac; Gmail sees them as a `Task` label
+
+Status: accepted
+Date: 2026-09-29
+Deciders: John Kennedy
 
 ## Context
 
-The maintainer wanted a task-based way through email: Claude suggests what
-to do about an email, by when and in which category; accepted tasks go in
-a list the user works through, usually by replying. Tasks needed a home,
-and the rest of Gmail (web, phone) should show which emails have one. The
-Inbox should be able to hide them, like Important Only.
+- Amends: ADR 0001 register, **Storage** (migration `0009_tasks`, exclusion narrowings)
+- Spec: §6.2, §14.8; plan `docs/plans/overnight-2026-09-29.md`
+- The maintainer wanted a task-based way through email: Claude suggests what to do about an email, by when and in which category; accepted tasks go in a list the user works through, usually by replying. Tasks needed a home, and the rest of Gmail (web, phone) should show which emails have one. The Inbox should be able to hide them, like Important Only.
 
 ## Decision
+
+1. MUST: Store tasks per account in the account's store (`tasks`, `task_categories`, `task_meta`), on this Mac only.
+2. MUST: Reference threads and messages from tasks by Gmail id, not by foreign key.
+3. MUST: Expose tasks to Gmail only as the account's `Task` label, applied and removed as ordinary label changes through the outbox while a thread has an open task.
+4. MUST_NOT: Touch a `Task` label the user put on by hand when there is no task for it.
+5. MUST: Support exclusion narrowings (`INBOX+!Label_7`) in the store next to inclusion ones.
+6. MUST_NOT: Change a task's email when the task is deleted.
+
+## Original Decision
 
 - Tasks are stored **per account in the account's store** (`tasks`,
   `task_categories`, `task_meta`), on this Mac only. Threads and messages
@@ -33,7 +54,7 @@ Inbox should be able to hide them, like Important Only.
 - Sending a reply started from the task list **asks** whether the task is
   done (amended 2026-09-29 from completing it automatically).
 
-## Consequences
+## Original Consequences
 
 - No new Google scope, no account actions, and no server: the tasks work
   offline and in archive accounts.

@@ -1,16 +1,40 @@
-# ADR 0023: Search by meaning with Apple's on-device sentence model
+---
+version: 2
+name: 0023-search-by-meaning
+description: Search by meaning with Apple's on-device sentence model
+metadata:
+  actual:
+    adr_id: 163e7371-cf26-462d-8823-8bfcd5eead1c
+    status: accepted
+  scope:
+    root: .
+    paths:
+      - crates/kaluta-core/src/embeddings.rs
+      - crates/mail-store/src/embeddings.rs
+      - macos/Kaluta/Features/Search/**
+---
 
-- Status: Accepted
-- Date: 2026-11-18
-- Spec: §14.3 amendment 2026-11-18
+# Search by meaning with Apple's on-device sentence model
+
+Status: accepted
+Date: 2026-11-18
+Deciders: John Kennedy
 
 ## Context
 
-Search finds words. The user often remembers what an email was about,
-not its words ("the thing about the office move"). Kaluta has no server,
-and mail must not leave the Mac to be indexed.
+- Spec: §14.3 amendment 2026-11-18
+- Search finds words. The user often remembers what an email was about, not its words ("the thing about the office move"). Kaluta has no server, and mail must not leave the Mac to be indexed.
 
 ## Decision
+
+1. MUST: Compute message embeddings in the app with the on-device sentence model (`NLEmbedding.sentenceEmbedding`), from each message's subject and snippet only.
+2. MUST_NOT: Send mail off the Mac to be indexed.
+3. MUST: Store embeddings in `message_embeddings` by model name, so a new model starts over.
+4. MUST_NOT: Write undo records for embeddings; they are derived data, rebuilt freely.
+5. MUST: Show word matches first for a plain-word search, then the nearest conversations by meaning that are not among them, marked *Related*.
+6. MUST: Rank by cosine over the stored vectors in the core, leaving out Spam and Trash.
+
+## Original Decision
 
 1. Each message's subject and snippet becomes a vector from Apple's
    on-device English sentence model (`NLEmbedding.sentenceEmbedding`),
@@ -29,7 +53,7 @@ and mail must not leave the Mac to be indexed.
    supported Mac without a download, and is enough for subject and
    snippet. A better model can replace it under a new model name.
 
-## Consequences
+## Original Consequences
 
 - Nothing about the mail leaves the Mac.
 - Only English is understood well; other languages fall back to words.

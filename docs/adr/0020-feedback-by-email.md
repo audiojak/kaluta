@@ -1,29 +1,44 @@
-# ADR 0020: Bug reports and feature requests go by email, and are reviewed before they are public
+---
+version: 2
+name: 0020-feedback-by-email
+description: Bug reports and feature requests go by email, and are reviewed before they are public
+metadata:
+  actual:
+    adr_id: f9a3c095-7463-4507-bed4-1931ca1edb66
+    status: accepted
+  scope:
+    root: .
+    paths:
+      - macos/Kaluta/Features/Feedback/**
+      - crates/kaluta-core/src/feedback.rs
+---
 
-- Status: Accepted
-- Date: 2026-11-12
-- Amends: spec §0 (Telemetry), §15 (no backend), §17 (diagnostics)
-- Spec: §17.1; website `kaluta-website/src/lib/feedback`
+# Bug reports and feature requests go by email, and are reviewed before they are public
+
+Status: accepted
+Date: 2026-11-12
+Deciders: John Kennedy
 
 ## Context
 
-People using Kaluta need a way to say "this is broken" or "I wish it did
-this", with a picture, from inside the app. The project tracks work as
-GitHub issues on `audiojak/kaluta`. Three things stood in the way:
-
-- GitHub's API cannot attach a picture to an issue, so the picture has to
-  be hosted somewhere and linked.
-- Filing through GitHub from the app would need every user to have a
-  GitHub account and to authorize an app, and a picture of a mail window
-  would be public the moment it was filed.
-- Kaluta has no backend and no telemetry, and says so. Anything the
-  project starts to receive has to be something the user chose to send,
-  and could read first.
-
-Kaluta is a mail client: the one thing every user already has is an
-account that can send mail.
+- Amends: spec §0 (Telemetry), §15 (no backend), §17 (diagnostics)
+- Spec: §17.1; website `kaluta-website/src/lib/feedback`
+- People using Kaluta need a way to say "this is broken" or "I wish it did this", with a picture, from inside the app. The project tracks work as GitHub issues on `audiojak/kaluta`. Three things stood in the way:
+- GitHub's API cannot attach a picture to an issue, so the picture has to be hosted somewhere and linked.
+- Filing through GitHub from the app would need every user to have a GitHub account and to authorize an app, and a picture of a mail window would be public the moment it was filed.
+- Kaluta has no backend and no telemetry, and says so. Anything the project starts to receive has to be something the user chose to send, and could read first.
+- Kaluta is a mail client: the one thing every user already has is an account that can send mail.
 
 ## Decision
+
+1. MUST: Send a bug report or feature request as an ordinary email from the open account to `bug@support.kaluta.org` or `idea@support.kaluta.org`, through the same outbox as any other mail.
+2. MUST_NOT: Contact any Kaluta server from the app to file feedback.
+3. MUST: Show the title, description, details block, log lines and picture in the sheet exactly as they will be sent.
+4. MUST: Keep the picture and the log optional, with the log (warnings and errors only, scrubbed) off until asked for.
+5. MUST: Draw the picture from Kaluta's own window, without the Screen Recording permission.
+6. MUST: Replace covered pixels in the file that is sent, not hide them with a layer.
+
+## Original Decision
 
 - **A report is an email the user sends.** *Help › Report a Bug…* and
   *Suggest a Feature…* write an ordinary message from the open account to
@@ -57,7 +72,7 @@ account that can send mail.
   it is published and once more when it is closed. The mail is deleted at
   the mail service when the issue is closed or the report is rejected.
 
-## Consequences
+## Original Consequences
 
 - The project now receives personal data: the sender's name and address,
   what they wrote, and an unreviewed picture. The privacy page, the

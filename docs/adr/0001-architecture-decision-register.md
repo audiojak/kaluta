@@ -1,18 +1,37 @@
-# ADR 0001: Architecture decision register
+---
+version: 2
+name: 0001-architecture-decision-register
+description: Architecture decision register
+metadata:
+  actual:
+    adr_id: 3d03c9b4-31c5-4681-9fb3-cff3e2f7cc55
+    status: accepted
+  scope:
+    root: .
+---
 
-- Status: Accepted
-- Date: 2026-09-23
+# Architecture decision register
+
+Status: accepted
+Date: 2026-09-23
+Deciders: John Kennedy
 
 ## Context
 
-OpenAGC started from a product specification that deliberately left
-technical choices open ("evaluate during planning"). Those choices were
-researched against primary sources on 2026-09-23 and decided in
-[docs/SPECIFICATION.md](../SPECIFICATION.md). This ADR records the register
-so later ADRs can supersede individual entries without rewriting the spec's
-history.
+- OpenAGC started from a product specification that deliberately left technical choices open ("evaluate during planning"). Those choices were researched against primary sources on 2026-09-23 and decided in [docs/SPECIFICATION.md](../SPECIFICATION.md). This ADR records the register so later ADRs can supersede individual entries without rewriting the spec's history.
 
 ## Decision
+
+1. MUST: Build the UI as a SwiftUI shell, using AppKit where speed demands it; the thread list is an `NSTableView`, not a SwiftUI `List`.
+2. MUST: Keep the core as a Rust workspace linked into the app as an in-process static library.
+3. MUST: Expose the core to Swift through UniFFI in proc-macro mode.
+4. MUST: Run core async work on the core-owned tokio multi-thread runtime, not UniFFI's ambient runtime.
+5. MUST: Use bundled `rusqlite` for storage with one writer thread and WAL; do not introduce `sqlx`.
+6. MUST: Implement local search with FTS5 external-content tables: `unicode61` for text and `trigram` for addresses.
+7. MUST: Enforce agent permissions in the permission engine inside the MCP tool call.
+8. MUST_NOT: Sandbox the app; it is distributed with Developer ID and notarization because it must spawn the user's agent binaries.
+
+## Original Decision
 
 The decision register in spec §0 is adopted as the baseline architecture.
 Its load-bearing entries, with the reason each was chosen:
@@ -37,7 +56,7 @@ prefix `ai.actual.openagc`, Actual AI owns the Google Cloud project and the
 Apple Developer team, no model picker in MVP, cloud routine publishing on by
 default with automatic fallback.
 
-## Consequences
+## Original Consequences
 
 New ADRs are numbered sequentially (`NNNN-short-title.md`) and state which
 register entry they amend. The spec is updated in the same change so the

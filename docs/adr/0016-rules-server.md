@@ -1,34 +1,49 @@
-# ADR 0016: A rules server serves agent mailboxes' guides and facts to cloud agents
+---
+version: 2
+name: 0016-rules-server
+description: A rules server serves agent mailboxes' guides and facts to cloud agents
+metadata:
+  actual:
+    adr_id: 00c4d8fc-303e-4d4e-8fc8-2c2246ec5250
+    status: accepted
+  scope:
+    root: .
+    paths:
+      - crates/rules-server/**
+      - crates/rules-crypto/**
+      - crates/writing-guide/**
+      - crates/kaluta-core/src/rules_publish.rs
+      - crates/kaluta-core/src/rules_publish/**
+---
 
-- Status: Accepted
-- Date: 2026-10-08
-- Amends: spec §1.1.6 ("no project-operated backend of any kind") and
-  §1.2 ("no cloud"); ADR 0001 register, a new entry beside **Agent↔mail**
-  (a remote MCP server, separate from the app); spec §15.2 adversary 4
-- Builds on: ADR 0011 (writing guide), ADR 0012 (global facts), ADR 0013
-  (recording AI compositions), ADR 0014 (agent mailboxes), ADR 0015
-  (service accounts)
-- Spec: §10.6; plan `docs/plans/rules-server.md`
+# A rules server serves agent mailboxes' guides and facts to cloud agents
+
+Status: accepted
+Date: 2026-10-08
+Deciders: John Kennedy
 
 ## Context
 
-Agents on the Mac reach an agent mailbox's writing guide and facts
-through the local MCP (§10.1, mailbox mode), with or without the app
-open. Cloud agents cannot: a Claude cloud routine, a ChatGPT task or an
-agent on another machine has no socket to the app and no process on the
-Mac. They send as the mailbox with its service key (*Copy API Key*) and
-write without its guide or facts. The app sees those sends only at sync,
-and checks them only in the daily review.
-
-They need the mailbox's guide and facts from somewhere they can reach,
-and a place to check a draft and report a send. The spec said the project
-runs no backend of any kind. On 2026-10-06 the maintainer chose a
-separate rules server in this repository, which users may run themselves
-or use one the project runs, charging for running trusted infrastructure
-and never for features. On 2026-10-08 the maintainer took every
-recommendation in the plan.
+- Amends: spec §1.1.6 ("no project-operated backend of any kind") and §1.2 ("no cloud"); ADR 0001 register, a new entry beside **Agent↔mail** (a remote MCP server, separate from the app); spec §15.2 adversary 4
+- Builds on: ADR 0011 (writing guide), ADR 0012 (global facts), ADR 0013 (recording AI compositions), ADR 0014 (agent mailboxes), ADR 0015 (service accounts)
+- Spec: §10.6; plan `docs/plans/rules-server.md`
+- Agents on the Mac reach an agent mailbox's writing guide and facts through the local MCP (§10.1, mailbox mode), with or without the app open. Cloud agents cannot: a Claude cloud routine, a ChatGPT task or an agent on another machine has no socket to the app and no process on the Mac. They send as the mailbox with its service key (*Copy API Key*) and write without its guide or facts. The app sees those sends only at sync, and checks them only in the daily review.
+- They need the mailbox's guide and facts from somewhere they can reach, and a place to check a draft and report a send. The spec said the project runs no backend of any kind. On 2026-10-06 the maintainer chose a separate rules server in this repository, which users may run themselves or use one the project runs, charging for running trusted infrastructure and never for features. On 2026-10-08 the maintainer took every recommendation in the plan.
 
 ## Decision
+
+1. MUST: Keep the rules server a separate binary (crate `rules-server`) with one SQLite file; the app stays the source of truth and the only writer of snapshots.
+2. MUST_NOT: Make the rules server depend on the core crate (`cargo xtask check-deps`).
+3. MUST: Keep the guide's deterministic check and the guide and facts renderers in a pure shared crate used by both the server and the app.
+4. MUST_NOT: Serve the user's own accounts from the rules server; agent mailboxes only.
+5. MUST: Expose the same tool names and answers as mailbox mode (`guide_rules`, `facts_lookup`, `check_draft`, `report_send`), with no mail tools and no model calls in `check_draft`.
+6. MUST_NOT: Let the rules server send mail or hold a service key, an OAuth token or mail.
+7. MUST_NOT: Publish evidence quotes or mail; audience-group addresses are published only as salted hashes.
+8. MUST: Delete reports once the app has pulled them, and after 30 days regardless.
+9. MUST: Store only a hash of agent tokens on the server; tokens are scoped to one mailbox and revocable.
+10. MUST_NOT: Add a feature or build flag that exists only on the project-hosted server.
+
+## Original Decision
 
 - **A separate server, `openagc-rules`** (crate `rules-server`): one
   binary and one SQLite file. The app stays the source of truth; the
@@ -82,7 +97,7 @@ recommendation in the plan.
   only after self-hosting works, and is priced at cost. No feature and no
   build flag exists only there.
 
-## Consequences
+## Original Consequences
 
 - The project may now run something, but nothing that sees mail: the
   §15 assets gain published guides and facts, and two adversaries are

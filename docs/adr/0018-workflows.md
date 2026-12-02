@@ -1,32 +1,40 @@
-# ADR 0018: Workflows: the start screen is home, and each daily job is a focused place
+---
+version: 2
+name: 0018-workflows
+description: "Workflows: the start screen is home, and each daily job is a focused place"
+metadata:
+  actual:
+    adr_id: 006139d2-7401-4bda-a3f8-3d9127289f24
+    status: accepted
+  scope:
+    root: .
+---
 
-- Status: Accepted
-- Date: 2026-10-11
-- Amends: spec §14.3 (the window opens on the start screen, not the
-  mail view); §10.4 step 5 (*Approve all* leaves sends out); §14.8
-  (a send finishes a task by choice, never by a dialog; tasks from an
-  earlier day are carried over); §14.10 (what the user tells Kaluta to
-  write is evidence; routine changes are proposed like rules); §11
-  (summaries made when the routine sorts; moving sorted mail back to the
-  Inbox proposes a routine change)
-- Builds on: ADR 0007 (read-only embedded agent sessions), ADR 0008
-  (tasks local with a Gmail label), ADR 0011 (writing guide), ADR 0013
-  (recording AI compositions)
-- Spec: §14.13; plan `docs/plans/workflows.md`; review and decisions
-  `docs/plans/design-review.md`, `docs/design-review/`
+# Workflows: the start screen is home, and each daily job is a focused place
+
+Status: accepted
+Date: 2026-10-11
+Deciders: John Kennedy
 
 ## Context
 
-The design review of 2026-10-11 walked the seven daily jobs (triage,
-replies, tasks, waiting on others, the routine's reading, agents,
-teaching) through the app. Every job could be done, but each was
-assembled from a mailbox, a composer window, an agent conversation, a
-settings window and sheets, none knew what "done" was, and only Review
-mode (§14.10) gave one decision at a time with an end. The maintainer
-wants the mail app kept for people and for other Gmail clients, and each
-job to be a focused experience that gets the user into flow quickly.
+- Amends: spec §14.3 (the window opens on the start screen, not the mail view); §10.4 step 5 (*Approve all* leaves sends out); §14.8 (a send finishes a task by choice, never by a dialog; tasks from an earlier day are carried over); §14.10 (what the user tells Kaluta to write is evidence; routine changes are proposed like rules); §11 (summaries made when the routine sorts; moving sorted mail back to the Inbox proposes a routine change)
+- Builds on: ADR 0007 (read-only embedded agent sessions), ADR 0008 (tasks local with a Gmail label), ADR 0011 (writing guide), ADR 0013 (recording AI compositions)
+- Spec: §14.13; plan `docs/plans/workflows.md`; review and decisions `docs/plans/design-review.md`, `docs/design-review/`
+- The design review of 2026-10-11 walked the seven daily jobs (triage, replies, tasks, waiting on others, the routine's reading, agents, teaching) through the app. Every job could be done, but each was assembled from a mailbox, a composer window, an agent conversation, a settings window and sheets, none knew what "done" was, and only Review mode (§14.10) gave one decision at a time with an end. The maintainer wants the mail app kept for people and for other Gmail clients, and each job to be a focused experience that gets the user into flow quickly.
 
 ## Decision
+
+1. MUST: Open the main window on the start screen, with the mail app one key (M) away.
+2. MUST: Present each workflow as a full-window place in the main window, one item at a time from a set fixed on entry, with a known count and an end.
+3. MUST: Define every workflow action as a named command with one implementation that keys, buttons and VoiceOver call; the same verb has the same key in every workflow.
+4. MUST: End every AI-written email from the user's own accounts on an editable screen before Send.
+5. MUST: Record what a workflow knows about a conversation as a label where it can be (`Task`, `Waiting`); local state is limited to suggestions, the waiting log, summaries and workflow progress.
+6. MUST: Make triage suggestions and reading summaries ahead in hidden read-only sessions, capped per day.
+7. SHOULD: Say Kaluta in the interface where it means the AI, naming the inference backend only where it is chosen or audited, or where mail goes to it.
+8. MUST: Keep workflows working without an agent (no suggestions or ready answers).
+
+## Original Decision
 
 - **The start screen is home.** The main window opens on "what's next":
   the day's workflows with counts and estimates; the mail app is one key
@@ -57,7 +65,7 @@ job to be a focused experience that gets the user into flow quickly.
   interface says Kaluta where it means the AI and names the inference
   backend only where it is chosen or audited, or where mail goes to it.
 
-## Consequences
+## Original Consequences
 
 - A new layer in the app (workflow host, components, command layer,
   rewards, transitions) and in the core (suggestion jobs, the waiting
