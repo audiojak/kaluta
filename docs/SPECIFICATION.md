@@ -4200,6 +4200,15 @@ the user's own text, prepared as learning prepares it (quotes, forwarded
 originals and signature stripped), and each pair records its distance
 (normalised word edit distance, 0–1).
 
+*(Amended 2026-12-01.)* As first built, a record whose draft was sent
+with a Message-ID waited for rule 1 alone. Gmail gives the sent copy a
+Message-ID of its own, so no such record ever matched: after 14 days each
+was given up on, and the review compared almost nothing. A record with a
+Message-ID that no sent copy carries now goes on to rules 2 and 3 like
+any other (a cloud agent's report excepted, §10.6). Migration 0048 puts
+the records given up on that way back to *waiting*, once, so the next
+review matches them or gives up on them again.
+
 **The daily review**, per account:
 
 - *When*: the first chance each calendar day, once the day's first sync
