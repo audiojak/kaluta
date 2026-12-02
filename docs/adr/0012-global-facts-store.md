@@ -1,25 +1,44 @@
-# ADR 0012: One global store for facts the user makes global
+---
+version: 2
+name: 0012-global-facts-store
+description: One global store for facts the user makes global
+metadata:
+  actual:
+    adr_id: 45bba35c-1736-4caf-a373-0ba0bab0d375
+    status: accepted
+  scope:
+    root: .
+    paths:
+      - crates/kaluta-core/src/facts.rs
+      - crates/mail-store/src/facts.rs
+      - macos/Kaluta/Features/Facts/**
+---
 
-- Status: Accepted
-- Date: 2026-10-05
-- Amends: ADR 0004 ("nothing is merged across accounts"), for this one
-  explicit, user-chosen case; ADR 0001 register, **Storage**
-- Builds on: ADR 0006 (exact undo), ADR 0011 (writing guide)
-- Spec: §14.11; plan `docs/plans/analysis.md`
+# One global store for facts the user makes global
+
+Status: accepted
+Date: 2026-10-05
+Deciders: John Kennedy
 
 ## Context
 
-Facts about the user (their role, calendar link, time zone, the people
-they mention) used to be writing-guide entries in category F3, one set
-per account. Most of them are the same on every account the user has,
-and the maintainer asked that a fact can be made global in one step and
-that global facts are listed in Settings.
-
-ADR 0004 keeps every account's data in its own store and merges nothing
-across accounts. Copying a fact into each account would make "global"
-mean "copied", and an edit on one account would not reach the others.
+- Amends: ADR 0004 ("nothing is merged across accounts"), for this one explicit, user-chosen case; ADR 0001 register, **Storage**
+- Builds on: ADR 0006 (exact undo), ADR 0011 (writing guide)
+- Spec: §14.11; plan `docs/plans/analysis.md`
+- Facts about the user (their role, calendar link, time zone, the people they mention) used to be writing-guide entries in category F3, one set per account. Most of them are the same on every account the user has, and the maintainer asked that a fact can be made global in one step and that global facts are listed in Settings.
+- ADR 0004 keeps every account's data in its own store and merges nothing across accounts. Copying a fact into each account would make "global" mean "copied", and an edit on one account would not reach the others.
 
 ## Decision
+
+1. MUST: Keep global facts in one global store, `data_dir/global/facts.sqlite`, with the same `facts`, `fact_evidence` and `fact_categories` schema as the account stores.
+2. MUST_NOT: Put anything but facts and their custom categories in the global store: no mail, no guide entries, no evidence from another account's mail.
+3. MUST_NOT: Store evidence quotes on a global fact; the quotes stay in the account's change record.
+4. MUST_NOT: Make a fact global by inference or by an agent; only the user's *Make Global* does.
+5. MUST: Let an account fact with the same category key and label as a global fact win for that account.
+6. MUST: Record a move between the account store and the global store as one change on the account's undo stack that snapshots both sides.
+7. MUST_NOT: Remove global facts when an account is removed.
+
+## Original Decision
 
 - **One global store**, `data_dir/global/facts.sqlite`, with the same
   `facts`, `fact_evidence` and `fact_categories` schema as the account
@@ -47,7 +66,7 @@ mean "copied", and an edit on one account would not reach the others.
   no account open they are made without undo).
 - **Removing an account** never removes global facts.
 
-## Consequences
+## Original Consequences
 
 - The first store outside `accounts/`; backups, export and "remove all
   data" have to know about it.

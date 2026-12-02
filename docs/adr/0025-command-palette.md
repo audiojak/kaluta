@@ -1,18 +1,40 @@
-# ADR 0025: ⌘K is the command palette; commands have one definition
+---
+version: 2
+name: 0025-command-palette
+description: ⌘K is the command palette; commands have one definition
+metadata:
+  actual:
+    adr_id: 9dfc07a3-55c6-4d4e-8616-f4f5f0fee693
+    status: accepted
+  scope:
+    root: .
+    paths:
+      - macos/Kaluta/Features/Palette/**
+      - macos/Kaluta/Features/ThreadList/**
+      - macos/Kaluta/App/**
+---
 
-- Status: Accepted
-- Date: 2026-11-18
-- Amends: spec §14.3 (thread list keys), §14.7 (asking the agent)
+# ⌘K is the command palette; commands have one definition
+
+Status: accepted
+Date: 2026-11-18
+Deciders: John Kennedy
 
 ## Context
 
-Every action in the mail window has a menu item, and many a single key
-in the thread list, but nothing lists them by name. The keys were a
-`switch` in the list's `keyDown`, separate from the menus, so a command
-could be named or guarded differently in each place. ⌘K put the cursor
-in the agent's prompt.
+- Amends: spec §14.3 (thread list keys), §14.7 (asking the agent)
+- Every action in the mail window has a menu item, and many a single key in the thread list, but nothing lists them by name. The keys were a `switch` in the list's `keyDown`, separate from the menus, so a command could be named or guarded differently in each place. ⌘K put the cursor in the agent's prompt.
 
 ## Decision
+
+1. MUST: Define each mail-window command once as a `MailCommand` (id, title, keys, the list key, why it cannot run now, what it does), listed in `AppModel.mailCommands`.
+2. MUST: Open the command palette with ⌘K; ⌥⌘K puts the cursor in the agent's prompt.
+3. MUST: List a command that cannot run now greyed out with the reason, and have Return skip it.
+4. MUST: Keep "Ask Kaluta: <text>" as the palette's last row.
+5. MUST: Run the same `MailCommand`s from the thread list's single keys; only the row-anchored pickers (`l`, `b`) and `j`/`k` stay with the list.
+6. MUST: Add a new command in both the `MailCommand` list and the menu bar, since menu items are not built from the list.
+
+## Original Decision
 
 1. `MailCommand` (id, title, keys, the list key, why it cannot run now,
    what it does) is the definition of a mail-window command.

@@ -1,33 +1,46 @@
-# ADR 0021: Forwarding rules the user accepts may send without asking
+---
+version: 2
+name: 0021-forwarding-rules
+description: Forwarding rules the user accepts may send without asking
+metadata:
+  actual:
+    adr_id: bc835d70-42ef-4531-a7b2-780fbb9dac50
+    status: accepted
+  scope:
+    root: .
+    paths:
+      - crates/kaluta-core/src/forward_rules.rs
+      - crates/mail-store/src/forward_rules.rs
+      - macos/Kaluta/Features/Forwarding/**
+---
 
-- Status: Accepted
-- Date: 2026-11-14
-- Amends: spec §0 (register), §6.2 (store), §15.3 and §15.4 (controls)
-- Spec: §14.15
+# Forwarding rules the user accepts may send without asking
+
+Status: accepted
+Date: 2026-11-14
+Deciders: John Kennedy
 
 ## Context
 
-The user forwards receipts to a bookkeeping address by hand, one at a
-time, and asked for rules: when mail with a certain subject prefix is
-always forwarded to the same address, Kaluta should propose a rule, and
-an accepted rule should do the forwarding.
-
-Until now nothing in Kaluta sent mail on a mail account without the user
-looking at that message first. §15.3 says so for agents (`mail.send` and
-`mail.forward` are always approval-gated; the one exception is an agent
-mailbox the user set to *Send freely*, §7.9), and the workflows and
-Follow-ups keep to it ("Kaluta never sends a follow-up itself"). A rule
-that forwards on its own is the first exception, so it needs a decision.
-
-Two things make it different from an agent sending:
-
-- An agent decides what to send and to whom from text it read, some of
-  it hostile. A rule decides nothing: sender, prefix and recipient were
-  fixed by the user, and code compares headers.
-- What leaves is a message the user was sent, unchanged, to an address
-  the user chose. Nothing is written.
+- Amends: spec §0 (register), §6.2 (store), §15.3 and §15.4 (controls)
+- Spec: §14.15
+- The user forwards receipts to a bookkeeping address by hand, one at a time, and asked for rules: when mail with a certain subject prefix is always forwarded to the same address, Kaluta should propose a rule, and an accepted rule should do the forwarding.
+- Until now nothing in Kaluta sent mail on a mail account without the user looking at that message first. §15.3 says so for agents (`mail.send` and `mail.forward` are always approval-gated; the one exception is an agent mailbox the user set to *Send freely*, §7.9), and the workflows and Follow-ups keep to it ("Kaluta never sends a follow-up itself"). A rule that forwards on its own is the first exception, so it needs a decision.
+- Two things make it different from an agent sending:
+- An agent decides what to send and to whom from text it read, some of it hostile. A rule decides nothing: sender, prefix and recipient were fixed by the user, and code compares headers.
+- What leaves is a message the user was sent, unchanged, to an address the user chose. Nothing is written.
 
 ## Decision
+
+1. MUST_NOT: Involve an agent in watching, proposing or applying forwarding rules; proposals are computed by code from the user's own forwards.
+2. MUST: Ask *Forward automatically* or *Ask each time* per rule at the moment of accepting, with neither chosen ahead; under *Ask each time* nothing is sent until the user takes the suggestion.
+3. MUST: Require every rule to name a sender and one fixed recipient, and apply it only to mail that arrived after it was accepted or last changed.
+4. MUST_NOT: Expose forwarding rules through any MCP tool or publish them to a rules server.
+5. MUST: Account for every automatic forward: once per message (`forward_rule_log`), capped per rule per day, in Sent, and marked in the conversation.
+6. MUST: Apply rules client-side in the core after sync.
+7. MUST: Call them forwarding rules in the UI and in the code (`forward_rules`).
+
+## Original Decision
 
 - **Rules are proposed from what the user does, by code.** Kaluta counts
   the user's own forwards (same sender, same subject prefix, same single
@@ -51,7 +64,7 @@ Two things make it different from an agent sending:
 - **Client-side.** The core applies rules after sync. They run only
   while Kaluta is open.
 
-## Consequences
+## Original Consequences
 
 - "Kaluta never sends without the user approving that message" becomes
   "…unless the user made a forwarding rule automatic". §15.3 and §15.4

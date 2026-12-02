@@ -1,23 +1,43 @@
-# ADR 0013: Every AI composition is recorded, then compared with what was sent
+---
+version: 2
+name: 0013-recording-ai-compositions
+description: Every AI composition is recorded, then compared with what was sent
+metadata:
+  actual:
+    adr_id: 4ce75c61-25bb-4298-8d71-b5f6e9c8699c
+    status: accepted
+  scope:
+    root: .
+    paths:
+      - crates/kaluta-core/src/compositions.rs
+      - crates/kaluta-core/src/analysis_*.rs
+      - crates/mail-store/src/compositions.rs
+      - crates/mail-store/src/analysis.rs
+---
 
-- Status: Accepted
-- Date: 2026-10-05
-- Amends: ADR 0001 register, **Storage** (new per-account tables) and
-  **Agents** (a daily background review)
-- Builds on: ADR 0004 (per-account store), ADR 0006 (exact undo),
-  ADR 0007 (read-only embedded sessions), ADR 0011 (writing guide)
-- Spec: §14.10; plan `docs/plans/analysis.md`
+# Every AI composition is recorded, then compared with what was sent
+
+Status: accepted
+Date: 2026-10-05
+Deciders: John Kennedy
 
 ## Context
 
-The writing guide (ADR 0011) is learned once from sent mail and then
-changes only when the user edits it. The best evidence of where it is
-wrong is what the user changes in an AI draft before sending it, but
-nothing kept the AI's text: writing help writes into the draft body,
-autosave overwrites it, agent tools save straight into the draft, and the
-draft row is deleted once the send is accepted.
+- Amends: ADR 0001 register, **Storage** (new per-account tables) and **Agents** (a daily background review)
+- Builds on: ADR 0004 (per-account store), ADR 0006 (exact undo), ADR 0007 (read-only embedded sessions), ADR 0011 (writing guide)
+- Spec: §14.10; plan `docs/plans/analysis.md`
+- The writing guide (ADR 0011) is learned once from sent mail and then changes only when the user edits it. The best evidence of where it is wrong is what the user changes in an AI draft before sending it, but nothing kept the AI's text: writing help writes into the draft body, autosave overwrites it, agent tools save straight into the draft, and the draft row is deleted once the send is accepted.
 
 ## Decision
+
+1. MUST: Record every AI composition with its full text in the account's store (`ai_compositions`): writing help, the agent column's draft tools and routines.
+2. MUST_NOT: Record compositions before the account has finished one writing-guide learning run, or ever for archived-mailbox accounts.
+3. MUST: Compare recorded compositions with sent mail in a daily per-account review that runs in a hidden read-only agent session with mail fenced and quotes verified.
+4. MUST_NOT: Change the guide from a review until the user accepts the proposal; every acceptance is undoable.
+5. MUST: Purge the full AI text and sent text after the retention period (30 days after review by default; 7, 30 or 90 in Settings), and expire an unmatched record 14 days after it was made.
+6. MUST_NOT: Send composition records off the Mac, except as the pairs the daily review sends to the user's own agent CLI.
+
+## Original Decision
 
 - **Record every AI composition** with its full text, in the account's
   store (`ai_compositions`): writing help, the agent column's draft tools
@@ -44,7 +64,7 @@ draft row is deleted once the send is accepted.
   daily review sends to the user's own agent CLI, the same disclosure as
   learning; Analysis says so before the first review.
 
-## Consequences
+## Original Consequences
 
 - Each account store holds up to a month of AI drafts beside the mail they
   became; the retention purge keeps it bounded.

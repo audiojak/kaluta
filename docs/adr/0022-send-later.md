@@ -1,29 +1,46 @@
-# ADR 0022: Send later schedules the draft, not the outbox
+---
+version: 2
+name: 0022-send-later
+description: Send later schedules the draft, not the outbox
+metadata:
+  actual:
+    adr_id: a85719e1-33d8-468a-9cbf-cda3914ab7d5
+    status: accepted
+  scope:
+    root: .
+    paths:
+      - crates/kaluta-core/src/scheduled.rs
+      - crates/mail-store/src/scheduled.rs
+      - macos/Kaluta/Features/Composer/**
+---
 
-- Status: Accepted
-- Date: 2026-11-18
-- Amends: spec §6.2 (store), §14.5 (composer), §14.6a (quitting)
-- Spec: §14.5 amendment 2026-11-18
+# Send later schedules the draft, not the outbox
+
+Status: accepted
+Date: 2026-11-18
+Deciders: John Kennedy
 
 ## Context
 
-The user wants to write a message now and have it go at a time they
-choose. Gmail has no API for scheduled sends, and Kaluta has no server
-(spec §0), so whatever sends the message at its time is the app itself.
-
-The first plan put the send in the outbox with a time. Reading the send
-path showed three things wrong with that:
-
-- A send is frozen when it is queued, and its optimistic copy appears in
-  Sent at once. A message scheduled for Thursday would sit in Sent from
-  Monday, dated Monday.
-- The outbox gives up on an op three days after it was queued
-  (`MAX_RETRY_AGE_MS`). A send scheduled further out would be abandoned
-  at its first network error.
-- Quitting releases every held send, so each of these needed an
-  exception for scheduled ones.
+- Amends: spec §6.2 (store), §14.5 (composer), §14.6a (quitting)
+- Spec: §14.5 amendment 2026-11-18
+- The user wants to write a message now and have it go at a time they choose. Gmail has no API for scheduled sends, and Kaluta has no server (spec §0), so whatever sends the message at its time is the app itself.
+- The first plan put the send in the outbox with a time. Reading the send path showed three things wrong with that:
+- A send is frozen when it is queued, and its optimistic copy appears in Sent at once. A message scheduled for Thursday would sit in Sent from Monday, dated Monday.
+- The outbox gives up on an op three days after it was queued (`MAX_RETRY_AGE_MS`). A send scheduled further out would be abandoned at its first network error.
+- Quitting releases every held send, so each of these needed an exception for scheduled ones.
 
 ## Decision
+
+1. MUST: Represent a scheduled send as a row in `scheduled_sends` (draft id, `send_at`, `set_at`, times in `Millis`), removed with the draft.
+2. MUST_NOT: Queue a scheduled send in the outbox before its time comes.
+3. MUST: Unschedule a draft before sending it, whether by hand or because its time came.
+4. MUST: Send due drafts by the ordinary send with no Undo Send hold.
+5. MUST_NOT: Send a draft found more than one hour after its time without asking the user.
+6. MUST: Turn a scheduled draft that cannot be sent back into an ordinary draft and report it, without retrying at every check.
+7. MUST: Make scheduling, changing the time and unscheduling undoable from the app's undo stack with the time the draft had before.
+
+## Original Decision
 
 1. A scheduled send is a draft with a time: a row in `scheduled_sends`
    (draft id, `send_at`, `set_at`, times in `Millis`), removed with the
@@ -45,7 +62,7 @@ path showed three things wrong with that:
    app's undo stack with the time the draft had before, as reminders are
    (they change no mail and nothing at the provider).
 
-## Consequences
+## Original Consequences
 
 - Quitting needs no special case: nothing scheduled is in the outbox.
 - A crash between unscheduling and sending leaves a draft that was not
