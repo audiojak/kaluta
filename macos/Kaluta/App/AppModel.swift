@@ -1273,10 +1273,7 @@ final class AppModel {
     /// being read, else the latest that is not a draft.
     var replyTargetMessageID: String? {
         guard let detail = reader.detail, detail.thread.id == selectedThreadID else { return nil }
-        if let current = reader.currentMessageID, detail.messages.contains(where: { $0.id == current && !$0.isDraft }) {
-            return current
-        }
-        return detail.messages.last { !$0.isDraft }?.id
+        return reader.replyTargetMessageID
     }
 
     /// Load Remote Images (⇧⌘I) has something to load: the workflow's

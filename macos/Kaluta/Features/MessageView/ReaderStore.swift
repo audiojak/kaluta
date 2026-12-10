@@ -41,6 +41,16 @@ final class ReaderStore {
     /// (⌘R, ⇧⌘R, ⇧⌘F) answer. Nil: the latest.
     var currentMessageID: String?
 
+    /// The message Reply and Forward act on: the one clicked, else the
+    /// latest that is not a draft.
+    var replyTargetMessageID: String? {
+        guard let detail else { return nil }
+        if let current = currentMessageID, detail.messages.contains(where: { $0.id == current && !$0.isDraft }) {
+            return current
+        }
+        return detail.messages.last { !$0.isDraft }?.id
+    }
+
     @ObservationIgnored private let core: CoreClient?
     /// The user's addresses, so To lines say "Me" (set by the model).
     var ownAddresses: Set<String> = []

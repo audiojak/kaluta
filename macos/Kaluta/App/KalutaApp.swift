@@ -134,6 +134,8 @@ struct MailCommands: Commands {
     @FocusedValue(\.isMailWindow) private var isMailWindow
     /// Set while the Clean Up window is key: ⌘Z undoes its actions too.
     @FocusedValue(\.isCleanUpWindow) private var isCleanUpWindow
+    /// Set while a message window is key: Reply and Forward answer it.
+    @FocusedValue(\.messageWindowReader) private var windowReader
     @Environment(\.openWindow) private var openWindow
 
     private var mailKey: Bool { isMailWindow == true && model.isMailOpen }
@@ -144,7 +146,24 @@ struct MailCommands: Commands {
     /// behind them.
     private var mailShown: Bool { mailKey && !model.showsWorkflows && model.reviewMode == nil }
     private var noTargets: Bool { !mailShown || model.actionTargets.isEmpty }
-    private var noReplyTarget: Bool { !mailShown || model.replyTargetMessageID == nil }
+    /// The message Reply and Forward act on: in a message window, its own
+    /// conversation's; else the one being read in the mail window.
+    private var replyTarget: String? {
+        if let windowReader { return model.isMailOpen ? windowReader.replyTargetMessageID : nil }
+        return mailShown ? model.replyTargetMessageID : nil
+    }
+    private var noReplyTarget: Bool { replyTarget == nil }
+
+    /// A reply from a message window answers no task: only the task list's does.
+    private func reply(all: Bool) {
+        guard let id = replyTarget else { return }
+        model.compose(.reply(messageID: id, all: all, task: windowReader == nil ? model.answeringTaskID : nil))
+    }
+
+    private func forward() {
+        guard let id = replyTarget else { return }
+        model.compose(.forward(messageID: id, task: windowReader == nil ? model.answeringTaskID : nil))
+    }
 
     /// The sheet belongs to the mail window: that comes forward (or back)
     /// first, and its picture is taken before the sheet covers it.
@@ -238,15 +257,15 @@ struct MailCommands: Commands {
                 .disabled(!model.canCleanUp)
         }
         CommandMenu("Message") {
-            Button("Reply") { model.reply(all: false) }
+            Button("Reply") { reply(all: false) }
                 .keyboardShortcut("r")
                 .disabled(noReplyTarget || model.isArchive)
                 .hoverHelp(model.isArchive ? AppModel.cannotSendReason : "")
-            Button("Reply All") { model.reply(all: true) }
+            Button("Reply All") { reply(all: true) }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(noReplyTarget || model.isArchive)
                 .hoverHelp(model.isArchive ? AppModel.cannotSendReason : "")
-            Button("Forward") { model.forward() }
+            Button("Forward") { forward() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(noReplyTarget || model.isArchive)
                 .hoverHelp(model.isArchive ? AppModel.cannotSendReason : "")
