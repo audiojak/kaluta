@@ -33,6 +33,23 @@ struct ThreadWindowTests {
         #expect(store.detail?.thread.id == rows[1].id)
     }
 
+    /// ⌘R in a message window answers that window's conversation, not the
+    /// one selected in the mail window behind it.
+    @Test func aThreadWindowHasItsOwnReplyTarget() async throws {
+        let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()))
+        await model.start(openDemo: true)
+        let rows = model.threads.rows.filter { !$0.labelIds.contains("DRAFT") }
+        #expect(rows.count >= 2)
+        let store = ReaderStore(core: model.core)
+        #expect(store.replyTargetMessageID == nil, "nothing to answer until the conversation loads")
+        await store.show(threadID: rows[1].id)
+        model.selectedThreadID = rows[0].id
+        let messages = try #require(store.detail?.messages.filter { !$0.isDraft })
+        #expect(store.replyTargetMessageID == messages.last?.id, "the latest message, by default")
+        store.currentMessageID = messages.first?.id
+        #expect(store.replyTargetMessageID == messages.first?.id, "the message clicked")
+    }
+
     @Test func aReplyJustSentJoinsTheConversationBeingRead() async throws {
         let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()))
         await model.start(openDemo: true)

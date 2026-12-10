@@ -7,6 +7,11 @@ struct ThreadWindowRequest: Codable, Hashable {
     var threadID: String
 }
 
+extension FocusedValues {
+    /// The reader of the message window that has the keyboard.
+    @Entry var messageWindowReader: ReaderStore?
+}
+
 struct ThreadWindow: View {
     @Environment(AppModel.self) private var model
     let request: ThreadWindowRequest
@@ -24,6 +29,9 @@ struct ThreadWindow: View {
             }
         }
         .frame(minWidth: 480, minHeight: 360)
+        // The Message menu's Reply, Reply All and Forward (⌘R, ⇧⌘R, ⇧⌘F)
+        // answer this window's conversation while it has the keyboard.
+        .focusedSceneValue(\.messageWindowReader, model.openAccountID == request.accountID ? store : nil)
         .toolbar {
             if model.openAccountID == request.accountID, model.gmailURL(threadID: request.threadID) != nil {
                 ToolbarItem(placement: .primaryAction) {
