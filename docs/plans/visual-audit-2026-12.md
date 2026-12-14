@@ -19,7 +19,7 @@ plan; what to build is decided from them afterwards.
 **Status: confirmed and started 2026-12-13.** The maintainer confirmed the decisions below
 and started the run; the open questions at the end take their stated defaults.
 
-## Decisions (proposed)
+## Decisions
 
 1. **Scope is the whole app**, not the two places November looked at:
    the Dashboard and every workflow, the mail window, the composer and
