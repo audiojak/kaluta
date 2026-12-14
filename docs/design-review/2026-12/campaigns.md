@@ -214,9 +214,9 @@ served all three hand-run campaigns from their second day.
 | Search | finding people | a result that is people, not conversations |
 
 `campaign-gaps.md` goes through fifteen things a campaign needs with
-the file and line of the nearest thing Kaluta has. Its reading: three
+the file and line of the nearest thing Kaluta has. Its reading: two
 can be done by hand today, one conversation at a time; six are in the
-core with no way in; six are missing. The pieces do not add up
+core with no way in; seven are missing. The pieces do not add up
 because of what each is keyed by: selection, labels and waiting by
 conversation, Send Later and the composition record by draft, and only
 contacts by person. **The least model that joins them is a campaign

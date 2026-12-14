@@ -39,22 +39,41 @@ three it is. Paths are from the repository's root; `core/` stands for
 
 ## Read across
 
-- **Three of fifteen can be done by a person today**, and each only one
-  conversation or one person at a time (3, 7, and 8 as far as nudges
-  go). They are the parts worth keeping as they are.
+- **Two of fifteen can be done by a person today** (3 and 7), each for
+  one person or one conversation at a time. Thirty follow-ups are 92
+  keys ([12](12-follow-up.md)). They are the parts worth keeping.
 - **Six are in the core with no way in** (1, 5, 6, 8, 11, 13). The
   pieces are real: a search that returns a set, a time on a draft, a
   record of each send, a wait that ends itself, a judgement of what a
   message needs, a rule with a scope. A campaign is mostly these six
   given one object to belong to.
-- **Six are missing** (2, 4, 9, 10, 12, 14, 15 less the one that is a
-  decision rather than code: 4). Of these, 9 and 10 are defects in
-  Waiting on others today, with or without campaigns: a bounce reads as
-  an answer, and an answer under a new subject does not.
+- **Seven are missing** (2, 4, 9, 10, 12, 14, 15). One of them, 4, is a
+  decision to amend rather than code to write. Two, 9 and 10, are
+  defects in Waiting on others today, with or without campaigns: a
+  bounce reads as an answer, and an answer under a new subject does
+  not.
+
+## Three things today's app does wrong for many recipients
+
+These are not gaps but behaviours that would mislead anyone who tried
+a campaign by hand today. Each is from the source and was not run.
+
+1. **One message to many is one wait.** It is named after the first To
+   recipient (`store/waiting.rs:259`) and the first answer from anyone
+   ends it for everyone (`:179`).
+2. **Bcc recipients are not waited on.** Whether a sent message was to
+   a person is decided from To and Cc alone (`store/waiting.rs:44`), so
+   the usual way of writing to thirty people privately leaves no wait
+   at all.
+3. **`{first name}` is the first recipient's.** A snippet inserted in a
+   message to thirty greets all of them by one name
+   (`app/Features/Snippets/SnippetText.swift:6–18`), and inserted from
+   the command palette before anyone is addressed it is filled with
+   nothing (`app/Features/Snippets/AppModel+Snippets.swift:26`).
 
 ## What the pieces are keyed by
 
-The reason the six do not add up to a campaign is in what each is
+The reason the pieces do not add up to a campaign is in what each is
 keyed by:
 
 | Piece | Keyed by | A campaign needs it keyed by |
