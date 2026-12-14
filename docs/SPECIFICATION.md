@@ -3440,6 +3440,18 @@ and one column. With it on:
 - Choosing another mailbox, searching, or the conversation leaving the
   list with nothing after it, closes the conversation.
 
+**Amended 2026-12-14 (step B5, `oagc-0y3a.5`).** In the one-column
+preview a conversation's row is one line where the column is 900 points
+or wider: sender (150 points), subject, preview with any label chips,
+then attachment or star, message count and date; about fifteen show in
+a 1200 by 760 window where six did. A narrower column gives two lines
+(sender, count and date; subject and preview). On one line an unread
+row shows its dot where a read one shows the replied mark. The three
+columns keep the four-line row. Each page in the column has a header
+with its title and count in place of the window's title: "Inbox ·
+Primary · 94 unread", and for a mailbox that says nothing of unread
+mail, how many conversations it holds.
+
 Not yet in the preview: Tasks, the Writing Guide, Facts, What Kaluta
 Knows and Contacts still show their list beside their page inside the
 column; the sidebar does not yet hide at narrow widths. With the

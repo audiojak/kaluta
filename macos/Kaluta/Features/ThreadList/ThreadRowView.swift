@@ -9,6 +9,39 @@ final class ThreadRowView: NSTableCellView {
     /// Four text lines (sender, subject, two of preview) and margins.
     static let height: CGFloat = 88
 
+    /// How a row is laid out (design review 2026-12, step B5). The three
+    /// columns keep the card; one window (ADR 0028) has the width for a
+    /// line, and falls to two lines when its column is narrow.
+    enum Style: Equatable {
+        /// Sender, subject and two lines of preview: the three-column list.
+        case card
+        /// One line: sender, subject, preview, then count and date.
+        case line
+        /// Two lines: sender and date; subject and preview.
+        case twoLine
+
+        var height: CGFloat {
+            switch self {
+            case .card: ThreadRowView.height
+            case .line: 38
+            case .twoLine: 56
+            }
+        }
+
+        /// A column this wide or wider has room for a one-line row.
+        static let lineWidth: CGFloat = 900
+
+        static func fitting(oneColumn: Bool, width: CGFloat) -> Style {
+            guard oneColumn else { return .card }
+            return width >= lineWidth ? .line : .twoLine
+        }
+    }
+
+    /// The sender's share of a one-line row.
+    static let senderWidth: CGFloat = 150
+
+    private var style = Style.card
+
     private let unreadDot = NSView()
     private let repliedMark = NSImageView()
     private let senders = ThreadRowView.label(size: 13)
@@ -117,10 +150,17 @@ final class ThreadRowView: NSTableCellView {
 
     /// `markImportant`: false where every row is Important anyway (the
     /// Important mailbox, the Inbox's Important-only view).
-    func configure(with row: ThreadRow, chips: [Chip] = [], me: Set<String> = [], markImportant: Bool = true) {
+    func configure(with row: ThreadRow, chips: [Chip] = [], me: Set<String> = [], markImportant: Bool = true,
+                   style: Style = .card) {
+        self.style = style
         let unread = row.unreadCount > 0
         unreadDot.isHidden = !unread
-        repliedMark.isHidden = !row.replied
+        // On one line the dot and the mark share a place; unread wins.
+        repliedMark.isHidden = !row.replied || (style == .line && unread)
+        let wraps = style == .card
+        snippet.maximumNumberOfLines = wraps ? 2 : 1
+        snippet.cell?.wraps = wraps
+        snippet.lineBreakMode = wraps ? .byWordWrapping : .byTruncatingTail
         senders.stringValue = Self.senderLine(row, me: me)
         senders.font = TypeRole.rowSender(unread: unread)
         count.stringValue = Self.countText(row) ?? ""
@@ -155,6 +195,68 @@ final class ThreadRowView: NSTableCellView {
 
     override func layout() {
         super.layout()
+        switch style {
+        case .card: layoutCard()
+        case .line: layoutLine()
+        case .twoLine: layoutTwoLines()
+        }
+    }
+
+    /// The subject's width beside the preview: its own, up to `share` of
+    /// the room, so a long subject leaves the preview something.
+    private func subjectWidth(in room: CGFloat, share: CGFloat = 0.5) -> CGFloat {
+        min(ceil(subject.attributedStringValue.size().width) + 8, max(0, room * share))
+    }
+
+    private func layoutLine() {
+        let p = Self.padding
+        let w = bounds.width
+        let lineHeight: CGFloat = 17
+        let y = floor((bounds.height - lineHeight) / 2)
+        let textX = p + Self.dotSize + 6
+        unreadDot.frame = NSRect(x: p, y: y + 5, width: Self.dotSize, height: Self.dotSize)
+        repliedMark.frame = NSRect(x: p - 2, y: y + 2, width: Self.dotSize + 4, height: Self.dotSize + 4)
+        let dateWidth = max(52, min(90, Self.textWidth(date) + 6))
+        date.frame = NSRect(x: w - p - dateWidth, y: y, width: dateWidth, height: lineHeight)
+        let countWidth: CGFloat = count.isHidden ? 0 : Self.textWidth(count) + 8
+        count.frame = NSRect(x: date.frame.minX - countWidth, y: y, width: countWidth, height: lineHeight)
+        let badgeWidth: CGFloat = badges.isHidden ? 0 : 16
+        badges.frame = NSRect(x: count.frame.minX - badgeWidth - (badges.isHidden ? 0 : 4), y: y, width: badgeWidth, height: lineHeight)
+        senders.frame = NSRect(x: textX, y: y, width: Self.senderWidth, height: lineHeight)
+        let subjectX = senders.frame.maxX + p
+        let room = max(0, badges.frame.minX - p - subjectX)
+        let subjectW = subjectWidth(in: room)
+        subject.frame = NSRect(x: subjectX, y: y, width: subjectW, height: lineHeight)
+        snippet.frame = NSRect(x: subjectX + subjectW + 8, y: y, width: max(0, room - subjectW - 8), height: lineHeight)
+        let hairline = 1 / max(window?.backingScaleFactor ?? 2, 1)
+        separator.frame = NSRect(x: textX, y: 0, width: max(0, w - textX), height: hairline)
+    }
+
+    private func layoutTwoLines() {
+        let p = Self.padding
+        let w = bounds.width
+        let lineHeight: CGFloat = 17
+        let textX = p + Self.dotSize + 6
+        let top = bounds.height - 9
+        let second = top - 2 * lineHeight - 2
+        unreadDot.frame = NSRect(x: p, y: top - lineHeight + 5, width: Self.dotSize, height: Self.dotSize)
+        repliedMark.frame = NSRect(x: p - 2, y: second + 2, width: Self.dotSize + 4, height: Self.dotSize + 4)
+        let dateWidth = min(90, Self.textWidth(date) + 6)
+        date.frame = NSRect(x: w - p - dateWidth, y: top - lineHeight, width: dateWidth, height: lineHeight)
+        let countWidth: CGFloat = count.isHidden ? 0 : Self.textWidth(count) + 8
+        count.frame = NSRect(x: date.frame.minX - countWidth, y: top - lineHeight, width: countWidth, height: lineHeight)
+        senders.frame = NSRect(x: textX, y: top - lineHeight, width: max(0, count.frame.minX - textX - 6), height: lineHeight)
+        let badgeWidth: CGFloat = badges.isHidden ? 0 : 16
+        badges.frame = NSRect(x: w - p - badgeWidth, y: second, width: badgeWidth, height: lineHeight)
+        let room = max(0, badges.frame.minX - 4 - textX)
+        let subjectW = subjectWidth(in: room, share: 0.6)
+        subject.frame = NSRect(x: textX, y: second, width: subjectW, height: lineHeight)
+        snippet.frame = NSRect(x: textX + subjectW + 8, y: second, width: max(0, room - subjectW - 8), height: lineHeight)
+        let hairline = 1 / max(window?.backingScaleFactor ?? 2, 1)
+        separator.frame = NSRect(x: textX, y: 0, width: max(0, w - textX), height: hairline)
+    }
+
+    private func layoutCard() {
         let p = Self.padding
         let w = bounds.width
         let textX = p + Self.dotSize + 6

@@ -41,11 +41,17 @@ struct ThreadListView: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         context.coordinator.table = table
+        // One window: the row follows the column's width (one line, or
+        // two when it is narrow).
+        scroll.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.widthChanged(_:)),
+                                               name: NSView.frameDidChangeNotification, object: scroll.contentView)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let store = model.threads
+        context.coordinator.restyle(oneColumn: model.oneWindow)
         context.coordinator.update(rows: store.rows, generation: store.generation,
                                    selected: model.selectedThreadIDs.union(model.selectedThreadID.map { [$0] } ?? []))
         // Tab from the sidebar: the keyboard comes here, on the first
@@ -73,6 +79,28 @@ struct ThreadListView: NSViewRepresentable {
         private var applyingSelection = false
         weak var table: NSTableView?
         var focusRequests: Int
+        private var oneColumn = false
+        private(set) var style = ThreadRowView.Style.card
+
+        /// The setting or the column's width changed: rows take the layout
+        /// that fits, keeping the selection.
+        func restyle(oneColumn: Bool? = nil) {
+            if let oneColumn { self.oneColumn = oneColumn }
+            guard let table else { return }
+            let width = table.enclosingScrollView?.contentView.bounds.width ?? table.bounds.width
+            let fitting = ThreadRowView.Style.fitting(oneColumn: self.oneColumn, width: width)
+            guard fitting != style else { return }
+            style = fitting
+            let selected = table.selectedRowIndexes
+            applyingSelection = true
+            table.rowHeight = fitting.height
+            table.reloadData()
+            table.selectRowIndexes(selected, byExtendingSelection: false)
+            applyingSelection = false
+            if let first = selected.first { table.scrollRowToVisible(first) }
+        }
+
+        @objc func widthChanged(_ note: Notification) { restyle() }
 
         init(model: AppModel) {
             self.model = model
@@ -140,7 +168,8 @@ struct ThreadListView: NSViewRepresentable {
             view.configure(with: rows[row],
                            chips: (written ? [ThreadRowView.kalutaWrote] : []) + (related ? [ThreadRowView.related] : []) + chips,
                            me: model.ownAddresses,
-                           markImportant: !(model.threads.mailboxID ?? "").split(separator: "+").contains("IMPORTANT"))
+                           markImportant: !(model.threads.mailboxID ?? "").split(separator: "+").contains("IMPORTANT"),
+                           style: style)
             view.setAccessibilityCustomActions(accessibilityActions(for: rows[row]))
             model.threads.rowWillAppear(at: row)
             return view

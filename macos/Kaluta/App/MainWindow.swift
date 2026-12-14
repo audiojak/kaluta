@@ -183,6 +183,8 @@ struct MainWindow: View {
             .toolbar {
                 if model.showsConversation { MessageToolbar() } else { ListToolbar() }
             }
+            // The page's header states the title and count.
+            .toolbar(removing: .title)
         }
         // A conversation that left the list, or another place chosen:
         // nothing is open any more.
@@ -207,7 +209,10 @@ struct MainWindow: View {
         if model.isMailPage {
             let open = model.showsConversation
             ZStack {
-                content
+                VStack(spacing: 0) {
+                    PageHeader(title: listTitle, count: Self.pageCount(subtitle: listSubtitle, total: pageTotal))
+                    content
+                }
                     .opacity(open ? 0 : 1)
                     .allowsHitTesting(!open)
                     .accessibilityHidden(open)
@@ -221,12 +226,37 @@ struct MainWindow: View {
                 }
             }
         } else {
-            HStack(spacing: 0) {
-                content.frame(width: 380)
-                PaneDivider()
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                PageHeader(title: listTitle, count: Self.pageCount(subtitle: listSubtitle, total: nil))
+                HStack(spacing: 0) {
+                    content.frame(width: 380)
+                    PaneDivider()
+                    detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         }
+    }
+
+    /// How many conversations the mailbox holds, where it is known: not
+    /// for a search or a filtered list, whose rows come a page at a time.
+    private var pageTotal: Int? {
+        guard model.threads.searchQuery == nil, model.listFilters.isEmpty else { return nil }
+        if model.selectedMailboxID == "INBOX", let tab = model.activeInboxCategory,
+           let counts = model.inboxCategoryTabs.first(where: { $0.id == tab }) {
+            return Int(counts.totalCount)
+        }
+        if model.threads.hasMore { return selectedMailbox.map { Int($0.totalCount) } }
+        return model.threads.rows.count
+    }
+
+    /// What a page's header says beside its title: the subtitle the
+    /// window had ("Primary · 94 unread"), and for a list of mail that
+    /// says nothing of its size, how many conversations it holds, so
+    /// every list page states a count.
+    static func pageCount(subtitle: String, total: Int?) -> String {
+        guard let total, !subtitle.contains("unread") else { return subtitle }
+        let size = total == 0 ? "No conversations" : total == 1 ? "1 conversation" : "\(total.formatted()) conversations"
+        return subtitle.isEmpty ? size : "\(size) · \(subtitle)"
     }
 
     private var mailWindow: some View {
