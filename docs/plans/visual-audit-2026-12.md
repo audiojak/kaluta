@@ -21,6 +21,10 @@ and started the run; the open questions at the end take their stated defaults.
 
 ## Decisions
 
+After the audit, on 2026-12-14, the maintainer accepted the three draft
+ADRs (now 0027 campaigns, 0028 one window, 0029 figures over time) and
+decided that Paper is an optional theme, never the default.
+
 1. **Scope is the whole app**, not the two places November looked at:
    the Dashboard and every workflow, the mail window, the composer and
    message windows, search and the palette, Tasks, the knowledge pages

@@ -2,11 +2,15 @@
 
 Part 7 of `docs/plans/visual-audit-2026-12.md`. November chose a
 direction (*Paper*, keeping the keycaps and the workflow colours;
-`../2026-11/design-system.md`) and it was not built. This page does not
-reopen that choice. It says what the pictures show of today's system,
-what one column and campaigns add to Paper, and the tokens that would
-carry it. The prototype has a switch between Paper and today's look so
-the two can be compared on the same screens.
+`../2026-11/design-system.md`) and it was not built.
+
+**Decided 2026-12-14: Paper is an optional theme, never the default.**
+The app keeps today's look, and one window, campaigns and the figures
+are built in it. Paper becomes a second set of values for the same
+tokens that the user can choose. This page says what the pictures show
+of today's system, what one column and campaigns add, and what Paper's
+values would be as that theme. The prototype opens in today's look and
+has a switch to Paper.
 
 ## What the pictures show
 
@@ -35,7 +39,11 @@ habits that tokens do not prevent.
 
 The walk pages give the per-job findings; the README ranks them.
 
-## Paper, extended
+## Paper, the optional theme
+
+What follows describes the theme. The measure, the chart set, the
+one-line row and the page header are needed in both looks; the
+ground, ink, rules and serif are Paper's alone.
 
 Unchanged from November: a warm ground, ink not black, hairlines not
 boxes, a serif for what is read, one green for what Kaluta does,
@@ -136,21 +144,24 @@ fixing once:
 
 ## Order
 
-1. Ground, ink, rule and the serif for display and reading: every
-   screen changes, no behaviour does (November's step 1, still first).
-2. Messages lose their cards; the reading measure.
-3. The row and the page header, with `layouts.md` step 3.
-4. Dark, designed.
-5. Figure, funnel and chips, with the Dashboard and campaigns.
+1. The reading measure and messages without cards, in today's look.
+2. The row and the page header, with `layouts.md` step 3.
+3. Dark, designed, in today's look.
+4. Figure, funnel and chips, with the Dashboard and campaigns.
+5. Paper as a theme, off by default: its ground, ink, rule and serif
+   as a second set of values for the same tokens.
 
-`docs/design-system.md` changes as November's page said (principle 1
-becomes *the system's behaviour, Kaluta's face*) plus the measure, the
-chart set and the card rule above. ADR 0010 stands as written: it
-governs where tokens live, not their values.
+`docs/design-system.md` gains the measure, the chart set and the card
+rule above, and a note that a theme changes values and never adds a
+token of its own. Its principles stay as they are, since the default
+look does. ADR 0010 stands as written: it governs where tokens live,
+not their values.
 
 ## Not settled
 
-- The serif in the one-line row. In the prototype it is what makes
+- How a theme is chosen (a setting, and whether it follows light and
+  dark), and what the snapshot tests cover for the second set.
+- In Paper, the serif in the one-line row. In the prototype it is what makes
   the list Kaluta's; at 13 points on a non-Retina display it should be
   looked at before it is committed to.
 - Whether HTML mail sits on a white card in the paper ground (it

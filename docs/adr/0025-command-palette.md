@@ -23,6 +23,7 @@ Deciders: John Kennedy
 ## Context
 
 - Amends: spec §14.3 (thread list keys), §14.7 (asking the agent)
+- Amended by: ADR 0028 (line 5: the keys that stay with the list when a conversation opens in place)
 - Every action in the mail window has a menu item, and many a single key in the thread list, but nothing lists them by name. The keys were a `switch` in the list's `keyDown`, separate from the menus, so a command could be named or guarded differently in each place. ⌘K put the cursor in the agent's prompt.
 
 ## Decision
@@ -31,7 +32,7 @@ Deciders: John Kennedy
 2. MUST: Open the command palette with ⌘K; ⌥⌘K puts the cursor in the agent's prompt.
 3. MUST: List a command that cannot run now greyed out with the reason, and have Return skip it.
 4. MUST: Keep "Ask Kaluta: <text>" as the palette's last row.
-5. MUST: Run the same `MailCommand`s from the thread list's single keys; only the row-anchored pickers (`l`, `b`) and `j`/`k` stay with the list.
+5. MUST: Run the same `MailCommand`s from the thread list's single keys; only the row-anchored pickers (`l`, `b`), `j`/`k`, Return and Esc (open in place and return) and `g` (group) stay with the list, and `j`/`k` also move between conversations when one is open in place (ADR 0028).
 6. MUST: Add a new command in both the `MailCommand` list and the menu bar, since menu items are not built from the list.
 
 ## Original Decision

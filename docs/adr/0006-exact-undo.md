@@ -25,6 +25,7 @@ Deciders: John Kennedy
 ## Context
 
 - Amends: ADR 0001 register, **Storage** (new `undo_actions` table) and the outbox's ordering (spec §7.4)
+- Amended by: ADR 0027 (line 6: a campaign's paced sends are not held for Undo Send)
 - Spec: §14.6a; design system "Act, then offer Undo"
 - Mail actions (archive, trash, labels, read, star) are reversible, and confirmation dialogs for them slow every action to protect against the rare mistake. An undo that simply inverts the action is wrong when the thread was already partly in the target state (undoing "Archive" must not move a thread that was already archived into the Inbox), and wrong again if Gmail changed the thread in between.
 
@@ -35,7 +36,7 @@ Deciders: John Kennedy
 3. MUST: Run the outbox strictly in order, so an undo never reaches the server before the action it reverses.
 4. SHOULD_NOT: Add confirmation dialogs for actions that can be undone; confirm only what cannot be undone.
 5. MUST_NOT: Put agent and routine actions on the user's undo stack; they have the activity log and a run's Undo.
-6. MUST: Hold a send in the outbox for the Undo Send delay (default 10 s), and send held messages at once on quitting.
+6. MUST: Hold a send in the outbox for the Undo Send delay (default 10 s), and send held messages at once on quitting; a campaign's paced sends are not held (ADR 0027), the screen says so before Send, and Undo stops what has not gone.
 
 ## Original Decision
 

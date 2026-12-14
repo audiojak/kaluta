@@ -50,6 +50,9 @@ The short version. Everything below elaborates on these.
 | Workflows | *(Amendment 2026-10-11, ADR 0018.)* The window opens on a start screen (the *Dashboard*; *What's next* until 2026-11-04); seven full-window workflows (Triage, Replies, Tasks, Waiting on others, Weekly reading, Agents, Teach Kaluta; an eighth, Follow-ups, with Granola connected, §14.14), one item at a time, one command layer for keys, buttons and voice; the mail app is one key away (§14.13) |
 | Forwarding rules | *(Amendment 2026-11-14, ADR 0021; built 2026-11-14.)* Kaluta proposes a rule when mail from one sender with one subject prefix is always forwarded to one address; an accepted rule forwards new matches automatically or asks each time, as the user chose when accepting it; matching is code in the core, never an agent (§14.15) |
 | Contact facts | *(Amendment 2026-11-25, ADR 0026; built 2026-11-25.)* Facts, open topics, commitments and tags (from a list the user keeps) about each person the user corresponds with, learned from the mail between them (received mail included) by a daily job, off until the user turns it on when first opening Contacts, and by a deep dive the user starts for one contact; high-risk items are held for the user by rules in code the agent cannot lower; used in drafting only when that contact is a recipient; the contact's page also shows the user's waits on them and tasks from their mail, by query (§14.16) |
+| One window | *(Amendment 2026-12-14, ADR 0028; decided, not built.)* The main window is a sidebar and one column; a conversation opens in the list's place; Today is the first page; Esc only closes (§14.3) |
+| Campaigns | *(Amendment 2026-12-14, ADR 0027; decided, not built.)* One ask to many people from the user's own mailbox, each person in one state, sent through one paced queue and followed to an aim by a daily round (§14.17) |
+| Figures over time | *(Amendment 2026-12-14, ADR 0029; decided, not built.)* One row of counts and durations per account per day, compared in words with the week before; never a score (§14.13) |
 | Issue tracking | beads (`bd`) in the repo |
 
 ---
@@ -3227,6 +3230,24 @@ Every target in §1.3 traces to one of these rules.
 the *Dashboard* (§14.13); everything below is the mail view, one key (Esc or M)
 away, unchanged except where §14.13 says.)*
 
+*(Amended 2026-12-14, ADR 0028; decided, not built. Until it is built the
+window is as described below.)* The main window becomes a sidebar and one
+column. Every place (Today, a mailbox, search results, tasks, a campaign,
+a knowledge page) is a page in that column. A conversation opens in the
+list's place; Esc returns to the list with its selection and scroll as
+they were, and `j`/`k` move to the next and previous conversation from an
+open one, which is named. Esc closes only what was opened and never moves
+between places. The window opens on *Today*, the first page in the
+sidebar, which replaces the separate start screen; M still goes to the
+Inbox. Grouping the list by what is needed is a per-mailbox option, off
+by default. There is no second content column: Kaluta's answers open over
+the column or as a page. A workflow stays a full-window place with the
+sidebar hidden. At narrow widths the sidebar hides and every place in it
+is reached from the palette. A reading column holds a measure of about
+720 points. Built in steps behind a setting
+(`docs/design-review/2026-12/build-plan.md`, stage B). The design
+direction *Paper* is an optional theme, never the default.
+
 - Sidebar: account avatar button (§7.7), mailboxes and labels, unread
   badges, drag-to-label target. *(Amended 2026-09-26: labels are a
   tree.)* Gmail nests labels by `/` in the name (`Marked Important/1-Daily`).
@@ -3599,6 +3620,9 @@ when you mean undo": all these actions are reversible).
   General: off, 5, 10 (default), 20 or 30 seconds); the notice reads
   "Sending… Undo ⌘Z", and undo returns the message to an open composer.
   Agent sends, approved by the user, use the same delay.
+  *(Amended 2026-12-14, ADR 0027; decided, not built.)* A campaign's
+  paced sends (§14.17) are not held: the screen says before Send that
+  sent mail cannot be unsent, and Undo stops what has not gone.
 
 *Implementation notes.*
 - The core records each user action in the account's store
@@ -4866,6 +4890,20 @@ Clean Up window does: it acts on the Inbox as stored. Shown only when
 there is something to offer.
 
 ### 14.13 Workflows **(Amendment 2026-10-11)**
+
+*(Amended 2026-12-14; decided, not built.)* ADR 0028: the Dashboard
+becomes *Today*, the first page of the one window (§14.3). ADR 0029: the
+app writes one row per account per day (`daily_figures`), once, for the
+day before, at the first launch of a day: the estimate as it stood,
+minutes spent, new, cleared, carried, replies owed and the age of the
+oldest, waiting. It holds counts and durations only, never leaves the
+Mac, and goes with the account. A day the app was not opened is a gap. A
+figure is compared in words with the same stretch of the week before,
+opens the list it counts, and is shown as a rate only with its base and
+never under a base of twenty; the week's figures show after seven rows.
+No streaks, ranks, targets or counts in a warning colour. ADR 0027: a
+campaign's daily round of replies is a workflow, and its replies appear
+there and not in Triage (§14.17).
 
 A workflow is a focused, full-window place for one daily job, beside the
 mail app (§14.3), which stays as it is for people and for other Gmail
@@ -6235,6 +6273,44 @@ writes to from two accounts is two contacts.
 - **Sender authentication** is read for Gmail (REST and IMAP), from the
   topmost `Authentication-Results` naming `mx.google.com`; other
   providers store nothing, which reads as *none*.
+
+### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; decided, not built)**
+
+A campaign is one ask to many people, sent as the user from their own
+mailbox and followed to an aim. Detail and screens:
+`docs/design-review/2026-12/campaigns.md`; order of building:
+`docs/design-review/2026-12/build-plan.md`, stage C.
+
+- **What is kept.** In the account's store: an aim, people with one
+  state each, a message with per-person parts, at most two follow-up
+  steps, and rules. Its conversations carry a label the mail service can
+  see.
+- **Before each send** Kaluta checks that this campaign has not already
+  written to that person and that they have not answered by any route. A
+  check that cannot be made is a send not made.
+- **Pacing.** One queue per account under one cap counted over a rolling
+  day and shared with the user's other mail. Over the cap a send is
+  *delayed* and resumes by itself. The default cap is not yet decided.
+- **Review.** Before the first message or a follow-up goes, the shared
+  text is approved on an editable screen, at least five whole drafts are
+  read, and every per-person part is shown. Every reply still ends on its
+  own editable screen (§10.4).
+- **Per-person parts** are filled only from stored contact facts
+  (§14.16) or the conversation itself, and left out when there is
+  nothing.
+- **Bounces and automatic replies** are recognised in the core. An
+  automatic reply is never counted as an answer, and a bounce does not
+  end a wait as answered (§14.8, Waiting on others).
+- **Asked to stop** is kept for the account, checked by every campaign,
+  and set only when the user confirms it.
+- **Never:** tracking pixels, rewritten links, or anything conditioned on
+  a message having been opened; rotating mailboxes, warm-up mail or any
+  other way round the mail service's limits; finding addresses. People
+  come from the user's mail, their contacts, or a list they bring.
+- **The round.** The day's replies to a campaign are a workflow (§14.13).
+- Counts are shown with their base, and a rate only above a stated base.
+- Not decided: campaigns from agent mailboxes (§7.9); reading the outcome
+  from anywhere but mail.
 
 ## 15. Security Model and Threat Model
 

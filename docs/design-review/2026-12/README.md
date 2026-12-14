@@ -25,18 +25,20 @@ the app was changed. No real mail, account or agent was used.
    one file, driven by key. [experience.md](experience.md) is the
    guide.
 
-## What needs deciding
+## What was decided
 
-| | Question | Where |
+The maintainer decided all four on 2026-12-14.
+
+| | Question | Decision |
 |---|---|---|
-| 1 | May a campaign's first message go after five whole drafts are read and every per-person part is shown on one page? It changes ADR 0018's line that every AI-written email ends on its own editable screen | [campaigns.md](campaigns.md), [adr-drafts/campaigns.md](adr-drafts/campaigns.md) |
-| 2 | The one-window arrangement as an ADR, including Kaluta's column going | [adr-drafts/one-window.md](adr-drafts/one-window.md) |
-| 3 | A row of figures kept per day, and what a figure may never be | [adr-drafts/figures-over-time.md](adr-drafts/figures-over-time.md) |
-| 4 | Paper, November's direction, still unbuilt: the prototype has a switch to compare it with today's look on the same screens | [design-system.md](design-system.md) |
+| 1 | May a campaign's first message go after five whole drafts are read and every per-person part is shown on one page? | Yes: [ADR 0027](../../adr/0027-campaigns.md), which amends ADR 0018 line 4 |
+| 2 | The one-window arrangement, including Kaluta's column going | Accepted: [ADR 0028](../../adr/0028-one-window.md) |
+| 3 | A row of figures kept per day, and what a figure may never be | Accepted: [ADR 0029](../../adr/0029-figures-over-time.md) |
+| 4 | Paper, November's direction | An optional theme, never the default; today's look stays ([design-system.md](design-system.md)) |
 
 [adr-impact.md](adr-impact.md) lists every accepted ADR touched and
 the line. [build-plan.md](build-plan.md) is the order to build in;
-its stage A needs no decision.
+nothing in it is built yet.
 
 ## The worst of today's app
 
@@ -102,7 +104,7 @@ supersedes its layout recommendation and keeps its design direction.
 | What others do | [references.md](references.md) (products by kind, not name) |
 | Proposals | [layouts.md](layouts.md) · [campaigns.md](campaigns.md) · [dashboard.md](dashboard.md) with [three drawings](mockups/dashboard.html) · [design-system.md](design-system.md) |
 | To try | [prototype/index.html](prototype/index.html) · [experience.md](experience.md) |
-| To decide and build | [adr-impact.md](adr-impact.md) · `adr-drafts/` · [build-plan.md](build-plan.md) |
+| Decided, and to build | [adr-impact.md](adr-impact.md) · ADRs [0027](../../adr/0027-campaigns.md), [0028](../../adr/0028-one-window.md), [0029](../../adr/0029-figures-over-time.md) · [build-plan.md](build-plan.md) |
 
 ## How far to trust it
 

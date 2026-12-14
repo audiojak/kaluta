@@ -4,16 +4,16 @@ Part 8 of `docs/plans/visual-audit-2026-12.md`. One sequence out of
 the four pages' separate orders (`layouts.md`, `dashboard.md`,
 `campaigns.md`, `design-system.md`). Each step ships alone, leaves the
 app whole, and is small enough for one overnight branch unless marked.
-Nothing here is filed as issues yet: the ADR drafts come first.
+Nothing here is filed as issues yet.
 
 ## Before anything
 
-**0. Decide the three drafts** in `adr-drafts/`, and the one hard
-question in them: whether a campaign's first message may go after five
-whole drafts and a page of per-person parts (ADR 0018 line 4).
-Everything in stage C waits on that; stages A and B do not.
+**0. Decided on 2026-12-14.** ADRs 0027 (campaigns, with the review
+rule), 0028 (one window) and 0029 (figures over time) are accepted, so
+no stage waits on a decision. Paper is an optional theme and not the
+default, which moves it from the front of stage B to its end.
 
-## A. Things that are wrong today (no decision needed)
+## A. Things that are wrong today
 
 | # | Step | From |
 |---|---|---|
@@ -27,15 +27,16 @@ Everything in stage C waits on that; stages A and B do not.
 
 | # | Step | Needs |
 |---|---|---|
-| B1 | Paper's ground, ink, rules and serif for display and reading | — |
-| B2 | Messages lose their cards; the reading measure | B1 |
+| B1 | The reading measure, in today's look | — |
+| B2 | Messages lose their cards | B1 |
 | B3 | Kaluta's column becomes the answer sheet | — |
-| B4 | Open in place, behind a setting: Return, Esc, J/K, the place bar | draft *one window* |
+| B4 | Open in place, behind a setting: Return, Esc, J/K, the place bar | ADR 0028 |
 | B5 | The one-line row and the page header | B4 |
 | B6 | Today as the first page of the sidebar; Esc closes only | B4 |
 | B7 | Grouping as an option | B5 |
-| B8 | Dark, designed | B1 |
+| B8 | Dark, designed, in today's look | B5 |
 | B9 | The setting becomes the default; the three-column code goes | B4 to B7 lived with |
+| B10 | Paper as a theme, off by default: a second set of token values (ground, ink, rules, the serif for display and reading), chosen in Settings | B5, B8 |
 
 B4 is the large one (two or three nights): the split view, selection
 and focus, every command's "what is selected", and the snapshot
@@ -45,12 +46,12 @@ harness all assume a list beside a reader.
 
 | # | Step | Needs |
 |---|---|---|
-| C1 | The daily row is recorded; nothing shows | draft *figures* |
+| C1 | The daily row is recorded; nothing shows | ADR 0029 |
 | C2 | Today: four workflow cards; *Done today* with its minutes | B6 |
 | C3 | *This week* on Today, after seven rows | C1, C2 |
-| C4 | A campaign as a thing: the two tables, the label, the page; entered by *Make a campaign from these* on a search of Sent | draft *campaigns*, A1, A2 |
+| C4 | A campaign as a thing: the two tables, the label, the page; entered by *Make a campaign from these* on a search of Sent | ADR 0027, A1, A2 |
 | C5 | The round, as a workflow | C4 |
-| C6 | The follow-up, with its review | C5, the ADR 0018 question |
+| C6 | The follow-up, with its review | C5 |
 | C7 | The campaign queue: one cap, the send window, *delayed*, resume | C4 |
 | C8 | Starting a campaign: people, message, read five, the rest | C6, C7 |
 | C9 | Campaign cards and the line under the headline on Today | C4, C2 |
@@ -62,7 +63,7 @@ now.
 
 ## What can run side by side
 
-A, B1 to B3, and C1 touch different code and can go on separate
+A, B1 to B3, B10 and C1 touch different code and can go on separate
 nights in any order. B4 to B7 are one line of work. C4 onwards is
 another, and meets B only at B6 (where Today lives) and C9.
 

@@ -9,7 +9,7 @@ metadata:
     source:
       origin: local
       path: docs/adr/0022-send-later.md
-      digest: sha256:d00495bf3b112e3bb53aab6886c265b9f07ec5479d28182f8f5a9b2e51230848
+      digest: sha256:a13f59de7a14e171891f0d29be826b94036d6b7a999f19845e11b8d7cfdb3b5b
   scope:
     root: .
     paths:
@@ -28,6 +28,6 @@ Scope: applies to `crates/kaluta-core/src/scheduled.rs`, `crates/mail-store/src/
 - **R-A85719E1-002** MUST NOT: Queue a scheduled send in the outbox before its time comes.
 - **R-A85719E1-003** MUST: Unschedule a draft before sending it, whether by hand or because its time came.
 - **R-A85719E1-004** MUST: Send due drafts by the ordinary send with no Undo Send hold.
-- **R-A85719E1-005** MUST NOT: Send a draft found more than one hour after its time without asking the user.
+- **R-A85719E1-005** MUST NOT: Send a draft found more than one hour after its time without asking the user; a campaign's delayed send is in the campaign's own queue (ADR 0027), not a scheduled draft, and is not asked about.
 - **R-A85719E1-006** MUST: Turn a scheduled draft that cannot be sent back into an ordinary draft and report it, without retrying at every check.
 - **R-A85719E1-007** MUST: Make scheduling, changing the time and unscheduling undoable from the app's undo stack with the time the draft had before.

@@ -42,6 +42,7 @@ const ALLOWED: &[(&str, &str)] = &[
     ("scripts/snapshot.sh", "isolation watches OpenAGC's preferences too"),
     ("scripts/demo.sh", "isolation watches OpenAGC's preferences too"),
     ("scripts/clean-test-scratch.sh", "sweeps scratch the old name left"),
+    ("scripts/shots/guard.sh", "stops the picture run if an app under the old name is running"),
     ("xtask/src/brand.rs", "this check"),
 ];
 

@@ -62,8 +62,8 @@ Three gaps:
 One small table closes all three: a row per day, written once at the
 day's first launch for the day before, holding the estimate as it
 stood, the minutes spent, new, cleared and carried, replies owed and
-the oldest, and waiting. It is the subject of a draft ADR
-(`adr-drafts/figures-over-time.md`), because it is the first history
+the oldest, and waiting. It is the subject of ADR 0029
+(accepted 2026-12-14), because it is the first history
 Kaluta keeps on purpose.
 
 ## The rules it has to keep
@@ -103,7 +103,9 @@ Four figures and the campaign cards. A fifth would be decoration.
 
 ## The three drawings
 
-All in the Paper direction, at 1200 by 760, light and dark.
+All drawn in Paper, at 1200 by 760, light and dark, before Paper was
+made an optional theme (2026-12-14); the arrangement is what carries
+over to today's look.
 
 **A. Today first, the week beneath.** Today's Dashboard, tightened:
 the six small cards become four in one row (Agents and Teach Kaluta
@@ -141,7 +143,7 @@ inside *This week*, after everything that needs an act.
 
 ## What changes, in order
 
-1. **Record the daily row** (the draft ADR). Nothing shows yet.
+1. **Record the daily row** (ADR 0029). Nothing shows yet.
 2. **Four workflow cards in a row**, Agents and Teach Kaluta to the
    sidebar; *Done today* gains the minutes it took, which the store
    already sums.

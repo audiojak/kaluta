@@ -118,7 +118,7 @@ textarea.field{min-height:150px;font-family:var(--display);font-size:15px;resize
 <body>
 <div class="top">
   <b>Kaluta: one window</b>
-  <button data-g="look" data-v="paper">Paper</button><button data-g="look" data-v="today">Today's look</button>
+  <button data-g="look" data-v="today">Today's look</button><button data-g="look" data-v="paper">Paper</button>
   <span>·</span>
   <button data-g="theme" data-v="light">Light</button><button data-g="theme" data-v="dark">Dark</button>
   <span>·</span>
@@ -415,7 +415,7 @@ function fromHash(){const p=location.hash.slice(1).split("/");if(!p[0])return;
 const q=new URLSearchParams(location.search);
 fromHash();
 addEventListener("hashchange",()=>{fromHash();render()});
-setOpt("look",q.get("look")||"paper");
+setOpt("look",q.get("look")||"today");
 setOpt("theme",q.get("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));
 setOpt("width",q.get("width")||"1200");
 </script>

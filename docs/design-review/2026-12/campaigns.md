@@ -136,7 +136,7 @@ before they are shown.
 Replies in the round are unchanged: each is opened, one at a time,
 edited or not, and sent by the user. The amendment is narrow: *the
 first message and the follow-up of a campaign, whose shared text has
-been approved*. It is drafted in `adr-drafts/campaigns.md`.
+been approved*. It was accepted on 2026-12-14 as ADR 0027.
 
 ## Where it lives
 

@@ -29,3 +29,6 @@ stay in the spec's dated amendments and the nightly plans in `docs/plans/`.
 | [0019](0019-calendar-access.md) | Calendar access is its own consent, after sign-in | 2026-10-29 |
 | [0020](0020-feedback-by-email.md) | Bug reports and feature requests go by email, and are reviewed before they are public | 2026-11-12 |
 | [0026](0026-contact-facts.md) | Facts about contacts are learned from received mail, behind a review gate | 2026-11-25 |
+| [0027](0027-campaigns.md) | A campaign is one ask to many, sent as the user and followed to an aim | 2026-12-14 |
+| [0028](0028-one-window.md) | One window: a sidebar and one column | 2026-12-14 |
+| [0029](0029-figures-over-time.md) | Figures over time are one row a day, and never a score | 2026-12-14 |

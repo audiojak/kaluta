@@ -40,9 +40,8 @@ today's app is in the walk pages (01, 02, 11 to 14), with its counts.
 
 ## Switches
 
-At the top of the prototype: **Paper** or **Today's look** (the same
-screens in the present system's type and colour, to judge the
-direction apart from the arrangement); **Light** or **Dark**; and the
+At the top of the prototype: **Today's look**, which it opens in, or
+**Paper** (the same screens in the optional theme's type and colour); **Light** or **Dark**; and the
 window at **820**, **1200** or **1600** points wide (at 820 the
 sidebar hides and rows take two lines).
 
