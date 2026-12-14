@@ -45,14 +45,18 @@ enum Theme: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension Tone {
-    /// What a page sits on.
+    /// What a page sits on. The standard look uses the ground the
+    /// reader and Today draw themselves (the text ground): in dark the
+    /// window's own ground takes a tint from the desktop picture, and a
+    /// page on it showed a seam against them (real-window walk,
+    /// oagc-0y3a.12). In light the two are the same white.
     static func groundNS(_ theme: Theme = .current) -> NSColor {
-        theme == .paper ? Theme.Paper.ground : .windowBackgroundColor
+        theme == .paper ? Theme.Paper.ground : .textBackgroundColor
     }
 
     /// The ground as a fill for SwiftUI.
     static func ground(_ theme: Theme = .current) -> AnyShapeStyle {
-        theme == .paper ? AnyShapeStyle(Color(nsColor: Theme.Paper.ground)) : AnyShapeStyle(.background)
+        AnyShapeStyle(Color(nsColor: groundNS(theme)))
     }
 
     /// Every division: a hairline.
@@ -62,13 +66,9 @@ extension Tone {
 }
 
 extension View {
-    /// Paints the theme's ground behind a page. The standard look draws
-    /// nothing: the window's own ground shows, as it always has.
-    @ViewBuilder func themeGround(_ theme: Theme) -> some View {
-        if theme == .paper {
-            background(Color(nsColor: Theme.Paper.ground).ignoresSafeArea())
-        } else {
-            self
-        }
+    /// Paints the theme's ground behind a page, so the list, an open
+    /// conversation, Today and the strip under them are one surface.
+    func themeGround(_ theme: Theme) -> some View {
+        background(Color(nsColor: Tone.groundNS(theme)).ignoresSafeArea())
     }
 }

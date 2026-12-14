@@ -44,6 +44,8 @@ struct ContactsList: View {
             }
         }
         .listStyle(.inset)
+        // The page's ground shows through (one surface, oagc-0y3a.12).
+        .scrollContentBackground(.hidden)
         // Tab from the sidebar (the main window's loop, spec §14.3).
         .focused($focused)
     }

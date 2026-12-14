@@ -44,6 +44,8 @@ struct FactsList: View {
             }
         }
         .listStyle(.inset)
+        // The page's ground shows through (one surface, oagc-0y3a.12).
+        .scrollContentBackground(.hidden)
         .onDeleteCommand {
             if let fact = store.selected { Task { await model.deleteFact(fact) } }
         }

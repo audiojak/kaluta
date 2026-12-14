@@ -36,7 +36,7 @@ struct ContrastTests {
 
     @Test func aRowsCountIsReadableInLightAndDark() {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
-            #expect(contrast(Tone.countNS, on: .windowBackgroundColor, in: name) >= 4.5, "\(name.rawValue)")
+            #expect(contrast(Tone.countNS, on: Tone.groundNS(.standard), in: name) >= 4.5, "\(name.rawValue)")
         }
     }
 
@@ -64,7 +64,7 @@ struct ThemeTests {
     @Test func theStandardLookIsTheDefaultAndUnchanged() {
         #expect(Theme(rawValue: "") == nil)
         #expect(Theme.current == .standard, "nothing stored means the standard look")
-        #expect(Tone.groundNS(.standard) == NSColor.windowBackgroundColor)
+        #expect(Tone.groundNS(.standard) == NSColor.textBackgroundColor)
         #expect(Tone.ruleNS(.standard) == NSColor.separatorColor)
         #expect(TypeRole.rowSubject(unread: false, theme: .standard) == NSFont.systemFont(ofSize: 12, weight: .regular))
         let page = EmailDocument.thread([], isDark: false)
