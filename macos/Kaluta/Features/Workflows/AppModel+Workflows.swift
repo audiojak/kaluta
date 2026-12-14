@@ -827,6 +827,27 @@ extension AppModel {
         }
     }
 
+    /// Leave the writing for the item. Words typed, or an email written,
+    /// are not thrown away without a way back: a notice offers Undo, and
+    /// ⌘Z puts the writing back as it was (design review 2026-12, J10-1:
+    /// one Esc too many lost a half-written reply).
+    private func dropWriting(_ writer: WorkflowWriter, session: WorkflowSession) {
+        session.writer = nil
+        guard writer.hasWords, let account = openAccountID else { return }
+        let item = session.current?.key
+        undo.record(accountID: account, actionName: "Discard Reply", noticeText: "Reply discarded",
+                    undo: { [weak session] in
+                        // Back on the same item only: elsewhere it would
+                        // answer the wrong email.
+                        guard let session, session.writer == nil, session.current?.key == item else { return }
+                        session.writer = writer
+                    },
+                    redo: { [weak session] in
+                        guard let session, session.writer === writer else { return }
+                        session.writer = nil
+                    })
+    }
+
     /// A writing step's command.
     private func performWriting(_ command: WorkflowCommand, _ writer: WorkflowWriter, item: WorkflowItem,
                                 session: WorkflowSession) async {
@@ -837,9 +858,9 @@ extension AppModel {
         case (.choose, .tellKaluta): writer.tellKaluta()
         case (.choose, .ownWords): writer.writeMyself()
         case (.say, .back):
-            if !writer.backToAnswers() { session.writer = nil }
+            if !writer.backToAnswers() { dropWriting(writer, session: session) }
         case (.choose, .back), (.forward, .back), (_, .discard):
-            session.writer = nil
+            dropWriting(writer, session: session)
         case (.forward, .send), (.forward, .primary):
             guard await writer.sendForward(model: self) else { return }
             let names = writer.recipients.map { $0.name?.isEmpty == false ? $0.name! : $0.email }.joined(separator: ", ")
@@ -905,7 +926,10 @@ extension AppModel {
         let read = try? await core?.setRead([writer.threadID], true)
         let archives = session.kind == .triage || session.kind == .replies || (session.kind == .tasks && finished)
         let token = archives ? try? await core?.archive([writer.threadID]) : nil
-        await decide(item, finished ? "done" : "reply", session: session, notice: nil,
+        // A held send shows Undo Send; one that went at once says so here,
+        // as the mail window does, with the archive's Undo (J03-1).
+        let receipt = writer.sentHeld || finished ? nil : (archives ? "Sent and archived" : "Sent")
+        await decide(item, finished ? "done" : "reply", session: session, notice: receipt,
                      undoMail: { [core] in
                          if let token { _ = try? await core?.undo(token) }
                          if let read { _ = try? await core?.undo(read) }

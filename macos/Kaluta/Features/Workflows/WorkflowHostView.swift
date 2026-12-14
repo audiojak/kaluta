@@ -1192,7 +1192,7 @@ struct WorkflowEndView: View {
             VStack(spacing: Space.xxxl) {
                 CompletionRing(kind: session.kind, celebrating: earned, animated: earned)
                 VStack(spacing: Space.s) {
-                    Text(Self.headline(session)).font(TypeRole.workflowHeadline)
+                    Text(Self.headline(session, unchecked: unchecked)).font(TypeRole.workflowHeadline)
                     if let line = Self.subline(score) {
                         Text(line).font(TypeRole.workflowContent).foregroundStyle(.secondary)
                     }
@@ -1228,7 +1228,15 @@ struct WorkflowEndView: View {
         }
     }
 
-    static func headline(_ session: WorkflowSession) -> String {
+    /// Waiting: the sent mail Kaluta has still to check.
+    private var unchecked: Int {
+        guard session.kind == .waiting else { return 0 }
+        return Int(model.workflowOverview?.workflows.first { $0.kind == .waiting }?.later ?? 0)
+    }
+
+    static func headline(_ session: WorkflowSession, unchecked: Int = 0) -> String {
+        // An empty set before Kaluta has looked says so.
+        if session.total == 0, unchecked > 0 { return "Kaluta has not checked your sent mail yet." }
         guard session.total > 0 else { return "Nothing waiting here." }
         // Ended by skipping what was left: not everything is decided.
         if let left = leftForLater(session.score) { return left }

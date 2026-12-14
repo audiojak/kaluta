@@ -90,6 +90,27 @@ struct WorkflowTests {
 
     /// The Triage card (spec §14.13): the people the user writes to by
     /// name, how many others, and why a conversation is worth a look.
+    /// The mail window's sidebar names a set left part done.
+    @Test func theSidebarNamesAnOpenWorkflow() {
+        #expect(SidebarView.openWorkflow(nil) == nil)
+        #expect(SidebarView.openWorkflow(title: "Tasks", decided: 1, total: 3, writing: false) == "Tasks · 2 of 3")
+        #expect(SidebarView.openWorkflow(title: "Replies", decided: 2, total: 3, writing: true)
+            == "Replies · 3 of 3 · a reply unfinished")
+    }
+
+    /// Before Kaluta has looked at the sent mail, an empty Waiting card
+    /// says "not checked", not "nothing waiting".
+    @Test func waitingSaysWhenSentMailIsStillToCheck() {
+        func waiting(_ count: UInt32, unchecked: UInt32) -> WorkflowSummary {
+            WorkflowSummary(kind: .waiting, count: count, estimateSecs: 0, preview: [], later: unchecked, inProgress: false,
+                            people: [], peopleMore: 0, fromOthers: 0, worth: [])
+        }
+        #expect(WorkflowCard.detail(waiting(0, unchecked: 12)) == "Not checked yet · 12 sent emails still to check")
+        #expect(WorkflowCard.detail(waiting(0, unchecked: 0)) == "Nothing waiting")
+        #expect(WorkflowCard.detail(waiting(3, unchecked: 1)) == "3 with no answer · 1 sent email still to check")
+        #expect(WorkflowCard.detail(waiting(3, unchecked: 0)) == "3 with no answer")
+    }
+
     @Test func theTriageCardNamesThePeopleTheUserKnows() {
         func summary(_ people: [String], more: UInt32, others: UInt32) -> WorkflowSummary {
             WorkflowSummary(kind: .triage, count: 22, estimateSecs: 0, preview: [], later: 0, inProgress: false,

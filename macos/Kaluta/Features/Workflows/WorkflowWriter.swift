@@ -164,6 +164,16 @@ final class WorkflowWriter {
         ccAsked += 1
     }
 
+    /// Something would be lost by dropping this: words typed, or an email
+    /// written and not sent.
+    var hasWords: Bool {
+        switch step {
+        case .say, .asking, .forward: !field.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .final: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .choose, .writing, .sending: false
+        }
+    }
+
     /// How many times the user asked for *Tell Kaluta what to change…*
     /// (⌘/, or Tab from the email): the view moves the keyboard there.
     private(set) var changeAsked = 0
@@ -611,6 +621,7 @@ final class WorkflowWriter {
                                                   guideVersion: guideVersion, audiences: [])
             }
             let held = try await core.sendDraft(id)
+            sentHeld = held
             // The draft has the copies now: they go with it, held or sent.
             attachments = []
             await model.messageSent(heldDraftID: held ? id : nil, taskID: taskID, finishTask: taskID != nil && !keepTask,

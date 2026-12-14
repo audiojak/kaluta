@@ -25,7 +25,7 @@ const BATCH: usize = 10;
 /// Sent messages read a day per account (the check's cap).
 pub(crate) const DAILY_CAP: u32 = 100;
 /// How far back the first check reads.
-const LOOK_BACK_MS: Millis = 14 * 86_400_000;
+pub(crate) const LOOK_BACK_MS: Millis = 14 * 86_400_000;
 const BODY_CAP: usize = 2_000;
 const REASON_CAP: usize = 160;
 
