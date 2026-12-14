@@ -215,6 +215,13 @@ struct RecipientCompletionTests {
         let byEmail = RecipientField.Coordinator.completions(for: "D.RU", among: [dana]).map(\.0)
         #expect(byEmail == ["d.ruiz@example.org"], "an address that starts with it, bare")
         #expect(RecipientField.Coordinator.completions(for: " ", among: [dana]).isEmpty)
+        // Two people with one name: each chip says which.
+        let reese = AddressInfo(name: "Reese Kowalski", email: "reese@example.com")
+        let other = AddressInfo(name: "reese kowalski", email: "reese@example.org")
+        let chip = RecipientField.Coordinator.chip
+        #expect(chip(reese, [reese, other]) == "Reese Kowalski <reese@example.com>")
+        #expect(chip(reese, [reese]) == "Reese Kowalski" && chip(reese, []) == "Reese Kowalski")
+        #expect(chip(AddressInfo(name: nil, email: "x@example.com"), [reese]) == "x@example.com")
     }
 }
 

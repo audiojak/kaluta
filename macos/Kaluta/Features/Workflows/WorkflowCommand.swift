@@ -71,6 +71,9 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
     case addCc
     /// Hold the times the email offers on the user's calendar (⇧⌘H).
     case holdTimes
+    /// ⌘/ on the email Kaluta wrote: the keyboard goes to *Tell Kaluta
+    /// what to change…*, so an instruction is never typed into the email.
+    case tellChange
     /// M: write or change the task's note (Tasks).
     case note
     /// The words typed are the email, as written: no drafting.
@@ -126,6 +129,7 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
         case .attach: "⇧⌘A"
         case .addCc: "⇧⌘C"
         case .holdTimes: "⇧⌘H"
+        case .tellChange: "⌘/"
         case .note: "M"
         case .back: "Esc"
         // Where it is offered (the answers, *What do you want to say?*):
@@ -159,6 +163,7 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
         }
         if modifiers == .command, characters.lowercased() == "e" { return .clearBucket }
         if modifiers == .command, characters.lowercased() == "g" { return .firstPass }
+        if modifiers == .command, characters == "/" { return .tellChange }
         if modifiers == [.command, .shift], characters.lowercased() == "m" { return .ownWords }
         if modifiers == [.command, .shift], characters.lowercased() == "a" { return .attach }
         if modifiers == [.command, .shift], characters.lowercased() == "c" { return .addCc }
@@ -227,6 +232,7 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
         case .attach: "Attach a file"
         case .addCc: "Add Cc"
         case .holdTimes: "Hold these times"
+        case .tellChange: "Tell Kaluta what to change"
         case .note: "Add a note"
         case .ownWords: "Write it myself"
         case .firstPass: "Generate the email"

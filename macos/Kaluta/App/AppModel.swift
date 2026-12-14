@@ -80,6 +80,8 @@ final class AppModel {
         let threadID: String
     }
     var reasonRequest: ReasonRequest?
+    /// How many times *Tell Kaluta Why* (W) asked for the notice's field.
+    var reasonAsked = 0
     /// The command palette (⌘K) is showing.
     var paletteShown = false
     /// The snippets the palette offers as new messages, read as it opens.
@@ -1503,6 +1505,16 @@ final class AppModel {
         }
     }
 
+    /// "Sent to Ana", "Sent to Ana and Ben", "Sent to Ana, Ben and 3 others".
+    static func sentNotice(to names: [String]) -> String {
+        switch names.count {
+        case 0: "Sent"
+        case 1: "Sent to \(names[0])"
+        case 2: "Sent to \(names[0]) and \(names[1])"
+        default: "Sent to \(names[0]), \(names[1]) and \(names.count - 2) other\(names.count == 3 ? "" : "s")"
+        }
+    }
+
     /// An account's agent panel; an approved send it holds can be taken
     /// back from its card (spec §14.6a), reopening the draft for review.
     private func makeAgentStore(core: CoreClient, accountID: String) -> AgentStore {
@@ -1523,8 +1535,16 @@ final class AppModel {
     /// With `archiveThreadID` (*Send and Archive*) the conversation it
     /// answers is read and archived, as a reply sent from a workflow is;
     /// taking the send back, or ⌘Z, brings it back to the Inbox.
+    /// A send that is not held says whom it went to (`recipients`, names
+    /// else addresses): a held one shows Undo Send instead.
     func messageSent(heldDraftID: Int64?, taskID: Int64?, finishTask: Bool, archiveThreadID: String? = nil,
-                     accountID: String) async {
+                     recipients: [String] = [], accountID: String) async {
+        // Not held and nothing else to say it: the receipt (design review
+        // 2026-12, J05-1 and J11-4). An archive or a finished task below
+        // says its own.
+        if heldDraftID == nil, archiveThreadID == nil, !recipients.isEmpty {
+            undo.show(Self.sentNotice(to: recipients), accountID: accountID, offersUndo: false)
+        }
         var unarchive: (@MainActor () async -> Void)?
         if let thread = archiveThreadID, let core, accountID == openAccountID {
             let read = try? await core.setRead([thread], true)
@@ -1994,8 +2014,10 @@ final class AppModel {
                 // Its decisions wait in the Writing Guide's Proposed section.
                 analysisProgress = try? await core?.analysisProgress()
                 await analysis.load()
-                if asked, waiting > 0, guideSheet == nil, !isGuide {
-                    guidePrompt = .finished(decisions: waiting)
+                // Said, never asked: the decisions wait in Teach Kaluta and
+                // the Writing Guide, and nothing opens over the user's work.
+                if asked, waiting > 0, guideSheet == nil, !isGuide, let account = tagged.accountID ?? openAccountID {
+                    undo.show(Self.guideReadyNotice(decisions: waiting), accountID: account, offersUndo: false)
                 }
             }
         case let .analysisProgress(progress):

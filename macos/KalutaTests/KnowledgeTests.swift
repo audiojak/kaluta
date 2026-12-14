@@ -24,6 +24,9 @@ struct KnowledgeTests {
         #expect(KnowledgeItem.matches("", in: text) && KnowledgeItem.matches("  ", in: text))
         #expect(KnowledgeItem.matches("sign TAYLOR", in: text) && KnowledgeItem.matches("guide", in: text))
         #expect(!KnowledgeItem.matches("sign avery", in: text))
+        // The keyboard's row is found among those shown, or there is none.
+        #expect(KnowledgeView.chosen(items.first?.id, in: items) == items.first)
+        #expect(KnowledgeView.chosen(items.first?.id, in: []) == nil && KnowledgeView.chosen(nil, in: items) == nil)
         // The sidebar entry opens the page, not a mailbox.
         model.selectedMailboxID = AppModel.knowsMailboxID
         #expect(model.isKnows && model.listMailboxID == nil)

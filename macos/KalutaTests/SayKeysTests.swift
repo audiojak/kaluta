@@ -116,4 +116,35 @@ struct SayKeysTests {
         await model.performWorkflow(.firstPass)
         #expect(writer.step != .say && writer.said == "Yes, I'll be there.")
     }
+
+    /// Esc on words typed drops them with a way back: a notice offers
+    /// Undo, and ⌘Z puts the writing back (design review 2026-12, J10-1).
+    @Test func droppingTypedWordsCanBeUndone() async throws {
+        let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()),
+                             defaults: try #require(UserDefaults(suiteName: "kaluta-tests-\(UUID().uuidString)")))
+        await model.start(openDemo: true)
+        await model.agent.loadProviders()
+        let core = try #require(model.core)
+        let row = try #require(try await core.threads(in: "INBOX", limit: 1).rows.first)
+        let item = WorkflowItem(key: "thread:\(row.id)", threadId: row.id, taskId: nil, decision: nil)
+        let session = WorkflowSession(set: WorkflowSet(id: 1, kind: .replies, items: [item], startedAt: 0, resumed: false))
+        let writer = WorkflowWriter(threadID: row.id, messageID: "m", replyAll: false, taskID: nil, email: "Can you come?")
+        session.writer = writer
+        model.workflowSession = session
+        writer.tellKaluta()
+
+        // Nothing typed: nothing to bring back, and nothing said.
+        #expect(!writer.hasWords)
+        await model.performWorkflow(.back)
+        #expect(session.writer == nil && model.undo.notice?.text != "Reply discarded")
+
+        session.writer = writer
+        writer.field = "Yes, but only after three"
+        #expect(writer.hasWords)
+        await model.performWorkflow(.back)
+        #expect(session.writer == nil && model.undo.notice?.text == "Reply discarded")
+        model.undo.undo(in: model.openAccountID)
+        for _ in 0..<100 where session.writer == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(session.writer === writer && writer.field == "Yes, but only after three")
+    }
 }

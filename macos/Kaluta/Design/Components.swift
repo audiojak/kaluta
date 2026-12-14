@@ -249,37 +249,39 @@ struct CapsuleTabs: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
-            if tabs.count <= Self.namedTabs {
-                // Every name when they fit; otherwise only the chosen one's.
-                ViewThatFits(in: .horizontal) {
-                    row(named: true)
-                    row(named: false)
-                }
-            } else {
-                row(named: false)
-            }
+        // Every name with its icon when they fit; else every name without
+        // the icons, which is narrower; only then icons with the chosen
+        // one's name (UX review 2026-11, F11: tabs were icons until chosen
+        // however much room there was).
+        ViewThatFits(in: .horizontal) {
+            row(.full)
+            row(.words)
+            row(.icons)
         }
         // Also when the selection changes from elsewhere (a key, a link).
         .animation(reduceMotion ? nil : .snappy(duration: Self.duration), value: selection)
         .accessibilityElement(children: .contain)
     }
 
-    private func row(named: Bool) -> some View {
+    /// How much each pill shows.
+    enum Fit { case full, words, icons }
+
+    private func row(_ fit: Fit) -> some View {
         HStack(spacing: Space.s) {
             ForEach(tabs) { tab in
-                pill(tab, named: named)
+                pill(tab, fit: fit)
             }
         }
     }
 
-    private func pill(_ tab: Tab, named: Bool) -> some View {
+    private func pill(_ tab: Tab, fit: Fit) -> some View {
         let chosen = tab.id == selection
+        let named = fit != .icons
         return Button {
             selection = tab.id
         } label: {
             HStack(spacing: Space.xs) {
-                Image(systemName: tab.symbol)
+                if fit != .words { Image(systemName: tab.symbol) }
                 if named || chosen {
                     Text(tab.title).fontWeight(chosen ? .medium : .regular)
                 }
@@ -306,8 +308,6 @@ struct CapsuleTabs: View {
 
     /// Unchosen pills are this wide at least, so they line up.
     static let pillWidth: CGFloat = 28
-    /// Up to this many tabs, every name shows when they fit.
-    static let namedTabs = 2
     private static let duration: Double = 0.2
 }
 

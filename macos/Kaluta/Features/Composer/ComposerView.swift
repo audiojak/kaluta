@@ -10,6 +10,8 @@ struct ComposerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var store: ComposerStore?
     @State private var showsQuote = true
+    /// Cc and Bcc were asked for (the link, ⇧⌘B): the cursor goes to Cc.
+    @State private var ccAsked = false
     @State private var importing = false
     /// Discarding cannot be undone: asked first when the draft has anything in it.
     @State private var confirmingDiscard = false
@@ -63,11 +65,12 @@ struct ComposerView: View {
                 model.sendScheduled(draftID: store.draftID, at: scheduled.at, before: scheduled.before, accountID: account)
             }
             if let store, store.didSend, let account = store.accountID ?? model.openAccountID {
+                let names = (store.to + store.cc + store.bcc).map { $0.name?.isEmpty == false ? $0.name! : $0.email }
                 Task {
                     await model.messageSent(heldDraftID: store.heldSend, taskID: store.taskID,
                                             finishTask: store.task != nil && !store.keepsTask,
                                             archiveThreadID: store.archivesThread ? store.threadID : nil,
-                                            accountID: account)
+                                            recipients: names, accountID: account)
                 }
             }
             dismiss()
@@ -289,14 +292,22 @@ struct ComposerView: View {
                 RecipientField(addresses: $store.to, suggest: suggest, accessibilityLabel: "To",
                                focusOnAppear: store.to.isEmpty)
                 if !store.showsCcBcc {
-                    Button("Cc/Bcc") { store.showsCcBcc = true }
-                        .hoverHelp("Add Cc and Bcc fields")
-                        .buttonStyle(.link)
-                        .font(TypeRole.meta)
+                    // ⇧⌘B from anywhere in the composer: the Cc and Bcc
+                    // lines, with the cursor in Cc.
+                    Button("Cc/Bcc") {
+                        ccAsked = true
+                        store.showsCcBcc = true
+                    }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
+                    .hoverHelp("Add Cc and Bcc fields (⇧⌘B)")
+                    .buttonStyle(.link)
+                    .font(TypeRole.meta)
                 }
             }
             if store.showsCcBcc {
-                row("Cc:") { RecipientField(addresses: $store.cc, suggest: suggest, accessibilityLabel: "Cc") }
+                row("Cc:") {
+                    RecipientField(addresses: $store.cc, suggest: suggest, accessibilityLabel: "Cc", focusOnAppear: ccAsked)
+                }
                 row("Bcc:") { RecipientField(addresses: $store.bcc, suggest: suggest, accessibilityLabel: "Bcc") }
             }
             row("Subject:") {
@@ -424,6 +435,13 @@ struct ComposerView: View {
             }
         case let .failed(message):
             Banner(message, systemImage: "exclamationmark.triangle.fill", intent: .caution)
+        case .rewritten:
+            Banner(SelectionRewriter.rewrittenLine, systemImage: "sparkles", intent: .info) {
+                Button("Undo") { rewriter.restore() }
+                    .hoverHelp("Put your own words back (⌘Z)")
+                Button("Keep") { rewriter.acknowledge() }
+                    .hoverHelp("Keep Kaluta's words and close this line")
+            }
         case .idle:
             EmptyView()
         }

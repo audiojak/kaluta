@@ -359,7 +359,7 @@ struct MainWindow: View {
             ScheduledStrip()
             if model.isGuide { GuideActivityStrip() }
             if model.isGuide { ReviewBand(mode: .rules) }
-            if model.isFacts { ReviewBand(mode: .facts) }
+            if model.isFacts { ReviewBand(mode: .facts, takesReturn: model.facts.selected == nil) }
             if let tip = model.currentTip {
                 TipCard(systemImage: tip.systemImage, title: tip.title, text: tip.text, action: tip.action,
                         actionHelp: tip.actionHelp, dismiss: tip.dismiss,

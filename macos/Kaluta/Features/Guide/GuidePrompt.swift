@@ -1,16 +1,14 @@
 import SwiftUI
 
 /// What the app asks about the writing guide on its own (spec §14.9): to
-/// learn from sent mail on an account that never has, and to review the
-/// decisions when a run finishes.
+/// learn from sent mail on an account that never has. A finished run asks
+/// nothing: it says so in a notice and its decisions wait in Teach Kaluta.
 enum GuidePrompt: Identifiable, Equatable {
     case firstRun
-    case finished(decisions: Int)
 
     var id: String {
         switch self {
         case .firstRun: "first-run"
-        case let .finished(n): "finished-\(n)"
         }
     }
 }
@@ -66,6 +64,13 @@ extension AppModel {
         guideBannerAccount = nil
     }
 
+    /// What a finished run says, in a notice that interrupts nothing
+    /// (design review 2026-12: it was a dialog over whatever was open).
+    static func guideReadyNotice(decisions: Int) -> String {
+        decisions == 1 ? "Your writing guide is ready: 1 decision waits in Teach Kaluta"
+            : "Your writing guide is ready: \(decisions.formatted()) decisions wait in Teach Kaluta"
+    }
+
     /// The learning run's decisions wait in the Writing Guide (spec §14.10).
     func openGuideDecisionsNow() {
         openProposedRules(learning: true)
@@ -92,19 +97,6 @@ struct GuidePromptSheet: View {
                 Button("Choose What to Learn From…") { model.answerGuideInvite(start: true) }
                     .keyboardShortcut(.defaultAction)
                     .hoverHelp("Choose how many sent messages to analyse")
-            }
-        case let .finished(decisions):
-            Dialog(title: "Your Writing Guide Is Ready to Review",
-                   message: decisions == 1 ? "The analysis of your sent mail finished. 1 decision is waiting for you."
-                       : "The analysis of your sent mail finished. \(decisions.formatted()) decisions are waiting for you.") {
-                EmptyView()
-            } buttons: {
-                Button("Later") { model.guidePrompt = nil }
-                    .keyboardShortcut(.cancelAction)
-                    .hoverHelp("The decisions wait in the Writing Guide")
-                Button("Review Now") { model.openGuideDecisionsNow() }
-                    .keyboardShortcut(.defaultAction)
-                    .hoverHelp("Go through the decisions: Return accepts, ⌫ rejects, e edits")
             }
         }
     }

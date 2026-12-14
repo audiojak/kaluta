@@ -17,18 +17,33 @@ struct UndoNoticeView: View {
         let undo = model.undo
         ZStack(alignment: .bottom) {
             if let notice = undo.notice, notice.accountID == model.openAccountID, notice.origin == origin {
-                HStack(spacing: Space.m) {
+                let asksWhy = model.reasonRequest?.noticeID == notice.id
+                // Asking why, the sentence keeps its own line above the
+                // field: it is what says a rule will be proposed.
+                VStack(alignment: .leading, spacing: Space.s) {
+                if asksWhy {
                     Text(notice.text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    // Correct it once: why this conversation came back.
-                    if model.reasonRequest?.noticeID == notice.id {
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: Space.m) {
+                    if !asksWhy {
+                        Text(notice.text)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    // Correct it once: why this conversation came back. W
+                    // in the list puts the cursor here.
+                    if asksWhy {
                         TextField("Tell Kaluta why", text: $reason)
                             .textFieldStyle(.roundedBorder)
-                            .frame(width: 200)
+                            .frame(minWidth: 120, maxWidth: .infinity)
                             .focused($reasonFocused)
                             .onSubmit { Task { await model.saveRoutineReason(reason); reason = "" } }
                             .accessibilityLabel("Why it belongs in the Inbox")
+                            .hoverHelp("Why it belongs in the Inbox (W); Return keeps it")
+                            .onChange(of: model.reasonAsked) { reasonFocused = true }
+                        if !reasonFocused { Keycap(key: "W") }
                     }
                     if notice.offersUndo {
                         Button {
@@ -41,6 +56,7 @@ struct UndoNoticeView: View {
                         }
                         .hoverHelp("Undo this (⌘Z)")
                         .buttonStyle(.plain)
+                        .fixedSize()
                         .focused($focused)
                         .accessibilityLabel("Undo")
                         .accessibilityHint("Or press Command Z")
@@ -54,6 +70,7 @@ struct UndoNoticeView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Close")
+                }
                 }
                 .font(TypeRole.meta)
                 .glassCapsule()

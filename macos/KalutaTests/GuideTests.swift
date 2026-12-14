@@ -471,7 +471,7 @@ struct GuidePromptTests {
         #expect(model.isGuide && model.guideSheet?.id == "learn" && !model.showsGuideBanner)
     }
 
-    @Test func aFinishedRunAsksToReviewItsDecisions() async throws {
+    @Test func aFinishedRunSaysItsDecisionsWaitAndOpensNothing() async throws {
         let model = try model()
         await model.start(openDemo: true)
         await model.agent.loadProviders()
@@ -480,12 +480,13 @@ struct GuidePromptTests {
         let none = GuideSampleFilter(excludePeople: [], excludeLabels: [])
         _ = try await core.startGuideRun(GuideRunRequest(kind: .latest, count: 20, filter: none, focus: nil,
                                                          agent: model.agent.providerID))
-        for _ in 0..<250 where model.guidePrompt == nil { try await Task.sleep(for: .milliseconds(20)) }
-        guard case let .finished(decisions) = model.guidePrompt else {
-            Issue.record("no prompt: \(String(describing: model.guidePrompt))")
-            return
-        }
-        #expect(decisions > 0)
+        let said = { model.undo.notice?.text.hasPrefix("Your writing guide is ready") == true }
+        for _ in 0..<250 where !said() { try await Task.sleep(for: .milliseconds(20)) }
+        // A notice, and no dialog over whatever is open.
+        #expect(said() && model.undo.notice?.offersUndo == false)
+        #expect(model.guidePrompt == nil && model.guideSheet == nil)
+        #expect(AppModel.guideReadyNotice(decisions: 1) == "Your writing guide is ready: 1 decision waits in Teach Kaluta")
+        #expect(AppModel.guideReadyNotice(decisions: 3) == "Your writing guide is ready: 3 decisions wait in Teach Kaluta")
         model.openGuideDecisionsNow()
         // The decisions wait in the Writing Guide's Proposed section (spec §14.10).
         let first = try #require(model.guide.decisions.first)

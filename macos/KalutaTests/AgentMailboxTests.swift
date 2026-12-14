@@ -434,6 +434,15 @@ struct FocusCycleTests {
         #expect(FocusCycle.next(from: .search, backwards: true, readerShown: false) == .list)
     }
 
+    /// From the search field ↓, Return and Enter go to the results.
+    @Test func downAndReturnLeaveTheSearchFieldForTheResults() {
+        for key: UInt16 in [125, 36, 76] { #expect(FocusCycle.leavesSearch(keyCode: key, modifiers: [])) }
+        #expect(!FocusCycle.leavesSearch(keyCode: 125, modifiers: .shift), "⇧↓ selects text")
+        #expect(!FocusCycle.leavesSearch(keyCode: 36, modifiers: .command))
+        #expect(!FocusCycle.leavesSearch(keyCode: 126, modifiers: []), "↑ stays in the field")
+        #expect(!FocusCycle.leavesSearch(keyCode: 48, modifiers: []), "Tab is the loop's")
+    }
+
     @Test func theKeyboardsRegionIsReadFromTheRegisteredViews() {
         let cycle = FocusCycle()
         let sidebar = NSTableView(), list = NSTableView(), reader = NSView()

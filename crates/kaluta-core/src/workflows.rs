@@ -16,6 +16,8 @@ const PACE_DAYS: i64 = 14;
 const PACE_SAMPLES: usize = 5;
 /// The most items a set holds; the rest wait for the next one.
 const MAX_SET: u32 = 200;
+/// How many sent messages still to check the Waiting summary counts.
+const UNCHECKED_SHOWN: usize = 200;
 /// A first triage looks back this far.
 const FIRST_TRIAGE_MS: i64 = DAY_MS;
 /// Replies look back this far.
@@ -85,7 +87,8 @@ pub struct WorkflowSummary {
     /// The first few items' names: senders (Triage, Replies) or task titles.
     pub preview: Vec<String>,
     /// Waiting beyond today's set: tasks due later this week; for Triage,
-    /// reminders still to come.
+    /// reminders still to come; for Waiting, sent messages Kaluta has not
+    /// yet checked for an awaited answer (counted up to a limit).
     pub later: u32,
     /// A set of this kind is open today, part decided.
     pub in_progress: bool,
@@ -817,10 +820,19 @@ fn fresh_set(
             for w in due.iter().take(5) {
                 preview.extend(mail_store::waiting::who(conn, &w.message_id)?);
             }
+            // Sent mail Kaluta has not looked at yet: until it has, "nothing
+            // waiting" would only mean "not checked" (design review
+            // 2026-12, J07-2).
+            let unchecked = mail_store::waiting::unchecked(
+                conn,
+                now - crate::waiting::LOOK_BACK_MS,
+                crate::waiting::start_of_day(now),
+                UNCHECKED_SHOWN,
+            )?;
             Fresh {
                 keys: due.iter().map(|w| format!("thread:{}", w.thread_id)).collect(),
                 preview,
-                later: 0,
+                later: unchecked.len() as u32,
                 card: None,
                 groups: vec![],
             }
@@ -877,6 +889,15 @@ mod tests {
 
     fn summary(o: &WorkflowOverview, kind: WorkflowKind) -> &WorkflowSummary {
         o.workflows.iter().find(|w| w.kind == kind).unwrap()
+    }
+
+    #[test]
+    fn waiting_says_how_much_sent_mail_is_still_to_check() {
+        let (core, _dir) = demo_core("unchecked");
+        let o = block_on(core.workflow_overview()).unwrap();
+        let waiting = summary(&o, WorkflowKind::Waiting);
+        assert_eq!(waiting.count, 0, "nothing found before the check has run");
+        assert!(waiting.later > 0, "and the sent mail still to look at is counted");
     }
 
     #[test]
