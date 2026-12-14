@@ -3478,6 +3478,30 @@ closes Kaluta's sheet and an open conversation. A workflow still takes
 the whole window with the sidebar hidden, and comes back to Today. With
 the setting off the Dashboard is the separate start screen it was.
 
+**Amended 2026-12-14 (ADR 0028 line 6; step B7, `oagc-0y3a.7`).** In
+the one-column preview G, the header's *Group* button, or the palette
+groups a mailbox by what is needed and puts it back by date; the choice
+is kept per mailbox and is off by default. The groups come only from
+the triage suggestions Kaluta has already written (§14.13), read from
+the store; nothing is asked of an agent and nothing is guessed:
+
+- **Answer**: the suggestion says a reply is needed (a quick reply, or
+  a task that needs one).
+- **Decide**: a task to make, or mail Kaluta suggests leaving in the
+  Inbox.
+- **Read when you can**: mail Kaluta suggests archiving.
+- **Not looked at yet**: no suggestion exists.
+
+Each group is a heading with its count; empty groups are not shown;
+within a group the order is the mailbox's. J and K, the place bar
+("Inbox · Answer · 2 of 150") and what is selected after an archive
+follow the order shown. When no loaded conversation has a suggestion
+the button is disabled and says why ("Kaluta has not looked at this
+mail yet", or that no agent is ready), G does nothing, and the list
+stays by date. Not yet built: a *Waiting on others* group, moving a
+conversation to another group as a correction, and the Dashboard's
+*Next* opening the Inbox grouped.
+
 ### 14.4 Message rendering **(Verified)**
 
 Sanitization happens in Rust (`ammonia` 4.x) at sync time with a strict

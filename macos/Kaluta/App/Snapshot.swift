@@ -146,6 +146,20 @@ enum Snapshot {
                     delegate.model?.selectedThreadID = rows[0].id
                 }
             }
+            // One window: the mailbox grouped by what is needed.
+            if defaults.bool(forKey: "KalutaSnapshotGrouped"), let model = delegate.model {
+                model.showMail()
+                try? await Task.sleep(for: .milliseconds(300))
+                // The demo's triage job writes its suggestions in its own time.
+                for _ in 0..<80 {
+                    model.suggestionsRead = []
+                    await model.loadTriageSuggestions()
+                    if model.groupingUnavailable == nil { break }
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+                model.toggleGrouping()
+                try? await Task.sleep(for: .milliseconds(300))
+            }
             // One window (`-KalutaOneWindow YES`): the selection, open in place.
             if defaults.bool(forKey: "KalutaSnapshotOpen") {
                 delegate.model?.openConversation()

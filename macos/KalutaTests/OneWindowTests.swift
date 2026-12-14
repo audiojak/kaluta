@@ -104,6 +104,69 @@ struct OneWindowTests {
         #expect(MainWindow.escape(sheetOpen: false, conversationOpen: true, workflows: false, typing: false) == .closeConversation)
     }
 
+    /// Step B7: groups come only from suggestions that exist.
+    @Test func groupsComeFromTheSuggestionsThatExist() {
+        func suggestion(_ kind: TriageKind, needsReply: Bool = false) -> TriageSuggestion {
+            TriageSuggestion(threadId: "t", kind: kind, seconds: nil, reason: "", answers: [], answersByWriter: false,
+                             needsReply: needsReply, options: [], task: nil, summary: "", category: "")
+        }
+        #expect(ListGroup.of(nil) == .unlooked, "never guessed")
+        #expect(ListGroup.of(suggestion(.quickReply)) == .answer)
+        #expect(ListGroup.of(suggestion(.task, needsReply: true)) == .answer, "a long answer is still an answer")
+        #expect(ListGroup.of(suggestion(.task)) == .decide && ListGroup.of(suggestion(.leave)) == .decide)
+        #expect(ListGroup.of(suggestion(.archive)) == .read)
+
+        // Group order, each group in the order it had; empty groups not shown.
+        let groups: [String: ListGroup] = ["a": .read, "b": .answer, "c": .unlooked, "d": .answer]
+        let arranged = ListGroup.arrange(["a", "b", "c", "d"]) { groups[$0] ?? .unlooked }
+        #expect(arranged.rows == ["b", "d", "a", "c"])
+        #expect(arranged.sections == [.init(group: .answer, count: 2), .init(group: .read, count: 1), .init(group: .unlooked, count: 1)])
+        // The table: a heading, then its conversations.
+        #expect(ThreadListView.Coordinator.layout(for: arranged.sections) == [nil, 0, 1, nil, 2, nil, 3])
+        #expect(ThreadListView.Coordinator.layout(for: []) == nil)
+
+        #expect(ListGroup.unavailable(agentReady: true, suggestions: 3) == nil)
+        #expect(ListGroup.unavailable(agentReady: true, suggestions: 0) == "Kaluta has not looked at this mail yet")
+        #expect(ListGroup.unavailable(agentReady: false, suggestions: 0)?.contains("No agent is ready") == true)
+    }
+
+    /// G groups and ungroups, kept per mailbox; with no suggestions it
+    /// does nothing and says why.
+    @Test func groupingIsKeptPerMailboxAndRefusedWithoutSuggestions() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "kaluta-tests-\(UUID().uuidString)"))
+        defaults.set(true, forKey: AppModel.oneWindowKey)
+        let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()), defaults: defaults)
+        await model.start(openDemo: true)
+        let rows = model.threads.rows
+        try #require(rows.count > 3)
+        #expect(model.groupingOffered && !model.isGrouped && model.groupingUnavailable != nil)
+        model.toggleGrouping()
+        #expect(!model.isGrouped && model.groupedMailboxes.isEmpty, "nothing to group by: the list stays by date")
+        #expect(model.displayRows == rows && model.groupSections.isEmpty)
+
+        // Triage has written a suggestion for the third conversation.
+        model.triageSuggestions[rows[2].id] = TriageSuggestion(
+            threadId: rows[2].id, kind: .quickReply, seconds: 30, reason: "", answers: [], answersByWriter: false,
+            needsReply: true, options: [], task: nil, summary: "", category: "")
+        #expect(model.groupingUnavailable == nil)
+        #expect(model.listCommand(for: "g")?.unavailable == nil)
+        model.toggleGrouping()
+        #expect(model.isGrouped && model.displayRows.first?.id == rows[2].id)
+        #expect(model.groupSections.map(\.group) == [.answer, .unlooked])
+        // J from the answer crosses into the next group, and the bar says which.
+        model.selectedThreadID = rows[2].id
+        model.openThreads()
+        #expect(model.place(title: "Inbox")?.back == "Inbox · Answer")
+        model.stepConversation(by: 1)
+        #expect(model.selectedThreadID == rows[0].id && model.place(title: "Inbox")?.back == "Inbox · Not looked at yet")
+        // Kept per mailbox, and across launches.
+        #expect(defaults.stringArray(forKey: AppModel.groupedMailboxesKey) == ["INBOX"])
+        #expect(model.groupedMailboxes == ["INBOX"], "only this mailbox")
+        model.toggleGrouping()
+        #expect(!model.isGrouped && model.displayRows == model.threads.rows)
+        #expect(defaults.stringArray(forKey: AppModel.groupedMailboxesKey) == [])
+    }
+
     @Test func theSidebarHidesWhenTheWindowIsNarrow() {
         #expect(AppModel.hidesSidebar(width: 820) && AppModel.hidesSidebar(width: 900))
         #expect(!AppModel.hidesSidebar(width: 901) && !AppModel.hidesSidebar(width: 1200))

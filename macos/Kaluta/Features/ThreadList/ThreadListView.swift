@@ -52,7 +52,7 @@ struct ThreadListView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let store = model.threads
         context.coordinator.restyle(oneColumn: model.oneWindow)
-        context.coordinator.update(rows: store.rows, generation: store.generation,
+        context.coordinator.update(rows: model.displayRows, sections: model.groupSections, generation: store.generation,
                                    selected: model.selectedThreadIDs.union(model.selectedThreadID.map { [$0] } ?? []))
         // Tab from the sidebar: the keyboard comes here, on the first
         // message when none is selected (as clicking it would; it is shown
@@ -107,9 +107,50 @@ struct ThreadListView: NSViewRepresentable {
             focusRequests = model.threadListFocusRequests
         }
 
-        func update(rows newRows: [ThreadRow], generation newGeneration: Int, selected: Set<String>) {
+        /// Grouped: the table's rows are headings and conversations. Each
+        /// entry is a heading (nil) or an index into `rows`.
+        private var layout: [Int?]?
+        private var sections: [ListGroup.Section] = []
+
+        /// The conversation at a table row; nil on a heading.
+        func index(at tableRow: Int) -> Int? {
+            guard let layout else { return rows.indices.contains(tableRow) ? tableRow : nil }
+            return layout.indices.contains(tableRow) ? layout[tableRow] : nil
+        }
+
+        private func tableRow(of index: Int) -> Int {
+            layout?.firstIndex(of: index) ?? index
+        }
+
+        private func heading(at tableRow: Int) -> ListGroup.Section? {
+            guard let layout, layout.indices.contains(tableRow), layout[tableRow] == nil else { return nil }
+            return sections[layout[..<tableRow].filter { $0 == nil }.count]
+        }
+
+        static func layout(for sections: [ListGroup.Section]) -> [Int?]? {
+            guard !sections.isEmpty else { return nil }
+            var out: [Int?] = []
+            var next = 0
+            for section in sections {
+                out.append(nil)
+                out += (next..<next + section.count).map { Optional($0) }
+                next += section.count
+            }
+            return out
+        }
+
+        func update(rows newRows: [ThreadRow], sections newSections: [ListGroup.Section] = [], generation newGeneration: Int,
+                    selected: Set<String>) {
             guard let table else { return }
-            if newGeneration != generation {
+            if newSections != sections || !newSections.isEmpty {
+                // Grouped, or just ungrouped: no incremental inserts.
+                let changed = newSections != sections || newRows != rows || newGeneration != generation
+                generation = newGeneration
+                rows = newRows
+                sections = newSections
+                layout = Self.layout(for: newSections)
+                if changed { table.reloadData() }
+            } else if newGeneration != generation {
                 generation = newGeneration
                 rows = newRows
                 table.reloadData()
@@ -127,7 +168,7 @@ struct ThreadListView: NSViewRepresentable {
         /// Make the table's selection match the model's, by thread id.
         private func select(_ ids: Set<String>) {
             guard let table else { return }
-            let target = IndexSet(rows.indices.filter { ids.contains(rows[$0].id) })
+            let target = IndexSet(rows.indices.filter { ids.contains(rows[$0].id) }.map(tableRow(of:)))
             guard target != table.selectedRowIndexes else { return }
             applyingSelection = true
             table.selectRowIndexes(target, byExtendingSelection: false)
@@ -138,28 +179,42 @@ struct ThreadListView: NSViewRepresentable {
         /// A double-click opens the thread in its own window, or a draft in
         /// a composer.
         @objc func clicked(_ sender: NSTableView) {
-            guard model.oneWindow, rows.indices.contains(sender.clickedRow), sender.selectedRowIndexes.count == 1,
+            guard model.oneWindow, let row = index(at: sender.clickedRow), sender.selectedRowIndexes.count == 1,
                   NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .control]).isEmpty ?? true else { return }
-            model.openThreads([rows[sender.clickedRow].id])
+            model.openThreads([rows[row].id])
         }
 
         @objc func openClicked(_ sender: NSTableView) {
-            let row = sender.clickedRow
-            guard rows.indices.contains(row) else { return }
+            guard let row = index(at: sender.clickedRow) else { return }
             model.openThreads([rows[row].id])
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int {
-            rows.count
+            layout?.count ?? rows.count
+        }
+
+        func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { heading(at: row) != nil }
+
+        func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { index(at: row) != nil }
+
+        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+            heading(at: row) == nil ? style.height : GroupHeadingView.height
         }
 
         /// Rows drag out as thread ids, so a sidebar label can take them.
         func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
-            guard rows.indices.contains(row) else { return nil }
+            guard let row = index(at: row) else { return nil }
             return ThreadDrag.payload(for: rows[row].id) as NSString
         }
 
-        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row tableRow: Int) -> NSView? {
+            if let section = heading(at: tableRow) {
+                let view = tableView.makeView(withIdentifier: GroupHeadingView.identifier, owner: nil) as? GroupHeadingView
+                    ?? GroupHeadingView()
+                view.configure(section)
+                return view
+            }
+            guard let row = index(at: tableRow) else { return nil }
             let view = tableView.makeView(withIdentifier: ThreadRowView.identifier, owner: nil) as? ThreadRowView
                 ?? ThreadRowView()
             let written = model.threads.mailboxID == "DRAFT" && model.kalutaWritten.contains(rows[row].id)
@@ -198,7 +253,7 @@ struct ThreadListView: NSViewRepresentable {
 
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !applyingSelection, let table else { return }
-            let selected = table.selectedRowIndexes.filter { $0 < rows.count }
+            let selected = table.selectedRowIndexes.compactMap { index(at: $0) }
             // One thread shows in the reader; multi-select is for bulk actions.
             model.selectedThreadIDs = selected.count > 1 ? Set(selected.map { rows[$0].id }) : []
             model.selectedThreadID = selected.count == 1 ? rows[selected.first!].id : nil
@@ -207,7 +262,7 @@ struct ThreadListView: NSViewRepresentable {
         /// Swipe left to archive, right to toggle read (spec §14.3).
         func tableView(_ tableView: NSTableView, rowActionsForRow row: Int,
                        edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
-            guard row < rows.count else { return [] }
+            guard let row = index(at: row) else { return [] }
             let id = rows[row].id
             let model = self.model
             switch edge {
@@ -233,6 +288,36 @@ struct ThreadListView: NSViewRepresentable {
                 return []
             }
         }
+    }
+}
+
+/// A group's heading in a grouped list: its name and how many it holds.
+/// The heading carries the group's only colour; label chips keep theirs.
+final class GroupHeadingView: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("GroupHeading")
+    static let height: CGFloat = 30
+    private let title = NSTextField(labelWithString: "")
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        identifier = Self.identifier
+        title.font = TypeRole.chip
+        title.textColor = .secondaryLabelColor
+        addSubview(title)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func configure(_ section: ListGroup.Section) {
+        title.stringValue = "\(section.group.title) · \(section.count)"
+        setAccessibilityLabel("\(section.group.title), \(section.count)")
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        title.frame = NSRect(x: 26, y: 5, width: max(0, bounds.width - 38), height: 16)
     }
 }
 
@@ -277,7 +362,11 @@ final class ThreadTableView: NSTableView {
     private func moveSelection(by delta: Int) {
         guard numberOfRows > 0 else { return }
         let current = selectedRow < 0 ? (delta > 0 ? -1 : numberOfRows) : selectedRow
-        let next = min(max(current + delta, 0), numberOfRows - 1)
+        var next = min(max(current + delta, 0), numberOfRows - 1)
+        // Over a group's heading to the conversation beyond it.
+        let step = delta > 0 ? 1 : -1
+        while (0..<numberOfRows).contains(next), delegate?.tableView?(self, shouldSelectRow: next) == false { next += step }
+        guard (0..<numberOfRows).contains(next) else { return }
         selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
         scrollRowToVisible(next)
     }
@@ -312,7 +401,7 @@ final class ThreadTableView: NSTableView {
     /// clicked row is part of it.
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = self.row(at: convert(event.locationInWindow, from: nil))
-        guard row >= 0, let model else { return nil }
+        guard row >= 0, let model, delegate?.tableView?(self, shouldSelectRow: row) != false else { return nil }
         if !selectedRowIndexes.contains(row) {
             selectRowIndexes([row], byExtendingSelection: false)
         }

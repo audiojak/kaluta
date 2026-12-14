@@ -591,6 +591,7 @@ final class AppModel {
         let openDemo = openDemo ?? (defaults.bool(forKey: "KalutaDemo") || CoreClient.demoWorkflows)
         restoreHome()
         restoreOneWindow()
+        restoreGrouping()
         openOnToday()
         guard let core else {
             accountState = .failed("The core failed to start. See ~/Library/Logs/Kaluta/core.log.")
@@ -896,6 +897,12 @@ final class AppModel {
     var oneWindowPreference = false
     /// One window: a conversation is open in the list's place.
     var conversationOpen = false
+    /// Mailboxes shown grouped by what is needed (ADR 0028 line 6).
+    var groupedMailboxes: Set<String> = []
+    /// The triage suggestions read for the rows loaded, by thread.
+    var triageSuggestions: [String: TriageSuggestion] = [:]
+    @ObservationIgnored var suggestionsRead: Set<String> = []
+    @ObservationIgnored var suggestionsRevision = -1
     /// Bumped when the Inbox changes, so the start screen recounts.
     private(set) var inboxRevision = 0
     /// Bumped when the writing guide changed (spec §14.9).
@@ -1784,7 +1791,8 @@ final class AppModel {
     /// removed, like Mail.
     private func dropFromList(_ ids: [String]) {
         let removed = Set(ids)
-        let rows = threads.rows
+        // In the order shown: grouped, the next row is the next in its group.
+        let rows = displayRows
         let lastIndex = rows.lastIndex { removed.contains($0.id) } ?? 0
         let next = rows[(lastIndex + 1)...].first { !removed.contains($0.id) }
             ?? rows[..<lastIndex].last { !removed.contains($0.id) }

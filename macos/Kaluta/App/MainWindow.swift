@@ -241,9 +241,16 @@ struct MainWindow: View {
         let open = model.showsConversation
         ZStack {
             VStack(spacing: 0) {
-                PageHeader(title: listTitle, count: Self.pageCount(subtitle: listSubtitle, total: pageTotal))
+                PageHeader(title: listTitle, count: Self.pageCount(subtitle: listSubtitle, total: pageTotal)) {
+                    if model.groupingOffered { GroupingButton() }
+                }
                 content
             }
+            // What triage already wrote for these rows, for grouping.
+            .task(id: [model.threads.generation, model.threads.rows.count, model.workflowsRevision]) {
+                await model.loadTriageSuggestions()
+            }
+
             .opacity(open ? 0 : 1)
             .allowsHitTesting(!open)
             .accessibilityHidden(open)

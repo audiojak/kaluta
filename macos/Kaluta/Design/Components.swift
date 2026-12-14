@@ -25,9 +25,11 @@ struct ListHeaderBar<Content: View>: View {
 /// One window (ADR 0028): the header of a page in the column. It says
 /// what the page is and how much is in it ("Inbox", "Primary · 94
 /// unread"), where the window's title and subtitle did.
-struct PageHeader: View {
+struct PageHeader<Accessory: View>: View {
     let title: String
     let count: String
+    /// The one control that changes the list, at the trailing edge.
+    @ViewBuilder var accessory: Accessory
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.m) {
@@ -40,11 +42,17 @@ struct PageHeader: View {
                 .monospacedDigit()
                 .lineLimit(1)
             Spacer(minLength: 0)
+            accessory
         }
         .padding(.horizontal, Space.xl)
         .padding(.top, Space.s)
         .padding(.bottom, Space.m)
-        .accessibilityElement(children: .combine)
+    }
+}
+
+extension PageHeader where Accessory == EmptyView {
+    init(title: String, count: String) {
+        self.init(title: title, count: count) { EmptyView() }
     }
 }
 

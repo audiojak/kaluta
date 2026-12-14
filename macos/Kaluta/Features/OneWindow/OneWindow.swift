@@ -89,7 +89,7 @@ extension AppModel {
     /// without going back to the list. At either end it stays.
     func stepConversation(by delta: Int) {
         guard isMailPage else { return }
-        let ids = threads.rows.map(\.id)
+        let ids = displayRows.map(\.id)
         guard let next = Place.step(from: selectedThreadID, by: delta, in: ids) else { return }
         selectedThreadIDs = []
         selectedThreadID = next
@@ -99,7 +99,9 @@ extension AppModel {
     func place(title: String) -> Place? {
         guard showsConversation else { return nil }
         // Other pages say only where Esc goes back to.
-        let rows = isMailPage ? threads.rows : []
+        let rows = isMailPage ? displayRows : []
+        // Grouped: the bar says which group one is in.
+        let title = selectedGroup.map { "\(title) · \($0.title)" } ?? title
         return Place(title: title, ids: rows.map(\.id), selected: pageSelection) { index in
             ThreadRowView.senderLine(rows[index], me: self.ownAddresses)
         }

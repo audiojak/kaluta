@@ -76,6 +76,10 @@ extension AppModel {
                 self.agent.isPresented.toggle()
             },
         ]
+        if groupingOffered {
+            commands.append(MailCommand(id: "group", title: isGrouped ? "Show the List by Date" : "Group the List by What Is Needed",
+                                        keys: "G", listKey: "g", unavailable: groupingUnavailable) { self.toggleGrouping() })
+        }
         // Only while workflows are on: off, the window never shows one.
         commands += (workflowsEnabled ? WorkflowKind.all : []).map { kind in
             // From the mail view: the window shows a workflow only on the
