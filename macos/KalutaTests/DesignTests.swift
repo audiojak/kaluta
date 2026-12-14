@@ -17,6 +17,37 @@ struct DesignTokenTests {
     }
 }
 
+/// Stage B8: dark is checked, not derived. Text keeps 4.5:1 on its ground.
+struct ContrastTests {
+    private func luminance(_ color: NSColor) -> CGFloat {
+        let c = color.usingColorSpace(.sRGB) ?? color
+        func channel(_ v: CGFloat) -> CGFloat { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * channel(c.redComponent) + 0.7152 * channel(c.greenComponent) + 0.0722 * channel(c.blueComponent)
+    }
+
+    private func contrast(_ text: NSColor, on ground: NSColor, in name: NSAppearance.Name) -> CGFloat {
+        var ratio: CGFloat = 0
+        NSAppearance(named: name)?.performAsCurrentDrawingAppearance {
+            let a = luminance(text), b = luminance(ground)
+            ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05)
+        }
+        return ratio
+    }
+
+    @Test func aRowsCountIsReadableInLightAndDark() {
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            #expect(contrast(Tone.countNS, on: .windowBackgroundColor, in: name) >= 4.5, "\(name.rawValue)")
+        }
+    }
+
+    @Test func theReadersGreyTextIsMixedFromThePagesOwnColours() {
+        for css in [EmailDocument.stylesheet, EmailDocument.single("", isDark: true)] {
+            #expect(!css.contains("GrayText"), "the system's grey is 2.3:1 in dark")
+            #expect(css.contains("--second: color-mix(in srgb, CanvasText 62%, Canvas);"))
+        }
+    }
+}
+
 @MainActor
 struct SenderLineTests {
     private func row(_ people: [(String?, String)], messages: UInt32 = 1) -> ThreadRow {

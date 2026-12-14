@@ -170,18 +170,18 @@ enum EmailDocument {
     }
 
     private static let singleStylesheet = """
-    :root { color-scheme: light dark; }
+    :root { color-scheme: light dark; --second: color-mix(in srgb, CanvasText 62%, Canvas); }
     html, body { margin: 0; padding: 0; background: transparent; color: CanvasText; overflow: hidden; }
     body { font: 16px/1.5 -apple-system, system-ui, sans-serif; overflow-wrap: anywhere; }
     .body img { max-width: 100%; height: auto; }
     .body table { max-width: 100%; }
     .body pre { white-space: pre-wrap; }
     .body.paper { background: #ffffff; color: #111111; color-scheme: light; border-radius: 8px; padding: 12px; }
-    blockquote { margin: 8px 0; padding-left: 8px; border-left: 2px solid color-mix(in srgb, CanvasText 25%, transparent); color: GrayText; }
+    blockquote { margin: 8px 0; padding-left: 8px; border-left: 2px solid color-mix(in srgb, CanvasText 25%, transparent); color: var(--second); }
     a { color: LinkText; }
     .body details.kaluta-quote { margin: 12px 0 0; }
     .body details.kaluta-quote > summary { display: inline-block; list-style: none; padding: 0 8px; border-radius: 8px; \
-    cursor: pointer; font: 700 12px/16px -apple-system, system-ui; letter-spacing: 1px; color: GrayText; \
+    cursor: pointer; font: 700 12px/16px -apple-system, system-ui; letter-spacing: 1px; color: var(--second); \
     background: color-mix(in srgb, CanvasText 9%, transparent); }
     .body details.kaluta-quote > summary::-webkit-details-marker { display: none; }
     """
@@ -243,11 +243,14 @@ enum EmailDocument {
     /// Messages are not cards (ADR 0028; design review 2026-12, step B2): a
     /// rule and its header divide one from the next, and the column keeps
     /// to the measure and centres (`Measure.reading`, step B1). Only a
+    /// Grey text is `--second`, mixed from the page's own ink and ground
+    /// so it keeps 4.5:1 in light and dark (the system's GrayText is 2.3:1
+    /// in dark).
     /// draft keeps an outline, and HTML mail that assumes a white ground
     /// keeps a white card in dark (`.paper`). The body lines up past the
     /// avatar (32) and the gap (`Space.m`).
     static let stylesheet = """
-    :root { color-scheme: light dark; --rule: color-mix(in srgb, CanvasText 12%, transparent); }
+    :root { color-scheme: light dark; --rule: color-mix(in srgb, CanvasText 12%, transparent); --second: color-mix(in srgb, CanvasText 62%, Canvas); }
     html, body { margin: 0; background: Canvas; color: CanvasText; overflow-x: hidden; }
     body { font: 14px/1.45 -apple-system, system-ui, sans-serif; padding: 8px 20px 24px; overflow-wrap: anywhere; }
     .msg { max-width: \(px(Measure.reading)); margin: 0 auto; padding: \(px(Space.l)) 0; }
@@ -260,7 +263,7 @@ enum EmailDocument {
     .meta { flex: 1; min-width: 0; }
     .hdr { display: flex; gap: 8px; align-items: baseline; }
     .from { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .addr, .to, .date, .snippet { color: GrayText; }
+    .addr, .to, .date, .snippet { color: var(--second); }
     .addr, .to { font-size: 12px; }
     .addr { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     details:not([open]) .addr, details:not([open]) .to { display: none; }
@@ -268,7 +271,7 @@ enum EmailDocument {
     .to { margin-top: \(px(Space.hair)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .snippet { margin-top: \(px(Space.hair)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     details[open] .snippet { display: none; }
-    .clip { margin-top: \(px(Space.hair)); font-size: 12px; color: GrayText; white-space: nowrap; overflow: hidden; \
+    .clip { margin-top: \(px(Space.hair)); font-size: 12px; color: var(--second); white-space: nowrap; overflow: hidden; \
     text-overflow: ellipsis; }
     details[open] .clip { display: none; }
     .files { display: flex; flex-wrap: wrap; gap: \(px(Space.s)); margin: \(px(Space.m)) 0 0 \(px(32 + Space.m)); }
@@ -276,12 +279,12 @@ enum EmailDocument {
     border-radius: \(px(Radius.control)); \
     background: color-mix(in srgb, CanvasText 7%, transparent); color: CanvasText; text-decoration: none; font-size: 12px; }
     .file:hover { background: color-mix(in srgb, CanvasText 12%, transparent); }
-    .file .size { color: GrayText; }
+    .file .size { color: var(--second); }
     .acts { display: flex; gap: \(px(Space.s)); margin: \(px(Space.l)) 0 \(px(Space.xs)) \(px(32 + Space.m)); }
     .act { padding: \(px(Space.xs)) \(px(Space.l)); border-radius: \(px(Radius.control)); font-size: 12px; \
     color: CanvasText; text-decoration: none; border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); }
     .act:hover { background: color-mix(in srgb, CanvasText 7%, transparent); }
-    .act kbd { display: none; margin-left: \(px(Space.s)); font: 11px -apple-system, system-ui; color: GrayText; }
+    .act kbd { display: none; margin-left: \(px(Space.s)); font: 11px -apple-system, system-ui; color: var(--second); }
     .msg.current .act kbd { display: inline; }
     .msg.current.clicked { box-shadow: -\(px(Space.l)) 0 0 -\(px(Space.l - 2)) AccentColor; }
     .body { margin: \(px(Space.l)) 0 \(px(Space.hair)) \(px(32 + Space.m)); overflow-x: auto; }
@@ -290,18 +293,18 @@ enum EmailDocument {
     .body pre { white-space: pre-wrap; }
     .body.paper { background: #ffffff; color: #111111; color-scheme: light; border-radius: \(px(Radius.card)); \
     padding: \(px(Space.l)); }
-    .body.pending { color: GrayText; font-style: italic; }
+    .body.pending { color: var(--second); font-style: italic; }
     .msg.draft { border: 1px dashed color-mix(in srgb, #FF9500 70%, transparent); border-radius: \(px(Radius.card)); \
     padding: \(px(Space.m)) \(px(Space.l)); margin-top: \(px(Space.m)); box-sizing: border-box; }
     .badge { flex: none; font: 600 11px/16px -apple-system, system-ui; color: #C75C00; padding: 0 6px; border-radius: 4px; \
     background: color-mix(in srgb, #FF9500 18%, transparent); }
     @media (prefers-color-scheme: dark) { .badge { color: #FFB45C; } }
-    blockquote { margin: \(px(Space.m)) 0; padding-left: \(px(Space.m)); border-left: 2px solid color-mix(in srgb, CanvasText 25%, transparent); color: GrayText; }
+    blockquote { margin: \(px(Space.m)) 0; padding-left: \(px(Space.m)); border-left: 2px solid color-mix(in srgb, CanvasText 25%, transparent); color: var(--second); }
     a { color: LinkText; }
     .body details.kaluta-quote { margin: \(px(Space.l)) 0 0; }
     .body details.kaluta-quote > summary { display: inline-block; padding: 0 \(px(Space.m)); \
     border-radius: \(px(Radius.card)); cursor: pointer; \
-    font: 700 12px/16px -apple-system, system-ui; letter-spacing: 1px; color: GrayText; \
+    font: 700 12px/16px -apple-system, system-ui; letter-spacing: 1px; color: var(--second); \
     background: color-mix(in srgb, CanvasText 9%, transparent); }
     .body details.kaluta-quote > summary:hover { background: color-mix(in srgb, CanvasText 16%, transparent); }
     .body details.kaluta-quote[open] > summary { margin-bottom: \(px(Space.m)); }

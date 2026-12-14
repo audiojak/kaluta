@@ -106,6 +106,18 @@ enum Tone {
     /// The unread dot: the user's accent colour, as in Mail.
     static let unread = Color.accentColor
     static let unreadNS = NSColor.controlAccentColor
+    /// A count beside a row (messages in a conversation): the accent
+    /// colour moved a quarter of the way to the text colour, so 11-point
+    /// digits keep 4.5:1 on the window in light and dark.
+    static let countNS = NSColor(name: nil) { appearance in
+        var mixed = NSColor.controlAccentColor
+        appearance.performAsCurrentDrawingAppearance {
+            let accent = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? .controlAccentColor
+            let ink = NSColor.labelColor.usingColorSpace(.sRGB) ?? .labelColor
+            mixed = accent.blended(withFraction: 0.3, of: ink.withAlphaComponent(1)) ?? accent
+        }
+        return mixed
+    }
     /// Gmail's Important marker.
     static let important = Color.yellow
     static let importantNS = NSColor.systemYellow

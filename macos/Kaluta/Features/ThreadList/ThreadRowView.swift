@@ -68,7 +68,7 @@ final class ThreadRowView: NSTableCellView {
         badges.contentTintColor = .secondaryLabelColor
         count.alignment = .right
         count.font = TypeRole.rowCount
-        count.textColor = Tone.unreadNS
+        count.textColor = Tone.countNS
         repliedMark.image = NSImage(systemSymbolName: "arrowshape.turn.up.left.fill", accessibilityDescription: "Replied")?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .medium))
         repliedMark.contentTintColor = .secondaryLabelColor

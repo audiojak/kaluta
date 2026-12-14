@@ -3502,6 +3502,16 @@ stays by date. Not yet built: a *Waiting on others* group, moving a
 conversation to another group as a correction, and the Dashboard's
 *Next* opening the Inbox grouped.
 
+**Amended 2026-12-14 (step B8, `oagc-0y3a.8`).** Dark is checked page
+by page, not derived. Text keeps at least 4.5:1 on its ground in light
+and dark. Three values failed that and are now chosen: the reader's
+grey text (dates, addresses, collapsed previews, quoted text) is mixed
+from the page's own ink and ground (62%) instead of the system's
+GrayText; a row's message count is the accent colour moved toward the
+text colour; the Writing Guide's *nothing yet* is secondary, not
+tertiary. Rules stay hairlines at about 1.4:1, the value the design
+system sets for a rule.
+
 ### 14.4 Message rendering **(Verified)**
 
 Sanitization happens in Rust (`ammonia` 4.x) at sync time with a strict

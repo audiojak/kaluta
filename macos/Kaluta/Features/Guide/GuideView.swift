@@ -185,7 +185,7 @@ private struct GuideCategoryRow: View {
             } else {
                 Text(category.asked && !category.learned ? "ask" : "nothing yet")
                     .font(TypeRole.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .ignore)
