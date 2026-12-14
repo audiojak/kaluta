@@ -297,7 +297,7 @@ V.round=()=>{
    </div></div>`;
 };
 V.new=()=>{
-  const steps=["Aim","People","Message","Review five","Send the rest"],s=S.step;
+  const steps=["Aim","People","Message","Read five","The rest"],s=S.step;
   const head=`<div class="bar"><h1>New campaign</h1><span class="sp"></span><button class="btn" data-go='{"view":"today"}'>Cancel${K("Esc")}</button></div><div class="steps">${steps.map((x,i)=>i===s?`<b>${i+1}. ${x}</b>`:`<span>${i+1}. ${x}</span>`).join("<span>›</span>")}</div>`;
   const next=(label,dis)=>`<div class="acts"><button class="btn" ${s?"":"disabled"} data-act="back">Back</button><button class="btn primary" data-act="next" ${dis?"disabled":""}>${label}${K("⌘ Return")}</button></div>`;
   const body=[
@@ -315,10 +315,13 @@ V.new=()=>{
    ()=>`<h2>Read five before any go.</h2><div class="help">These five are real drafts, each open to edit. What you change here is applied to the rest: say it once.</div>
      ${[["Priya Nair","You asked about batch exports in November; we'll cover them."],["Daniel Osei","It would be good to see Brightwater's rollout in the room."],["Hana Sato","(no line: nothing known worth saying)"],["Ben Abara","Thanks again for the notes on onboarding in the autumn."],["Ines Duarte","You said January was quieter for your team."]].map((r,i)=>`<div class="row" style="padding-left:0;padding-right:0"><span class="from">${K(i+1)} ${r[0]}</span><span class="prev" style="font-family:var(--display);font-size:14px;color:${r[1][0]==="("?"var(--ink3)":"var(--ink)"}">${r[1]}</span><span class="hint">open</span></div>`).join("")}
      <input class="field" style="margin-top:14px" placeholder="Tell Kaluta a rule for every draft, for example: don't offer a call">${next("These are right")}`,
-   ()=>`<h2>${S.sending?"Sending.":"Send the other 59?"}</h2><div class="help">${S.sending?"You can leave; it carries on, and stops by itself if the mail service says no.":"They go one at a time from your own mailbox, spaced out, on weekdays between 9 and 5. Each is checked against Sent first, so nobody gets two."}</div>
+   ()=>`<h2>${S.sending?"Sending.":"The other 59: one line each."}</h2><div class="help">${S.sending?"You can leave; it carries on, and stops by itself if the mail service says no.":"The rest of each message is the text you have just read. Each is checked against Sent before it goes, so nobody gets two."}</div>
      ${S.sending?`<div class="prog"><i style="width:${S.sending}%"></i></div><div class="legend"><span><b>${Math.round(59*S.sending/100)+5}</b> of 64 sent</span><span>0 failed</span><span>finishes about 3:40 PM</span></div>
        <div class="banner warn" style="margin:18px 0 0"><span>If a send fails, it stops here and says why. <b>Resume</b> picks up at the next person; nothing is sent twice.</span></div>`
-      :`<div class="excl"><span>5 reviewed</span><b>send now</b></div><div class="excl"><span>59 not opened</span><b>about one a minute, finishing around 3:40 PM</b></div><div class="excl"><span>Undo</span><b>stops what has not gone; what has gone has gone</b></div>`}
+      :`<div style="margin:2px 0 4px;color:var(--ink2);font-size:12px">Only what differs from the message you approved. Edit a line, or strike a person out.</div>
+       ${[["Marta Okonkwo","Your note on exports in October is on the agenda."],["Tom Lindqvist","(no line)"],["Skyler Rivera","Acme's migration would make a good case for the room."],["Noor Haddad","You asked for a session on permissions; there is one."],["Owen Price","(no line)"],["Lea Brandt","It would be good to meet the new team at Mistral."],["Juno Park","Thanks for the patience with the invoice mix-up in the spring."]].map(r=>`<div class="row" style="padding-left:0;padding-right:0"><span class="from">${r[0]}</span><span class="prev" style="font-family:var(--display);font-size:14px;color:${r[1][0]==="("?"var(--ink3)":"var(--ink)"}">${r[1]}</span><span class="hint" style="color:var(--ink3)">strike out</span></div>`).join("")}
+       <div class="excl"><span>and 52 more, 19 with no line</span><b>scroll</b></div>
+       <div class="excl" style="margin-top:10px"><span>Pace</span><b>about one a minute, weekdays 9 to 5; finishes around 3:40 PM</b></div><div class="excl"><span>Undo</span><b>stops what has not gone; what has gone has gone</b></div>`}
      <div class="acts">${S.sending?`<button class="btn primary" data-go='{"view":"today"}'>Done</button><button class="btn" data-act="pause">Pause</button>`:`<button class="btn" data-act="back">Back</button><button class="btn primary" data-act="sendall">Send 64${K("⌘ Return")}</button><button class="btn" data-act="five">Send only the five</button>`}</div>`,
   ][s]();
   return head+`<div class="scroll"><div class="form">${body}</div></div>`;
