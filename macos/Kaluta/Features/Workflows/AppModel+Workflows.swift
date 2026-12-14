@@ -809,7 +809,12 @@ extension AppModel {
             // Add Cc is the link on the To line; its key still answers.
             var addCc = a(.addCc, .plain, nil)
             addCc.shown = false
-            return send + [a(.back, .quiet, "Change what I said"), attach, addCc] + holds + [a(.discard, .quiet, nil)]
+            // Tell Kaluta what to change is the field under the email; its
+            // key still answers, from inside the email too.
+            var change = a(.tellChange, .plain, nil)
+            change.shown = false
+            let changes = agent.isProviderReady ? [change] : []
+            return send + [a(.back, .quiet, "Change what I said"), attach, addCc] + changes + holds + [a(.discard, .quiet, nil)]
         case .forward:
             // Return in the note sends too; ⌘. drops it.
             var send = a(.primary, .primary, "Send")
@@ -870,6 +875,8 @@ extension AppModel {
             writer.choosingFiles = true
         case (.say, .addCc), (.final, .addCc):
             writer.askForCc()
+        case (.final, .tellChange):
+            writer.askForChange()
         case (.final, .holdTimes):
             await holdTimes(writer, session: session)
         case (.final, .send), (.final, .sendKeepTask):

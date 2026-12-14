@@ -164,6 +164,16 @@ final class WorkflowWriter {
         ccAsked += 1
     }
 
+    /// How many times the user asked for *Tell Kaluta what to change…*
+    /// (⌘/, or Tab from the email): the view moves the keyboard there.
+    private(set) var changeAsked = 0
+
+    /// Put the keyboard in *Tell Kaluta what to change…* (the email screen).
+    func askForChange() {
+        guard step == .final else { return }
+        changeAsked += 1
+    }
+
     /// Close the Cc line when nobody is on it.
     func closeCcIfEmpty() {
         ccText = ""

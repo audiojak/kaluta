@@ -41,6 +41,8 @@ struct WorkflowTests {
             (KeyEquivalent("m"), "m", [.command, .shift], .ownWords),
             (KeyEquivalent("a"), "a", [.command, .shift], .attach),
             (KeyEquivalent("c"), "c", [.command, .shift], .addCc),
+            // ⌘/ goes to the field under the email; / alone is typed there.
+            (KeyEquivalent("/"), "/", .command, .tellChange),
             (KeyEquivalent("m"), "m", [], .note),
             (KeyEquivalent("x"), "x", [], nil),
         ]
@@ -789,6 +791,14 @@ struct WorkflowTests {
         #expect(model.workflowActions().contains { $0.command == .holdTimes })
         await model.performWorkflow(.holdTimes)
         #expect(writer.held.count == offered.count)
+        // ⌘/ (and Tab from the email) moves the keyboard to *Tell Kaluta
+        // what to change…*: an instruction is never typed into the email.
+        #expect(model.workflowActions().contains { $0.command == .tellChange && !$0.shown })
+        #expect(WorkflowCommand.tellChange.keyLabel == "⌘/"
+                && WorkflowCommand.tellChange.title(in: .replies) == "Tell Kaluta what to change")
+        let (asked, email) = (writer.changeAsked, writer.text)
+        await model.performWorkflow(.tellChange)
+        #expect(writer.changeAsked == asked + 1 && writer.text == email && writer.step == .final)
         let holds = try await core.calendarHolds()
         #expect(holds.map(\.startMs) == offered.map(\.startMs))
         #expect(!model.workflowActions().contains { $0.command == .holdTimes }, "held once")
