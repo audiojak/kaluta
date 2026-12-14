@@ -10,6 +10,8 @@
 #   key SPEC                       return, esc, down, cmd+k, shift+r, j, 3, /
 #   type TEXT                      the rest of the line
 #   click X Y                      points from the front window's top left
+#   hkey SPEC                      a real key press (reaches a popover or a second window)
+#   hclick X Y [right]             a real click (reaches tables and the sidebar)
 #   shot NAME                      the front window, to NAME-<appearance>.png
 #   shotall NAME                   every window, to NAME-<n>-<appearance>.png
 #   quit
@@ -78,6 +80,8 @@ for AP in $APPEARANCES; do
       key) "$K" key "$PID" "$1" </dev/null || echo "walk: key $1 failed"; sleep 0.6 ;;
       type) "$K" type "$PID" "$*" </dev/null; sleep 0.4 ;;
       click) "$K" click "$PID" "$1" "$2" </dev/null; sleep 0.6 ;;
+      hkey) "$K" hkey "$PID" "$1" </dev/null || echo "walk: hkey $1 failed"; sleep 0.6 ;;
+      hclick) "$K" hclick "$PID" "$@" </dev/null || echo "walk: hclick $* failed"; sleep 0.6 ;;
       shot)
         kill -0 "$PID" 2>/dev/null || { echo "walk: the app is gone before shot $1" >&2; exit 5; }
         screencapture -x -o -l "$(front)" "$OUT/$1-$AP.png" </dev/null || echo "FAILED $1-$AP" ;;

@@ -42,6 +42,7 @@ struct MainWindow: View {
                         // back here; not while typing (the search, Ask
                         // Claude), where Esc is the field's.
                         .onExitCommand {
+                            if let key = NSApp.keyWindow, FocusCycle.popoverShown(over: key) { return }
                             switch Self.escape(sheetOpen: model.agent.isPresented, conversationOpen: model.showsConversation,
                                                workflows: model.workflowsEnabled && !model.oneWindow,
                                                typing: WorkflowHostView.isEditingText) {
@@ -217,10 +218,16 @@ struct MainWindow: View {
         .onChange(of: model.threads.searchQuery) { model.conversationOpen = false }
         // Opened: the keyboard is the reader's, so arrows and Space scroll.
         .onChange(of: model.showsConversation) { _, open in
-            guard open, model.pageOpensMail else { return }
+            guard model.pageOpensMail else { return }
+            guard open else {
+                // Tasks: the arrows are the list's again (a mailbox's own
+                // table takes the keyboard itself).
+                if !model.isMailPage { model.focus.leaveReader() }
+                return
+            }
             Task {
                 try? await Task.sleep(for: .milliseconds(150))
-                if model.showsConversation { model.focus.move(to: .reader, model: model) }
+                if model.showsConversation { model.focus.enterReader(model: model) }
             }
         }
     }

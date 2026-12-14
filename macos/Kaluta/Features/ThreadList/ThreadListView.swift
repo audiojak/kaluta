@@ -17,6 +17,9 @@ struct ThreadListView: NSViewRepresentable {
         table.model = model
         table.headerView = nil
         table.style = .inset
+        // Headings scroll with their rows: a floating one is see-through
+        // and the row under it reads through it (oagc-0y3a.12).
+        table.floatsGroupRows = false
         table.rowHeight = ThreadRowView.height
         table.usesAutomaticRowHeights = false
         table.intercellSpacing = NSSize(width: 0, height: 0)
@@ -354,10 +357,18 @@ final class ThreadTableView: NSTableView {
     /// selecting anything, so Esc and the list's keys work at once.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let window = self.window else { return }
-            if Self.isIdle(window.firstResponder, in: window) { window.makeFirstResponder(self) }
-        }
+        DispatchQueue.main.async { [weak self] in self?.takeIdleKeyboard() }
+        // One window: leaving Today swaps the toolbar, and the system then
+        // puts the keyboard in the search field, a moment after the list
+        // is shown (found in the real-window walk, oagc-0y3a.12).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.takeIdleKeyboard() }
+    }
+
+    private func takeIdleKeyboard() {
+        guard let window, window.attachedSheet == nil else { return }
+        let responder = window.firstResponder
+        let strayed = model.map { $0.oneWindow && $0.searchText.isEmpty && $0.focus.region(of: responder) == .search } ?? false
+        if Self.isIdle(responder, in: window) || strayed { window.makeFirstResponder(self) }
     }
 
     /// Nothing that takes keys has the keyboard: the window, its root

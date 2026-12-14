@@ -8,6 +8,13 @@
 //   kdrive key PID SPEC           return, esc, down, cmd+k, shift+r, j, 3, /
 //   kdrive type PID TEXT
 //   kdrive click PID X Y          points from the front window's top left
+//   kdrive hkey PID SPEC          a key through the system, to whatever of
+//                                 PID's has the keyboard (a popover, a
+//                                 second window); refused unless in front
+//   kdrive hclick PID X Y [right] the same, as a real click through the
+//                                 system (a click posted to the process
+//                                 does not reach a table or the sidebar);
+//                                 refused unless PID's app is in front
 import AppKit
 import ApplicationServices
 
@@ -65,8 +72,16 @@ case "size":
     var size = CGSize(width: w, height: h)
     if let p = AXValueCreate(.cgPoint, &origin) { AXUIElementSetAttributeValue(first, kAXPositionAttribute as CFString, p) }
     if let s = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(first, kAXSizeAttribute as CFString, s) }
-case "key":
+case "key", "hkey":
     guard args.count == 4 else { exit(2) }
+    let system = args[1] == "hkey"
+    if system, NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
+        NSRunningApplication(processIdentifier: pid)?.activate()
+        usleep(400_000)
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+            FileHandle.standardError.write(Data("kdrive: the app is not in front\n".utf8)); exit(1)
+        }
+    }
     var flags: CGEventFlags = []
     var name = ""
     for part in args[3].lowercased().split(separator: "+", omittingEmptySubsequences: false) {
@@ -86,7 +101,7 @@ case "key":
     for down in [true, false] {
         let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
         event?.flags = flags
-        post(event)
+        if system { event?.post(tap: .cghidEventTap); usleep(40_000) } else { post(event) }
     }
 case "type":
     guard args.count == 4 else { exit(2) }
@@ -105,6 +120,23 @@ case "click":
     let source = CGEventSource(stateID: .hidSystemState)
     for type in [CGEventType.leftMouseDown, .leftMouseUp] {
         post(CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left))
+    }
+case "hclick":
+    guard args.count >= 5, let x = Double(args[3]), let y = Double(args[4]), let front = windows().first else { exit(2) }
+    NSRunningApplication(processIdentifier: pid)?.activate()
+    usleep(400_000)
+    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+          x >= 0, y >= 0, x <= front.bounds.width, y <= front.bounds.height else {
+        FileHandle.standardError.write(Data("kdrive: the app is not in front, or the point is outside its window\n".utf8)); exit(1)
+    }
+    let point = CGPoint(x: front.bounds.minX + x, y: front.bounds.minY + y)
+    let source = CGEventSource(stateID: .hidSystemState)
+    let right = args.count == 6 && args[5] == "right"
+    CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+    usleep(150_000)
+    for type in right ? [CGEventType.rightMouseDown, .rightMouseUp] : [CGEventType.leftMouseDown, .leftMouseUp] {
+        CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: right ? .right : .left)?.post(tap: .cghidEventTap)
+        usleep(60_000)
     }
 default:
     exit(2)

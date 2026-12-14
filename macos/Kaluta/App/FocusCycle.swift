@@ -18,6 +18,26 @@ final class FocusCycle {
     /// The reader's web view: it scrolls itself once it has the keyboard.
     @ObservationIgnored weak var readerView: NSView?
     @ObservationIgnored private var monitor: Any?
+    /// One window: what had the keyboard when a conversation opened from
+    /// a page that is not a mailbox (Tasks), to give it back on Esc.
+    @ObservationIgnored private weak var cameFrom: NSResponder?
+
+    /// The keyboard goes to the reader; where it was is remembered.
+    func enterReader(model: AppModel) {
+        if let window = readerView?.window ?? listView?.window ?? sidebarView?.window,
+           region(of: window.firstResponder) != .reader {
+            cameFrom = window.firstResponder
+        }
+        move(to: .reader, model: model)
+    }
+
+    /// Back where the keyboard was before `enterReader`, if that view is
+    /// still in the window.
+    func leaveReader() {
+        defer { cameFrom = nil }
+        guard let view = cameFrom as? NSView, let window = view.window else { return }
+        window.makeFirstResponder(view)
+    }
 
     func register(_ view: NSView, as region: Region) {
         switch region {

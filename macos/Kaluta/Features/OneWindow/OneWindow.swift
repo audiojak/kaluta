@@ -165,9 +165,19 @@ enum ConversationKey: Equatable {
 }
 
 extension FocusCycle {
+    /// A popover is up over `window`, or is itself the window asked about.
+    static func popoverShown(over window: NSWindow) -> Bool {
+        func isPopover(_ w: NSWindow) -> Bool { w.isVisible && w.className.contains("Popover") }
+        return isPopover(window) || (window.childWindows ?? []).contains(where: isPopover)
+            || NSApp.keyWindow.map { $0 !== window && isPopover($0) } == true
+    }
+
     /// One window: the keys of an open conversation. True when `event`
     /// was one of them and has been dealt with.
     func conversationKey(_ event: NSEvent, model: AppModel) -> Bool {
+        // A picker over the window (labels, a reminder) has the keys:
+        // its Esc closes it, not the conversation under it.
+        if let window = event.window, Self.popoverShown(over: window) { return false }
         if opensPageItem(event, model: model) { return true }
         guard model.showsConversation, let window = event.window, window.attachedSheet == nil,
               window === (listView?.window ?? sidebarView?.window),
