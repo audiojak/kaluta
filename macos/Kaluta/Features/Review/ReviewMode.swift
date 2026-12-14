@@ -321,6 +321,10 @@ extension AppModel {
 struct ReviewBand: View {
     @Environment(AppModel.self) private var model
     let mode: ReviewMode
+    /// Whether Return starts the review. Not while something on the page
+    /// is selected: Return is that thing's own (design review 2026-12,
+    /// J08-3: Return on a selected fact left the page).
+    var takesReturn = true
 
     var body: some View {
         let waiting = mode == .rules ? model.analysis.rulesWaiting : model.analysis.factProposals.count
@@ -340,7 +344,7 @@ struct ReviewBand: View {
                 Button(waiting > 0 ? "Review" : "Look") { model.enterReview(mode) }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(takesReturn ? .defaultAction : nil)
                     .hoverHelp(waiting > 0 ? "Go through them one by one; Return accepts, ⌫ rejects, every decision can be undone"
                         : "Patterns in your edits not yet seen often enough to propose")
             }

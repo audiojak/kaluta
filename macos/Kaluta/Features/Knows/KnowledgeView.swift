@@ -68,6 +68,13 @@ struct KnowledgeView: View {
     @State private var tab: String? = KnowledgeItem.Tab.all.rawValue
     @State private var filter = ""
     @State private var contactFacts: [ContactFactInfo] = []
+    /// The row the keyboard is on (design review 2026-12, J08-2: the page
+    /// could not be used from the keyboard). Tab from the sidebar comes
+    /// here; ↑↓ move, Return edits, ⌫ deletes (undoable), Space opens it
+    /// where it lives, / goes to the filter and ↓ or Return comes back.
+    @State private var selection: String?
+    @FocusState private var listFocused: Bool
+    @FocusState private var filterFocused: Bool
 
     var body: some View {
         let names = Dictionary(model.contacts.list.compactMap { c in c.personId.map { ($0, c.name) } }, uniquingKeysWith: { a, _ in a })
@@ -89,7 +96,13 @@ struct KnowledgeView: View {
                     Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary).accessibilityHidden(true)
                     TextField("Filter by words or a person", text: $filter)
                         .textFieldStyle(.plain)
+                        .focused($filterFocused)
+                        .onSubmit { toList(shown) }
+                        .onKeyPress(.downArrow) { toList(shown); return .handled }
+                        .onKeyPress(.escape) { filter = ""; toList(shown); return .handled }
                         .accessibilityLabel("Filter what Kaluta knows")
+                        .hoverHelp("Narrow the list (/); ↓ goes to what is found")
+                    if !filterFocused { Keycap(key: "/") }
                 }
                 .font(TypeRole.meta)
                 .padding(.horizontal, Space.xl)
@@ -101,7 +114,7 @@ struct KnowledgeView: View {
             } else if shown.isEmpty {
                 ContentUnavailableView.search(text: filter)
             } else {
-                List(shown) { item in
+                List(shown, selection: $selection) { item in
                     HStack(spacing: Space.s) {
                         Button { open(item) } label: { row(item) }
                             .buttonStyle(.plain)
@@ -115,17 +128,70 @@ struct KnowledgeView: View {
                         .menuIndicator(.hidden)
                         .fixedSize()
                         .accessibilityLabel("Change “\(item.title)”")
-                        .hoverHelp("Edit or delete this")
+                        .hoverHelp("Edit (Return) or delete (⌫) this")
                     }
                     .contextMenu { actions(item) }
+                    .background(FocusRegionProbe(cycle: model.focus, region: .list))
+                }
+                .focused($listFocused)
+                .onDeleteCommand { if let item = Self.chosen(selection, in: shown) { delete(item) } }
+                .onKeyPress(.return) {
+                    guard let item = Self.chosen(selection, in: shown) else { return .ignored }
+                    edit(item)
+                    return .handled
+                }
+                .onKeyPress(.space) {
+                    guard let item = Self.chosen(selection, in: shown) else { return .ignored }
+                    open(item)
+                    return .handled
+                }
+                .onKeyPress(characters: CharacterSet(charactersIn: "/")) { _ in
+                    filterFocused = true
+                    return .handled
                 }
             }
         }
+        // Tab from the sidebar (the main window's loop, spec §14.3).
+        .onChange(of: model.threadListFocusRequests) { toList(shown) }
         .task(id: model.contacts.list.count + model.contacts.facts.count) {
             await model.facts.load()
             await model.guide.load()
             await model.contacts.load()
             contactFacts = (try? await model.core?.acceptedContactFacts()) ?? []
+        }
+    }
+
+    /// The row with this id among those shown.
+    static func chosen(_ id: String?, in shown: [KnowledgeItem]) -> KnowledgeItem? {
+        shown.first { $0.id == id }
+    }
+
+    /// The keyboard to the list, on the row it was on or the first.
+    private func toList(_ shown: [KnowledgeItem]) {
+        if Self.chosen(selection, in: shown) == nil { selection = shown.first?.id }
+        listFocused = true
+    }
+
+    private func edit(_ item: KnowledgeItem) {
+        switch item.source {
+        case let .fact(fact): model.guideSheet = .fact(fact, category: nil)
+        case let .guide(entry): model.guideSheet = .edit(entry, category: entry.category)
+        // A contact's item is edited on the contact's page.
+        case .contact: open(item)
+        }
+    }
+
+    private func delete(_ item: KnowledgeItem) {
+        Task {
+            switch item.source {
+            case let .fact(fact): await model.deleteFact(fact)
+            case let .guide(entry): await model.deleteGuideEntry(entry)
+            case let .contact(item):
+                let edit: ContactEdit = item.kind == .tag && item.tag != nil
+                    ? .removeTag(personId: item.personId, tagId: item.tag?.id ?? "") : .delete(id: item.id)
+                await model.applyContactEdits([edit], actionName: "Delete", notice: "Deleted “\(item.headline)”")
+                contactFacts = (try? await model.core?.acceptedContactFacts()) ?? []
+            }
         }
     }
 
@@ -165,27 +231,8 @@ struct KnowledgeView: View {
     /// Edit and delete where it is listed, with the page's own editor and
     /// the same undoable delete (UX review 2026-11, F14).
     @ViewBuilder private func actions(_ item: KnowledgeItem) -> some View {
-        Button("Edit…") { // no-help: menu
-            switch item.source {
-            case let .fact(fact): model.guideSheet = .fact(fact, category: nil)
-            case let .guide(entry): model.guideSheet = .edit(entry, category: entry.category)
-            // A contact's item is edited on the contact's page.
-            case .contact: open(item)
-            }
-        }
-        Button("Delete") { // no-help: menu
-            Task {
-                switch item.source {
-                case let .fact(fact): await model.deleteFact(fact)
-                case let .guide(entry): await model.deleteGuideEntry(entry)
-                case let .contact(item):
-                    let edit: ContactEdit = item.kind == .tag && item.tag != nil
-                        ? .removeTag(personId: item.personId, tagId: item.tag?.id ?? "") : .delete(id: item.id)
-                    await model.applyContactEdits([edit], actionName: "Delete", notice: "Deleted “\(item.headline)”")
-                    contactFacts = (try? await model.core?.acceptedContactFacts()) ?? []
-                }
-            }
-        }
+        Button("Edit…") { edit(item) } // no-help: menu
+        Button("Delete") { delete(item) } // no-help: menu
         Divider() // menu
         Button(Self.help(item)) { open(item) } // no-help: menu
     }
