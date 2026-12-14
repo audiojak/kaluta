@@ -3383,6 +3383,40 @@ Inbox; it is not offered in Sent or Drafts. Both are undoable (§14.6a:
 through the outbox as label changes. Agents and `modify_labels` still may
 not set `SPAM`: only these two user actions (`mark_junk`, `not_junk`) do.
 
+**Amended 2026-12-14 (design review 2026-12, stage A, epic
+`oagc-n3m3`).** Small corrections to today's window, each with its
+issue; the sections they touch read with these:
+
+- *Search* (`oagc-6868`): from the search field ↓, Return and Enter move
+  the keyboard to the results, on the first when none is selected.
+  While tags are offered under the field the keys are theirs.
+- *The notice that asks why* (§14.6a; `oagc-qg89`, `oagc-id7d`): its
+  sentence has its own line above the field and is not cut short; **W**
+  in the list (*Tell Kaluta Why*, also in the Message menu and the
+  palette) puts the cursor in the field.
+- *Sends* (§14.5, §14.13; `oagc-japx`, `oagc-0dsv`, `oagc-wbn2`): a send
+  that is not held for Undo Send says "Sent to Ana, Ben and 2 others";
+  in a workflow, "Sent" or "Sent and archived".
+- *Composer* (§14.5; `oagc-akx4`, `oagc-127c`, `oagc-tavd`): ⇧⌘B shows
+  Cc and Bcc with the cursor in Cc; a recipient's chip shows the address
+  too when someone else the user writes to has the same name; after ⌘J
+  a line says "Kaluta rewrote the selected text" with *Undo* and *Keep*.
+- *Workflows* (§14.13; `oagc-5hls`, `oagc-8eht`, `oagc-b41b`): dropping
+  typed words (Esc, Discard) can be undone and says so; an empty Waiting
+  card says "Not checked yet · N sent emails still to check" until
+  Kaluta has looked, and the workflow says the same; the sidebar's
+  Dashboard row names a set left part done ("Tasks · 2 of 3 · a reply
+  unfinished").
+- *Facts* and *What Kaluta Knows* (§14.11; `oagc-umjr`, `oagc-5k3i`):
+  with a fact selected Return is its *Edit…*, not the band's *Review*;
+  What Kaluta Knows is a stop in the Tab loop: ↑↓ move, Return edits, ⌫
+  deletes (undoable), Space opens the row where it lives, / goes to the
+  filter and ↓ or Return comes back.
+- *Tabs* (`oagc-n3m3.2`, in part): category tabs show every name
+  whenever there is room, with their icons or, narrower, without; only
+  then icons alone. Words on the toolbars wait for the one-window
+  toolbar (ADR 0028).
+
 ### 14.4 Message rendering **(Verified)**
 
 Sanitization happens in Rust (`ammonia` 4.x) at sync time with a strict
@@ -4064,7 +4098,12 @@ so far took, once the first is done) and *Decisions* (decided of total, or
 "waiting for analysis"). When analysis finishes with decisions waiting, a
 sheet in the main window offers *Review Now* or *Later*, and a
 notification (when the app is not in front) opens the decisions; both
-open the Writing Guide's review flow on the first proposed rule. An
+open the Writing Guide's review flow on the first proposed rule. *(Amended
+2026-12-14, design review 2026-12, `oagc-n3m3.1`: no sheet. A finished
+run says so in a notice, "Your writing guide is ready: 3 decisions wait
+in Teach Kaluta", which opens over nothing and asks nothing; the
+decisions wait in Teach Kaluta and the Writing Guide, and the
+notification still opens them.)* An
 account with sent mail that has never learned is invited once, by a sheet
 after its sync; put off, a banner above the Inbox and in the Writing Guide
 stays until a run starts or it is dismissed (amended 2026-10-02). **Further analysis**,
