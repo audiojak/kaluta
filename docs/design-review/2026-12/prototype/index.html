@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kaluta: one window (prototype, 2026-12)</title>
+<style>
+*{box-sizing:border-box;margin:0}
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  --page:#e8e4da;--win:#fbf8f1;--side:#f3efe5;--card:#f3efe5;--line:#e2dccd;--sel:#ece6d6;
+  --ink:#23211c;--ink2:#6f6a5e;--ink3:#a8a294;--accent:#1f5c4a;--accent-ink:#fbf8f1;--warn:#b4691f;--bad:#a23b2a;
+  --display:'New York','Iowan Old Style','Charter',Georgia,serif;--radius:4px;
+  --triage:#6b63b5;--replies:#2f7d6d;--tasks:#b4691f;--waiting:#8a6fb0;--reading:#8a7a3c;--campaign:#35628f;
+  --shadow:0 18px 50px rgba(0,0,0,.18);
+}
+:root[data-theme=dark]{
+  --page:#14130f;--win:#1d1b16;--side:#23211b;--card:#26241d;--line:#36332a;--sel:#322f26;
+  --ink:#efeadc;--ink2:#a59f8f;--ink3:#6f6a5e;--accent:#7fc4ad;--accent-ink:#10231d;--warn:#e0a060;--bad:#e08a78;
+  --triage:#a29cf0;--replies:#6cc4b0;--tasks:#e0a060;--waiting:#b9a3dc;--reading:#c9b96a;--campaign:#86b3e0;
+  --shadow:0 18px 50px rgba(0,0,0,.6);
+}
+:root[data-look=today]{
+  --page:#e9e9ec;--win:#ffffff;--side:#f2f2f4;--card:#f5f5f7;--line:#e3e3e6;--sel:#e4e4e8;
+  --ink:#1d1d1f;--ink2:#6e6e73;--ink3:#a1a1a6;--accent:#0a66d8;--accent-ink:#ffffff;--display:var(--font);--radius:8px;
+}
+:root[data-look=today][data-theme=dark]{
+  --page:#111113;--win:#1c1c1f;--side:#232326;--card:#27272b;--line:#323236;--sel:#34343a;
+  --ink:#f2f2f4;--ink2:#a1a1a8;--ink3:#6c6c73;--accent:#4c9dff;--accent-ink:#06121f;
+}
+body{background:var(--page);color:var(--ink);font:13px/1.45 var(--font);padding:18px 16px 40px;-webkit-font-smoothing:antialiased}
+.top{max-width:1600px;margin:0 auto 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;color:var(--ink2)}
+.top b{color:var(--ink);font-weight:600;margin-right:8px}
+.top button,.btn{font:inherit;color:var(--ink);background:var(--win);border:1px solid var(--line);border-radius:var(--radius);padding:4px 10px;cursor:pointer}
+.top button[aria-pressed=true]{background:var(--sel);border-color:var(--ink3)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:default}
+kbd{font:11px/1 var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:2px 5px;color:var(--ink2);background:var(--win);margin:0 2px}
+.btn kbd{margin-left:6px}.btn.primary kbd{background:transparent;color:var(--accent-ink);border-color:currentColor;opacity:.8}
+.window{margin:0 auto;height:760px;background:var(--win);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;display:flex;border:1px solid var(--line);position:relative}
+.side{width:216px;flex:none;background:var(--side);border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:1px;overflow:hidden}
+.window.nosidebar .side{display:none}
+.lights{display:flex;gap:7px;margin:0 6px 14px}.lights i{width:12px;height:12px;border-radius:50%;background:var(--ink3);opacity:.5}
+.side h6{font:600 11px/1 var(--font);color:var(--ink3);margin:14px 8px 5px}
+.nav>span:first-child{overflow:hidden;text-overflow:ellipsis}
+.nav{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.nav:hover{background:var(--sel)}.nav.on{background:var(--sel);color:var(--ink);font-weight:600}
+.nav .n{color:var(--ink3);font-weight:400;font-size:12px}.nav .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:8px}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 20px;border-bottom:1px solid var(--line);min-height:46px}
+.bar h1{font:600 15px/1.2 var(--font)}.bar .sub{color:var(--ink2)}.bar .sp{flex:1}
+.scroll{flex:1;overflow:auto}
+.keys{border-top:1px solid var(--line);padding:7px 20px;color:var(--ink2);font-size:12px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.ask{margin-left:auto;border:1px solid var(--line);border-radius:14px;padding:3px 12px;color:var(--ink3);min-width:200px}
+.row{display:flex;gap:12px;padding:9px 20px;border-bottom:1px solid var(--line);cursor:pointer;align-items:baseline}
+.row.on{background:var(--sel)}.row .from{width:150px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.unread .from,.row.unread .subj{font-weight:600}.row .subj{font-family:var(--display);font-size:14px;white-space:nowrap}
+.row .prev{flex:1;min-width:0;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .hint{color:var(--accent);font-size:12px;white-space:nowrap}.row .when{color:var(--ink3);font-size:12px;width:64px;text-align:right;flex:none}
+.grp{padding:14px 20px 5px;font:600 12px/1 var(--font);display:flex;gap:8px;align-items:center}.grp span{color:var(--ink3);font-weight:400}
+.chip{font-size:11px;padding:1px 7px;border-radius:9px;background:var(--sel);color:var(--ink2);white-space:nowrap}
+.chip.c-answer{background:color-mix(in srgb,var(--replies) 18%,transparent);color:var(--replies)}
+.chip.c-waiting{background:color-mix(in srgb,var(--waiting) 18%,transparent);color:var(--waiting)}
+.chip.c-done{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.chip.c-bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.chip.c-camp{background:color-mix(in srgb,var(--campaign) 16%,transparent);color:var(--campaign)}
+.read{max-width:720px;margin:0 auto;padding:26px 28px 40px}
+.read h2{font:600 24px/1.25 var(--display);margin-bottom:6px}.read .meta{color:var(--ink2);margin-bottom:18px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.read p{font:16px/1.6 var(--display);margin:0 0 12px}
+.suggest{border-left:3px solid var(--accent);padding:8px 14px;margin:18px 0;background:var(--card);color:var(--ink)}
+.suggest .a{display:flex;gap:10px;padding:6px 0;cursor:pointer}.suggest .a:hover{color:var(--accent)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.today{max-width:980px;margin:0 auto;padding:30px 36px 40px}
+.today .date{color:var(--ink2)}.today h2.big{font:600 34px/1.15 var(--display);margin:4px 0 4px;letter-spacing:-.01em}
+.today .lead{color:var(--ink2);font-size:15px;margin-bottom:18px}
+.hero{background:var(--triage);color:#fff;border-radius:calc(var(--radius) + 6px);padding:18px 22px;display:flex;justify-content:space-between;align-items:center;cursor:pointer}
+:root[data-theme=dark] .hero{color:#14130f}
+.hero small{font:600 11px/1 var(--font);opacity:.8}.hero h3{font:600 22px/1.2 var(--display);margin:4px 0}.hero p{opacity:.9}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0 26px}
+.wcard{border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;cursor:pointer}.wcard:hover{background:var(--card)}
+.wcard b{display:flex;align-items:center;gap:7px}.wcard b i{width:8px;height:8px;border-radius:50%}.wcard p{color:var(--ink2);font-size:12.5px}.wcard kbd{margin-left:auto}
+h4.sec{font:600 12px/1 var(--font);color:var(--ink2);margin:0 0 10px;display:flex;justify-content:space-between}
+.figs{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-bottom:28px}
+.fig .v{font:600 24px/1.1 var(--display)}.fig .l{color:var(--ink2);font-size:12px}.fig .d{font-size:12px;color:var(--ink2);margin-top:2px}
+.fig svg{display:block;margin-top:8px;width:100%;height:44px}
+.up{color:var(--accent)}.down{color:var(--warn)}
+.ccards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.ccard{border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;cursor:pointer}.ccard:hover{background:var(--card)}
+.ccard h5{font:600 16px/1.2 var(--display);margin-bottom:2px}.ccard .aim{color:var(--ink2);font-size:12.5px;margin-bottom:10px}
+.funnel{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--sel);margin:8px 0}
+.funnel i{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--ink2);font-size:12px}.legend b{color:var(--ink);font-weight:600}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+.chead{padding:20px 28px 0}.chead h2{font:600 24px/1.2 var(--display)}.chead .aim{color:var(--ink2);margin:2px 0 14px;max-width:700px}
+.nums{display:flex;gap:28px;margin-bottom:6px;flex-wrap:wrap}.nums div b{font:600 22px/1 var(--display);display:block}.nums div span{color:var(--ink2);font-size:12px}
+.tabs{display:flex;gap:4px;padding:12px 24px 0;border-bottom:1px solid var(--line)}
+.tab{padding:6px 10px;border-bottom:2px solid transparent;color:var(--ink2);cursor:pointer}.tab.on{color:var(--ink);border-color:var(--accent);font-weight:600}
+.banner{margin:14px 28px 0;padding:10px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);background:var(--card);display:flex;gap:12px;align-items:center;justify-content:space-between}
+.banner.warn{border-left-color:var(--warn)}
+.steps{display:flex;gap:6px;padding:14px 28px 0;color:var(--ink3);font-size:12px}.steps b{color:var(--ink)}
+.form{max-width:760px;padding:16px 28px 30px}.form h2{font:600 24px/1.2 var(--display);margin-bottom:4px}.form .help{color:var(--ink2);margin-bottom:16px}
+.field{border:1px solid var(--line);border-radius:var(--radius);padding:9px 12px;background:var(--win);color:var(--ink);font:14px/1.5 var(--font);width:100%;margin-bottom:12px;display:block}
+textarea.field{min-height:150px;font-family:var(--display);font-size:15px;resize:vertical}
+.merge{background:color-mix(in srgb,var(--campaign) 16%,transparent);color:var(--campaign);border-radius:3px;padding:0 3px;font-family:var(--mono);font-size:12px}
+.excl{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);color:var(--ink2)}.excl b{color:var(--ink);font-weight:500}
+.focus{position:absolute;inset:0;background:var(--win);display:flex;flex-direction:column;z-index:5}
+.focus .inner{flex:1;overflow:auto;max-width:760px;width:100%;margin:0 auto;padding:26px 28px}
+.focus .count{color:var(--ink2);margin-bottom:10px;display:flex;justify-content:space-between}
+.quote{border-left:2px solid var(--line);padding-left:14px;color:var(--ink2);margin:10px 0 16px}.quote p{font:15px/1.55 var(--display);margin-bottom:8px}
+.notice{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);background:var(--ink);color:var(--win);border-radius:18px;padding:7px 16px;z-index:9;display:none;white-space:nowrap}
+.notice.show{display:block}.notice kbd{background:transparent;color:inherit;border-color:currentColor;opacity:.7}
+.pal{position:absolute;inset:0;background:rgba(0,0,0,.25);z-index:10;display:none;align-items:flex-start;justify-content:center;padding-top:110px}
+.pal.show{display:flex}.pal .box{width:460px;background:var(--win);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);overflow:hidden}
+.pal input{width:100%;border:0;border-bottom:1px solid var(--line);padding:12px 14px;font:15px var(--font);background:transparent;color:var(--ink);outline:0}
+.pal .it{padding:8px 14px;cursor:pointer;display:flex;justify-content:space-between}.pal .it.on{background:var(--sel)}
+.prog{height:6px;border-radius:3px;background:var(--sel);overflow:hidden;margin:10px 0}.prog i{display:block;height:100%;background:var(--accent)}
+.note{max-width:1600px;margin:10px auto 0;color:var(--ink2);font-size:12px}
+.empty{color:var(--ink3);padding:60px 28px;text-align:center}
+</style></head>
+<body>
+<div class="top">
+  <b>Kaluta: one window</b>
+  <button data-g="look" data-v="paper">Paper</button><button data-g="look" data-v="today">Today's look</button>
+  <span>·</span>
+  <button data-g="theme" data-v="light">Light</button><button data-g="theme" data-v="dark">Dark</button>
+  <span>·</span>
+  <button data-g="width" data-v="820">820</button><button data-g="width" data-v="1200">1200</button><button data-g="width" data-v="1600">1600</button>
+  <span>·</span>
+  <span>Try the keys shown at the bottom of each screen. <kbd>⌘K</kbd> or <kbd>/</kbd> goes anywhere.</span>
+</div>
+<div class="window" id="win">
+  <div class="side" id="side"></div>
+  <div class="col" id="col"></div>
+  <div class="notice" id="notice"></div>
+  <div class="pal" id="pal"><div class="box"><input id="palq" placeholder="Go to…" autocomplete="off"><div id="pall"></div></div></div>
+</div>
+<p class="note">A prototype of how it feels to move through, not of the app's behaviour: nothing is sent, stored or inferred, and every person is invented. Design review 2026-12, part 9.</p>
+
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s);
+const h=(s,...v)=>s.reduce((a,x,i)=>a+x+(v[i]==null?"":v[i]),"");
+const K=k=>`<kbd>${k}</kbd>`;
+
+/* ---------- content: the demo mailbox, and two invented campaigns ---------- */
+const MAIL=[
+ {id:1,from:"Taylor Chen",subj:"Interview feedback for the designer role",prev:"Strong portfolio and great with the team; a little light on systems work. I'd lean towards an offer.",when:"7:17",unread:1,g:"answer",hint:"3 answers ready",
+  body:["Hi Jo,","Strong portfolio and great with the team; a little light on systems work. I'd lean towards an offer. Do you want to meet them once more, or should I start on the offer?","Taylor"],
+  answers:["Start on the offer","Let's meet them once more","Hold until Friday's sync"]},
+ {id:2,from:"Avery Kim",subj:"Launch date: go or no-go?",prev:"QA signed off this morning. The only open item is the pricing page copy. Are we go for Tuesday?",when:"9:02",unread:1,g:"answer",hint:"2 answers ready",
+  body:["Jo,","QA signed off this morning. The only open item is the pricing page copy. Are we go for Tuesday?","Avery"],answers:["Go for Tuesday","No-go until the copy is in"]},
+ {id:3,from:"Priya Nair",subj:"Re: Would you be a design partner?",prev:"Yes, happy to. Could we look at the week of the 12th? I'd want our ops lead on the call.",when:"8:40",unread:1,g:"answer",hint:"Draft ready",camp:"partners",
+  body:["Hi Jo,","Yes, happy to. Could we look at the week of the 12th? I'd want our ops lead on the call too.","Priya"],answers:["Offer two times that week","Send the scheduling link"]},
+ {id:4,from:"Emerson Silva",subj:"Onboarding plan",prev:"I've attached the latest version for your review. Can we find thirty minutes on Thursday?",when:"Sat",g:"answer",hint:"Offer times",
+  body:["Hi Jo,","I've attached the latest version for your review. Can we find thirty minutes on Thursday?","Emerson"],answers:["Thursday at 2","Thursday is full; Friday morning"]},
+ {id:5,from:"Reese Schmidt",subj:"Customer escalation",prev:"Following up on our conversation from last week. The numbers look better than we expected.",when:"Sat",unread:1,g:"decide",chip:"Customers",
+  body:["Jo,","Following up on our conversation from last week. The numbers look better than we expected. Do you want this on Monday's agenda, or handled by the account team?","Reese"],answers:["Put it on Monday's agenda","Account team handles it"]},
+ {id:6,from:"Logan Schmidt",subj:"Security review",prev:"I'll send an updated draft once the team has weighed in. Let me know if anything is unclear.",when:"Sat",g:"decide",chip:"Customers",
+  body:["Hi Jo,","I'll send an updated draft once the team has weighed in. Let me know if anything is unclear.","Logan"],answers:[]},
+ {id:7,from:"Alex Kim",subj:"Contract review",prev:"You asked on Tuesday; no answer yet.",when:"Tue",g:"waiting",hint:"Nudge ready",
+  body:["You wrote on Tuesday:","Could you send the redlines back by Friday? We'd like to sign before the holiday.","No answer yet."],answers:["Send a short nudge"]},
+ {id:8,from:"Marta Okonkwo",subj:"Would you be a design partner?",prev:"You asked five days ago; no answer yet.",when:"Dec 8",g:"waiting",camp:"partners",
+  body:["You wrote five days ago:","We're looking for six teams to shape the next version with us. Would you be one?","No answer yet."],answers:["Send the follow-up"]},
+ {id:9,from:"Weekly Digest",subj:"This week in design systems",prev:"Tokens that travel, a field guide to density, and what a calm interface costs.",when:"Fri",g:"read",chip:"Newsletters",
+  body:["Tokens that travel, a field guide to density, and what a calm interface costs."],answers:[]},
+ {id:10,from:"Status Alerts",subj:"Your invoice for November",prev:"Your invoice is ready. Amount due: $48.00. It will be charged on December 1.",when:"Fri",g:"read",chip:"Receipts",
+  body:["Your invoice is ready. Amount due: $48.00."],answers:[]},
+ {id:11,from:"Careers",subj:"3 new applicants for Product Designer",prev:"Three people applied since Monday. Review them before Friday's sync.",when:"Thu",g:"read",chip:"Hiring",
+  body:["Three people applied since Monday. Review them before Friday's sync."],answers:[]},
+];
+const GROUPS=[["answer","Answer","--replies"],["decide","Decide","--tasks"],["waiting","Waiting on others","--waiting"],["read","Read when you can","--reading"]];
+const STATES={answer:["To answer","c-answer"],waiting:["No answer yet","c-waiting"],agreed:["Agreed","c-done"],declined:["Declined","chip"],stop:["Asked to stop","chip"],bounced:["Bounced","c-bad"],unsent:["Not sent","chip"]};
+const CAMPS={
+ partners:{name:"Design partner ask",aim:"Six teams agree to shape the next version with us.",kind:"A new conversation with each person",day:5,
+  sent:86,bounced:3,outcome:4,goal:6,outcomeName:"agreed",unsent:0,
+  byDay:[0,9,7,5,6,4],followup:{due:true,n:52,days:5},
+  people:[
+   {n:"Priya Nair",o:"Northfield Logistics",s:"answer",said:"Yes, happy to. Could we look at the week of the 12th? I'd want our ops lead on the call too.",draft:"Hi Priya,\n\nWonderful. The week of the 12th works: Tuesday at 10 or Thursday at 2? Do bring your ops lead; I'll keep it to half an hour.\n\nJo",why:"Offers two free times from your calendar."},
+   {n:"Daniel Osei",o:"Brightwater Health",s:"answer",said:"Interested in principle. What would it cost us in time? We're stretched until February.",draft:"Hi Daniel,\n\nAbout an hour a fortnight: one call, and ten minutes trying a build in between. Starting in February is fine; I'd rather have you late than not at all.\n\nJo",why:"A question is owed: time needed."},
+   {n:"Hana Sato",o:"Lumen Works",s:"answer",said:"Not this quarter, I'm afraid. Ask me again in the spring?",draft:"Hi Hana,\n\nUnderstood, and thanks for saying so. I'll come back to you in the spring.\n\nJo",why:"Declined for now. Kaluta will remind you on March 2."},
+   {n:"Tom Lindqvist",o:"Harbour & Co",s:"answer",said:"Please take me off this list.",draft:"Hi Tom,\n\nDone. You won't hear from me about this again.\n\nJo",why:"Asked to stop: no further campaign mail to this person."},
+   {n:"Marta Okonkwo",o:"Fieldnote",s:"waiting",said:""},{n:"Ben Abara",o:"Tallis Group",s:"waiting",said:""},{n:"Ines Duarte",o:"Quarry Labs",s:"waiting",said:""},
+   {n:"Skyler Rivera",o:"Acme",s:"agreed",said:"Count us in."},{n:"Noor Haddad",o:"Peregrine",s:"agreed",said:"Yes. Thursdays suit."},
+   {n:"Owen Price",o:"Castell",s:"declined",said:"Not for us, thanks."},
+   {n:"Lea Brandt",o:"Mistral Freight",s:"bounced",said:"Address not found."},{n:"Juno Park",o:"Atlas Yard",s:"bounced",said:"Mailbox full."},
+  ],counts:{answer:4,waiting:52,agreed:4,declined:19,stop:4,bounced:3}},
+ agencies:{name:"Agency pitches: referral offer",aim:"Agencies that pitched us agree to referral terms instead.",kind:"A reply on each firm's own message",day:3,
+  sent:24,bounced:5,outcome:2,goal:5,outcomeName:"agreed to terms",unsent:0,byDay:[0,3,2,2],followup:{due:false,n:12,days:3},
+  people:[{n:"Rowan Nguyen",o:"Kestrel Studio",s:"answer",said:"We could do 15%, not 20%. Does that work?",draft:"Hi Rowan,\n\n15% works if it holds for the first year. I'll send the terms page.\n\nJo",why:"A counter-offer. Your rule: no call before agreement."},
+   {n:"Casey Brooks",o:"Linden Digital",s:"agreed",said:"Agreed. Send the paperwork."},{n:"Drew Patel",o:"Orbit Dev",s:"waiting",said:""}],
+  counts:{answer:1,waiting:12,agreed:2,declined:4,stop:0,bounced:5}},
+};
+const WEEK=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const FIG={minutes:[31,24,38,29,22,0,26],prev:[36,33,41,30,35,4,0],fresh:[14,11,19,12,9,2,9],cleared:[14,12,15,12,11,0,0],owed:[4,5,9,8,6,6,6],taken:[80,83,78,85,88,0,0]};
+
+/* ---------- state ---------- */
+const S={view:"today",sel:0,grouped:false,tab:"answer",camp:"partners",step:0,round:0,roundDone:0,sending:0,sidebar:true,undo:null};
+const win=$("#win"),col=$("#col"),side=$("#side");
+const list=()=>S.grouped?GROUPS.flatMap(g=>MAIL.filter(m=>m.g===g[0]&&!m.gone)):MAIL.filter(m=>!m.gone);
+const go=(view,extra={})=>{Object.assign(S,{view},extra);render();try{history.replaceState(null,"","#"+hashOf())}catch(e){}};
+const hashOf=()=>S.view==="campaign"?`campaign/${S.camp}/${S.tab}`:S.view==="conv"?`conv/${list()[S.sel]?.id||1}`:S.view==="new"?`new/${S.step}`:S.view==="round"?`round/${S.camp}`:S.view==="inbox"&&S.grouped?"inbox/grouped":S.view;
+
+/* ---------- pieces ---------- */
+function bars(a,b,color){const m=Math.max(...a,...(b||[1]),1),w=100/a.length;
+  return `<svg viewBox="0 0 100 44" preserveAspectRatio="none" role="img" aria-label="Seven days">`+a.map((v,i)=>{
+    const hh=v/m*40,ph=b?b[i]/m*40:0;
+    return (b?`<rect x="${i*w+1}" y="${44-ph}" width="${w-2}" height="${ph}" fill="var(--line)"/>`:"")+
+      `<rect x="${i*w+(b?w*.28:1)}" y="${44-hh}" width="${b?w*.5:w-2}" height="${Math.max(hh,v?1:0)}" fill="var(${color})"/>`}).join("")+`</svg>`}
+function line(a,color){const m=Math.max(...a,1),n=a.length;
+  const pts=a.map((v,i)=>`${i/(n-1)*100},${42-v/m*38}`).join(" ");
+  return `<svg viewBox="0 0 100 44" preserveAspectRatio="none" role="img" aria-label="Seven days"><polyline points="${pts}" fill="none" stroke="var(${color})" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`}
+function funnel(c){const t=c.sent,k=c.counts,p=x=>(x/t*100).toFixed(1);
+  return `<div class="funnel" title="Of ${t} sent"><i style="width:${p(k.agreed)}%;background:var(--accent)"></i><i style="width:${p(k.answer)}%;background:var(--replies)"></i><i style="width:${p(k.declined+k.stop)}%;background:var(--ink3)"></i><i style="width:${p(k.bounced)}%;background:var(--bad)"></i></div>`}
+function legend(c){const k=c.counts;return `<div class="legend"><span><i style="background:var(--accent)"></i><b>${k.agreed}</b> ${c.outcomeName}</span><span><i style="background:var(--replies)"></i><b>${k.answer}</b> to answer</span><span><i style="background:var(--ink3)"></i><b>${k.declined+k.stop}</b> declined</span><span><i style="background:var(--bad)"></i><b>${k.bounced}</b> bounced</span><span><i style="background:var(--sel)"></i><b>${k.waiting}</b> no answer yet</span></div>`}
+function keys(...k){return `<div class="keys">${k.map(([a,b])=>`<span>${a.split(" ").map(K).join("")} ${b}</span>`).join("")}<span class="ask">Ask Kaluta…</span></div>`}
+function notice(text,undo){const n=$("#notice");n.innerHTML=text+(undo?` · ${K("Z")} Undo`:"");n.classList.add("show");S.undo=undo||null;clearTimeout(notice.t);notice.t=setTimeout(()=>{n.classList.remove("show");S.undo=null},4200)}
+
+function renderSide(){
+  const owe=Object.values(CAMPS).reduce((a,c)=>a+c.counts.answer,0);
+  const nav=(v,label,n,extra={},dot)=>`<div class="nav ${S.view===v&&(!extra.camp||extra.camp===S.camp)?"on":""}" data-go='${JSON.stringify({view:v,...extra})}'><span>${dot?`<i class="dot" style="background:var(${dot})"></i>`:""}${label}</span><span class="n">${n??""}</span></div>`;
+  side.innerHTML=`<div class="lights"><i></i><i></i><i></i></div>`+
+   nav("today","Today","26 min")+nav("inbox","Inbox",list().filter(m=>m.unread).length+" new")+nav("stub","Waiting on others",2,{stub:"Waiting on others"})+nav("stub","Tasks",3,{stub:"Tasks"})+nav("stub","Sent","",{stub:"Sent"})+nav("stub","Drafts",2,{stub:"Drafts"})+
+   `<h6>Campaigns</h6>`+Object.entries(CAMPS).map(([id,c])=>nav("campaign",c.name,c.counts.answer||"",{camp:id,tab:"answer"},"--campaign")).join("")+
+   `<div class="nav" data-go='{"view":"new","step":0}'><span style="color:var(--ink3)">New campaign…</span></div>`+
+   `<h6>Kaluta</h6>`+nav("stub","Teach Kaluta",5,{stub:"Teach Kaluta"})+nav("stub","Agents",1,{stub:"Agents"})+nav("stub","What Kaluta knows","",{stub:"What Kaluta knows"})+nav("stub","Routines","",{stub:"Routines"})+
+   `<h6>Labels</h6>`+["Customers","Hiring","Projects","Receipts"].map(l=>nav("stub",l,"",{stub:l})).join("");
+}
+
+/* ---------- screens ---------- */
+const V={};
+V.today=()=>{
+  const sum=a=>a.reduce((x,y)=>x+y,0),m=FIG.minutes,p=FIG.prev,d=sum(m)-sum(p.slice(0,6));
+  return `<div class="scroll"><div class="today">
+  <div class="date">Sunday, December 13</div>
+  <h2 class="big">About 26 minutes of mail today.</h2>
+  <div class="lead">9 new since yesterday evening · 4 need an answer · 5 campaign replies</div>
+  <div class="hero" data-go='{"view":"inbox","grouped":true,"sel":0}'><div><small>Next</small><h3>Triage what's new</h3><p>9 conversations · from Taylor Chen, Avery Kim and 2 others you know</p></div><span>${K("Return")}</span></div>
+  <div class="cards">
+   ${[["Replies","6 waiting on your answer · 12 min","--replies",2],["Tasks","3 for today · 6 min","--tasks",3],["Waiting on others","2 to chase · 2 min","--waiting",4],["Weekly reading","3 due today · 1 min","--reading",5]].map(c=>`<div class="wcard" data-go='{"view":"stub","stub":"${c[0]}"}'><b><i style="background:var(${c[2]})"></i>${c[0]}${K(c[3])}</b><p>${c[1]}</p></div>`).join("")}
+  </div>
+  <h4 class="sec"><span>Campaigns</span><span>${K("C")} opens the first</span></h4>
+  <div class="ccards" style="margin-bottom:28px">${Object.entries(CAMPS).map(([id,c])=>`<div class="ccard" data-go='{"view":"campaign","camp":"${id}","tab":"answer"}'>
+    <h5>${c.name}</h5><div class="aim">Day ${c.day} · ${c.outcome} of ${c.goal} ${c.outcomeName} · ${c.sent} sent</div>${funnel(c)}
+    <div class="legend"><span><b>${c.counts.answer}</b> to answer today</span>${c.followup.due?`<span class="down"><b>${c.followup.n}</b> due a follow-up</span>`:`<span>${c.counts.waiting} no answer yet</span>`}<span>${c.counts.bounced} bounced</span></div></div>`).join("")}</div>
+  <h4 class="sec"><span>This week</span><span>against last week</span></h4>
+  <div class="figs">
+   <div class="fig"><div class="l">Minutes of mail</div><div class="v">${sum(m)}</div><div class="d ${d<0?"up":"down"}">${Math.abs(d)} ${d<0?"fewer":"more"} than last week by now</div>${bars(m,p,"--accent")}</div>
+   <div class="fig"><div class="l">New and cleared</div><div class="v">${sum(FIG.cleared)} <span style="font-size:14px;color:var(--ink2)">of ${sum(FIG.fresh)}</span></div><div class="d">12 carried into this week</div>${bars(FIG.cleared,FIG.fresh,"--replies")}</div>
+   <div class="fig"><div class="l">Replies owed</div><div class="v">6</div><div class="d down">oldest is 3 days</div>${line(FIG.owed,"--warn")}</div>
+   <div class="fig"><div class="l">Kaluta's suggestion taken</div><div class="v">83%</div><div class="d">of 61 decisions · drafts sent as written 4 in 10</div>${line(FIG.taken.slice(0,5),"--accent")}</div>
+  </div>
+  <div class="legend"><span>Done today: 1 set · 9 conversations cleared</span></div>
+  </div></div>`+keys(["Return","starts what's next"],["2 3 4 5","a workflow"],["I","Inbox"],["C","campaigns"],["⌘K","go anywhere"]);
+};
+V.inbox=()=>{
+  const L=list();let out="",i=0;
+  const row=(m,ix)=>`<div class="row ${m.unread?"unread":""} ${ix===S.sel?"on":""}" data-open="${ix}"><span class="from">${m.from}</span><span class="subj">${m.subj}</span><span class="prev">${m.prev}</span>${m.camp?`<span class="chip c-camp">${CAMPS[m.camp].name}</span>`:m.chip?`<span class="chip">${m.chip}</span>`:""}${m.hint?`<span class="hint">${m.hint}</span>`:""}<span class="when">${m.when}</span></div>`;
+  if(S.grouped) for(const [g,name,color] of GROUPS){const items=L.filter(m=>m.g===g);if(!items.length)continue;
+    out+=`<div class="grp" style="color:var(${color})">${name}<span>${items.length}</span></div>`+items.map(m=>row(m,i++)).join("")}
+  else out=L.map((m,ix)=>row(m,ix)).join("");
+  return `<div class="bar"><h1>Inbox</h1><span class="sub">${L.filter(m=>m.unread).length} new · ${L.length} conversations</span><span class="sp"></span>
+   <button class="btn" data-act="group">${S.grouped?"By date":"Group by what's needed"}${K("G")}</button></div>
+   <div class="scroll">${out||`<div class="empty">That's the Inbox.</div>`}</div>`+
+   keys(["J K","move"],["Return","open"],["E","archive"],["G",S.grouped?"by date":"group"],["T","Today"]);
+};
+V.conv=()=>{
+  const L=list(),m=L[S.sel];if(!m)return V.inbox();
+  return `<div class="bar"><button class="btn" data-go='{"view":"inbox"}'>${K("Esc")} Inbox</button><span class="sub">${S.sel+1} of ${L.length}${S.grouped?" · "+GROUPS.find(g=>g[0]===m.g)[1]:""}</span><span class="sp"></span><span class="sub">${S.sel<L.length-1?`Next: ${L[S.sel+1].from}`:"Last one"}</span></div>
+  <div class="scroll"><div class="read"><h2>${m.subj}</h2><div class="meta"><b>${m.from}</b><span>to you · ${m.when}</span>${m.camp?`<span class="chip c-camp" data-go='{"view":"campaign","camp":"${m.camp}","tab":"answer"}' style="cursor:pointer">${CAMPS[m.camp].name}</span>`:""}</div>
+  ${m.body.map(p=>`<p>${p}</p>`).join("")}
+  ${m.answers.length?`<div class="suggest"><div style="color:var(--ink2);font-size:12px;margin-bottom:2px">Kaluta has ${m.answers.length===1?"an answer":m.answers.length+" answers"} ready. Each opens to edit before sending.</div>${m.answers.map((a,i)=>`<div class="a" data-act="answer">${K(i+1)}<span>${a}</span></div>`).join("")}</div>`:""}
+  <div class="acts"><button class="btn primary" data-act="answer">Reply${K("R")}</button><button class="btn" data-act="archive">Archive${K("E")}</button><button class="btn" data-act="task">Task${K("T")}</button></div>
+  </div></div>`+keys(["J K","next, previous"],["1 2 3","pick an answer"],["E","archive and go on"],["Esc","back to the list"]);
+};
+V.campaign=()=>{
+  const c=CAMPS[S.camp],k=c.counts,tabs=[["answer","To answer"],["waiting","No answer yet"],["agreed",c.outcomeName[0].toUpperCase()+c.outcomeName.slice(1)],["declined","Declined"],["bounced","Bounced"]];
+  const P=c.people.filter(p=>p.s===S.tab||(S.tab==="declined"&&p.s==="stop"));
+  return `<div class="scroll"><div class="chead"><div class="chip c-camp" style="display:inline-block;margin-bottom:6px">Campaign · day ${c.day} · ${c.kind.toLowerCase()}</div>
+   <h2>${c.name}</h2><div class="aim">${c.aim}</div>
+   <div class="nums"><div><b>${c.outcome} of ${c.goal}</b><span>${c.outcomeName}</span></div><div><b>${c.sent}</b><span>sent</span></div><div><b>${k.answer+k.agreed+k.declined+k.stop}</b><span>answered</span></div><div><b>${k.bounced}</b><span>bounced</span></div><div style="flex:1;min-width:160px;max-width:260px"><span>Answers a day</span>${bars(c.byDay,null,"--campaign")}</div></div>
+   ${funnel(c)}${legend(c)}</div>
+   ${k.answer?`<div class="banner"><span><b>${k.answer} ${k.answer===1?"reply":"replies"} to answer.</b> Kaluta has drafted each one. About ${k.answer*1} min.</span><button class="btn primary" data-act="round">Start the round${K("Return")}</button></div>`:""}
+   ${c.followup.due?`<div class="banner warn"><span><b>${c.followup.n} people have not answered in ${c.followup.days} days.</b> A follow-up on the same conversation is drafted. Anyone who answers before it goes is left out.</span><button class="btn" data-act="followup">Review the follow-up${K("F")}</button></div>`:""}
+   <div class="tabs">${tabs.map(([t,n])=>`<div class="tab ${S.tab===t?"on":""}" data-go='{"view":"campaign","tab":"${t}"}'>${n} <span style="color:var(--ink3);font-weight:400">${t==="declined"?k.declined+k.stop:k[t]}</span></div>`).join("")}</div>
+   ${P.map(p=>`<div class="row"><span class="from"><b style="font-weight:600">${p.n}</b></span><span class="subj" style="font-family:var(--font);font-size:13px;color:var(--ink2);width:150px;overflow:hidden;text-overflow:ellipsis">${p.o}</span><span class="prev">${p.said||"Sent "+c.day+" days ago"}</span><span class="chip ${STATES[p.s][1]}">${STATES[p.s][0]}</span></div>`).join("")}
+   ${P.length<({answer:k.answer,waiting:k.waiting,agreed:k.agreed,declined:k.declined+k.stop,bounced:k.bounced})[S.tab]?`<div class="empty" style="padding:16px">and ${({answer:k.answer,waiting:k.waiting,agreed:k.agreed,declined:k.declined+k.stop,bounced:k.bounced})[S.tab]-P.length} more</div>`:""}
+   </div>`+keys(["Return","start the round"],["F","follow-up"],["[ ]","switch list"],["T","Today"]);
+};
+V.round=()=>{
+  const c=CAMPS[S.camp],Q=c.people.filter(p=>p.s==="answer"||p.wasAnswer),p=Q[S.round];
+  if(!p) return `<div class="focus"><div class="inner" style="text-align:center;padding-top:150px"><h2 style="font:600 30px/1.2 var(--display)">That's the round.</h2><p style="color:var(--ink2);margin:8px 0 22px;font-size:15px">${S.roundDone} answered · ${c.outcome} of ${c.goal} ${c.outcomeName} · ${c.counts.waiting} still to hear from</p><button class="btn primary" data-go='{"view":"campaign","tab":"waiting"}'>Back to the campaign${K("Return")}</button></div></div>`;
+  return `<div class="focus"><div class="inner"><div class="count"><span><span class="chip c-camp">${c.name}</span> &nbsp;${S.round+1} of ${Q.length}</span><span>${K("Esc")} leave; your place is kept</span></div>
+   <h2 style="font:600 22px/1.2 var(--display)">${p.n} <span style="color:var(--ink2);font-weight:400;font-size:15px">· ${p.o}</span></h2>
+   <div class="quote"><p>${p.said}</p></div>
+   <div style="color:var(--accent);font-size:12px;margin-bottom:6px">Kaluta's draft · ${p.why}</div>
+   <textarea class="field" id="draft">${p.draft}</textarea>
+   <div class="acts"><button class="btn primary" data-act="rsend">Send and next${K("⌘ Return")}</button><button class="btn" data-act="rskip">Skip for now${K("S")}</button><button class="btn" data-act="rtell">Tell Kaluta what to say${K("/")}</button></div>
+   <div style="margin-top:18px;color:var(--ink2);font-size:12px">Marks ${p.n.split(" ")[0]} as: <span class="chip ${p.why.startsWith("Asked")?"":"c-done"}">${p.why.startsWith("Asked")?"Asked to stop":p.why.startsWith("Declined")?"Declined":p.why.startsWith("A")?"To answer again":"Agreed"}</span> · ${K("M")} change</div>
+   </div></div>`;
+};
+V.new=()=>{
+  const steps=["Aim","People","Message","Review five","Send the rest"],s=S.step;
+  const head=`<div class="bar"><h1>New campaign</h1><span class="sp"></span><button class="btn" data-go='{"view":"today"}'>Cancel${K("Esc")}</button></div><div class="steps">${steps.map((x,i)=>i===s?`<b>${i+1}. ${x}</b>`:`<span>${i+1}. ${x}</span>`).join("<span>›</span>")}</div>`;
+  const next=(label,dis)=>`<div class="acts"><button class="btn" ${s?"":"disabled"} data-act="back">Back</button><button class="btn primary" data-act="next" ${dis?"disabled":""}>${label}${K("⌘ Return")}</button></div>`;
+  const body=[
+   ()=>`<h2>What is it for?</h2><div class="help">Say it as you would to a colleague. Kaluta uses it to find people, to write, and to know when you are done.</div>
+     <textarea class="field" style="min-height:90px">Invite customers who joined this year to the January workshop. I'd like twenty to say yes.</textarea>
+     <div class="excl"><span>Counts as done when</span><b>20 people say yes</b></div><div class="excl"><span>Each email is</span><b>a new conversation, from you</b></div>${next("Find the people")}`,
+   ()=>`<h2>64 people, 9 left out.</h2><div class="help">From <span class="merge">label:Customers after:2026-01</span> and your contacts. Change the search, paste a list, or strike anyone out.</div>
+     ${[["Already in a conversation with you this week","4"],["Answered “please stop” to an earlier campaign","2"],["The same person at two addresses","2"],["Your own colleagues","1"]].map(e=>`<div class="excl"><span>${e[0]}</span><b>${e[1]} left out · show</b></div>`).join("")}
+     <div style="margin:14px 0 4px;color:var(--ink2);font-size:12px">Going to</div>
+     ${["Priya Nair · Northfield Logistics · last wrote Nov 30","Daniel Osei · Brightwater Health · last wrote Oct 12","Hana Sato · Lumen Works · never wrote back"].map(x=>`<div class="excl"><span>${x}</span><b>strike out</b></div>`).join("")}<div class="excl"><span>and 61 more</span><b>show all</b></div>${next("Write the message")}`,
+   ()=>`<h2>One message, a line for each person.</h2><div class="help">Written with your writing guide. The marked parts are filled in per person; where Kaluta knows nothing, the line is left out, never guessed.</div>
+     <input class="field" value="A workshop in January: would you come?">
+     <div class="field" style="font-family:var(--display);font-size:15px;line-height:1.6">Hi <span class="merge">first name</span>,<br><br><span class="merge">a line about them, from your mail and what Kaluta knows</span><br><br>We're running a half-day workshop on January 21 for teams who joined this year. Would you come? A yes or no is all I need for now.<br><br>Jo</div>
+     <div class="excl"><span>A follow-up to anyone who hasn't answered</span><b>after 4 working days, on the same conversation</b></div><div class="excl"><span>Stops for a person when</span><b>they answer, bounce, or ask to stop</b></div>${next("Draft five to review")}`,
+   ()=>`<h2>Read five before any go.</h2><div class="help">These five are real drafts, each open to edit. What you change here is applied to the rest: say it once.</div>
+     ${[["Priya Nair","You asked about batch exports in November; we'll cover them."],["Daniel Osei","It would be good to see Brightwater's rollout in the room."],["Hana Sato","(no line: nothing known worth saying)"],["Ben Abara","Thanks again for the notes on onboarding in the autumn."],["Ines Duarte","You said January was quieter for your team."]].map((r,i)=>`<div class="row" style="padding-left:0;padding-right:0"><span class="from">${K(i+1)} ${r[0]}</span><span class="prev" style="font-family:var(--display);font-size:14px;color:${r[1][0]==="("?"var(--ink3)":"var(--ink)"}">${r[1]}</span><span class="hint">open</span></div>`).join("")}
+     <input class="field" style="margin-top:14px" placeholder="Tell Kaluta a rule for every draft, for example: don't offer a call">${next("These are right")}`,
+   ()=>`<h2>${S.sending?"Sending.":"Send the other 59?"}</h2><div class="help">${S.sending?"You can leave; it carries on, and stops by itself if the mail service says no.":"They go one at a time from your own mailbox, spaced out, on weekdays between 9 and 5. Each is checked against Sent first, so nobody gets two."}</div>
+     ${S.sending?`<div class="prog"><i style="width:${S.sending}%"></i></div><div class="legend"><span><b>${Math.round(59*S.sending/100)+5}</b> of 64 sent</span><span>0 failed</span><span>finishes about 3:40 PM</span></div>
+       <div class="banner warn" style="margin:18px 0 0"><span>If a send fails, it stops here and says why. <b>Resume</b> picks up at the next person; nothing is sent twice.</span></div>`
+      :`<div class="excl"><span>5 reviewed</span><b>send now</b></div><div class="excl"><span>59 not opened</span><b>about one a minute, finishing around 3:40 PM</b></div><div class="excl"><span>Undo</span><b>stops what has not gone; what has gone has gone</b></div>`}
+     <div class="acts">${S.sending?`<button class="btn primary" data-go='{"view":"today"}'>Done</button><button class="btn" data-act="pause">Pause</button>`:`<button class="btn" data-act="back">Back</button><button class="btn primary" data-act="sendall">Send 64${K("⌘ Return")}</button><button class="btn" data-act="five">Send only the five</button>`}</div>`,
+  ][s]();
+  return head+`<div class="scroll"><div class="form">${body}</div></div>`;
+};
+V.stub=()=>`<div class="bar"><h1>${S.stub}</h1></div><div class="scroll"><div class="empty">${S.stub} is as it is today, in this same column.<br>Not drawn in this prototype.</div></div>`+keys(["T","Today"],["I","Inbox"]);
+
+/* ---------- render and input ---------- */
+function render(){
+  win.classList.toggle("nosidebar",win.dataset.w==="820"||S.view==="round");
+  renderSide();col.innerHTML=(V[S.view]||V.today)();
+  const on=$(".row.on",col);if(on)on.scrollIntoView({block:"nearest"});
+}
+function act(a){
+  const L=list(),m=L[S.sel],c=CAMPS[S.camp];
+  if(a==="group"){const id=m?.id;S.grouped=!S.grouped;S.sel=Math.max(0,list().findIndex(x=>x.id===id));go("inbox")}
+  else if(a==="archive"&&m){m.gone=1;const was=S.sel;S.sel=Math.min(S.sel,list().length-1);notice(`Archived “${m.subj}”`,()=>{m.gone=0;S.sel=was});render()}
+  else if(a==="answer"&&m){notice("The answer opens here to edit, then Send. Not drawn.")}
+  else if(a==="task"&&m){notice("Made a task for today",()=>{})}
+  else if(a==="round"){S.round=0;S.roundDone=0;c.people.forEach(p=>p.wasAnswer=p.s==="answer");go("round")}
+  else if(a==="rsend"){const Q=c.people.filter(p=>p.wasAnswer),p=Q[S.round];if(!p)return;
+    const to=p.why.startsWith("Asked")?"stop":p.why.startsWith("Declined")?"declined":p.why.startsWith("A")?"waiting":"agreed";
+    c.counts.answer--;c.counts[to]++;p.s=to;if(to==="agreed")c.outcome++;S.roundDone++;S.round++;notice(`Sent to ${p.n}`,null);go("round")}
+  else if(a==="rskip"){S.round++;go("round")}
+  else if(a==="rtell"){notice("A line to tell Kaluta what to say; it rewrites the draft. Not drawn.")}
+  else if(a==="followup"){notice(`The follow-up to ${c.followup.n} people opens as step 4 does: read five, then send the rest. Not drawn.`)}
+  else if(a==="next"){S.step=Math.min(4,S.step+1);S.sending=0;go("new")}
+  else if(a==="back"){S.step=Math.max(0,S.step-1);go("new")}
+  else if(a==="sendall"){S.sending=8;render();clearInterval(act.t);act.t=setInterval(()=>{S.sending=Math.min(100,S.sending+4);if(S.view==="new")render();if(S.sending>=100)clearInterval(act.t)},700)}
+  else if(a==="five"){notice("Five sent. The other 59 wait as drafts in the campaign.");go("today")}
+  else if(a==="pause"){clearInterval(act.t);notice("Paused at the next person. Resume from the campaign.")}
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-go],[data-act],[data-open],.top button,.pal .it");if(!t)return;
+  if(t.dataset.go)go(JSON.parse(t.dataset.go).view,JSON.parse(t.dataset.go));
+  else if(t.dataset.act)act(t.dataset.act);
+  else if(t.dataset.open!=null)go("conv",{sel:+t.dataset.open});
+  else if(t.dataset.g)setOpt(t.dataset.g,t.dataset.v);
+  else if(t.classList.contains("it")){closePal();go(...JSON.parse(t.dataset.to))}
+});
+const PLACES=[["Today",["today"]],["Inbox",["inbox"]],["Inbox, grouped by what's needed",["inbox",{grouped:true}]],...Object.entries(CAMPS).map(([id,c])=>["Campaign: "+c.name,["campaign",{camp:id,tab:"answer"}]]),["New campaign…",["new",{step:0}]],["Waiting on others",["stub",{stub:"Waiting on others"}]],["Tasks",["stub",{stub:"Tasks"}]],["What Kaluta knows",["stub",{stub:"What Kaluta knows"}]]];
+let palSel=0;
+function drawPal(){const q=$("#palq").value.toLowerCase(),items=PLACES.filter(p=>p[0].toLowerCase().includes(q));palSel=Math.min(palSel,Math.max(0,items.length-1));
+  $("#pall").innerHTML=items.map((p,i)=>`<div class="it ${i===palSel?"on":""}" data-to='${JSON.stringify(p[1])}'><span>${p[0]}</span></div>`).join("");return items}
+function openPal(){$("#pal").classList.add("show");$("#palq").value="";palSel=0;drawPal();$("#palq").focus()}
+function closePal(){$("#pal").classList.remove("show")}
+$("#palq").addEventListener("input",drawPal);
+document.addEventListener("keydown",e=>{
+  const k=e.key,L=list(),typing=/TEXTAREA|INPUT/.test(e.target.tagName);
+  if($("#pal").classList.contains("show")){const items=drawPal();
+    if(k==="Escape")closePal();else if(k==="ArrowDown"){palSel=Math.min(items.length-1,palSel+1);drawPal()}else if(k==="ArrowUp"){palSel=Math.max(0,palSel-1);drawPal()}
+    else if(k==="Enter"&&items[palSel]){closePal();go(...items[palSel][1])}
+    if(["Escape","ArrowDown","ArrowUp","Enter"].includes(k))e.preventDefault();return}
+  if((e.metaKey||e.ctrlKey)&&k.toLowerCase()==="k"){e.preventDefault();return openPal()}
+  if((e.metaKey||e.ctrlKey)&&k==="Enter"){e.preventDefault();return act(S.view==="round"?"rsend":S.view==="new"?(S.step===4?"sendall":"next"):"")}
+  if(typing){if(k==="Escape")e.target.blur();return}
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const lk=k.toLowerCase();
+  if(k==="/"){e.preventDefault();return S.view==="round"?act("rtell"):openPal()}
+  if(lk==="z"&&S.undo){S.undo();S.undo=null;$("#notice").classList.remove("show");return render()}
+  if(S.view==="round"){if(k==="Escape")go("campaign");else if(lk==="s")act("rskip");else if(k==="Enter"&&!CAMPS[S.camp].people.filter(p=>p.wasAnswer)[S.round])go("campaign",{tab:"waiting"});return}
+  if(S.view==="new"){if(k==="Escape")go("today");return}
+  if(lk==="t"&&S.view!=="conv")return go("today");
+  if(lk==="i")return go("inbox");
+  if(lk==="c")return go("campaign",{camp:Object.keys(CAMPS)[0],tab:"answer"});
+  if(S.view==="today"){if(k==="Enter")go("inbox",{grouped:true,sel:0});else if("2345".includes(k))go("stub",{stub:["Replies","Tasks","Waiting on others","Weekly reading"][k-2]})}
+  else if(S.view==="inbox"||S.view==="conv"){
+    if(lk==="j"||k==="ArrowDown"){S.sel=Math.min(L.length-1,S.sel+1);go(S.view)}
+    else if(lk==="k"||k==="ArrowUp"){S.sel=Math.max(0,S.sel-1);go(S.view)}
+    else if(k==="Enter"&&S.view==="inbox")go("conv");
+    else if(k==="Escape"&&S.view==="conv")go("inbox");
+    else if(lk==="e")act("archive");else if(lk==="g"&&S.view==="inbox")act("group");
+    else if(S.view==="conv"&&(lk==="r"||"123".includes(k)))act("answer");else if(S.view==="conv"&&lk==="t")act("task")}
+  else if(S.view==="campaign"){const tabs=["answer","waiting","agreed","declined","bounced"],i=tabs.indexOf(S.tab);
+    if(k==="Enter"&&CAMPS[S.camp].counts.answer)act("round");else if(lk==="f")act("followup");
+    else if(k==="]")go("campaign",{tab:tabs[Math.min(4,i+1)]});else if(k==="[")go("campaign",{tab:tabs[Math.max(0,i-1)]})}
+});
+function setOpt(g,v){
+  if(g==="look")document.documentElement.dataset.look=v;
+  if(g==="theme")document.documentElement.dataset.theme=v;
+  if(g==="width"){win.dataset.w=v;win.style.maxWidth=v+"px"}
+  document.querySelectorAll(`.top button[data-g=${g}]`).forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));
+  render();
+}
+function fromHash(){const p=location.hash.slice(1).split("/");if(!p[0])return;
+  if(p[0]==="campaign"&&CAMPS[p[1]])Object.assign(S,{view:"campaign",camp:p[1],tab:p[2]||"answer"});
+  else if(p[0]==="conv"){S.view="conv";S.sel=Math.max(0,list().findIndex(m=>m.id==p[1]))}
+  else if(p[0]==="new")Object.assign(S,{view:"new",step:+p[1]||0});
+  else if(p[0]==="inbox")Object.assign(S,{view:"inbox",grouped:p[1]==="grouped"});
+  else if(p[0]==="round"&&CAMPS[p[1]]){S.camp=p[1];CAMPS[p[1]].people.forEach(x=>x.wasAnswer=x.s==="answer");S.view="round"}
+  else if(V[p[0]]&&p[0]!=="stub")S.view=p[0];}
+const q=new URLSearchParams(location.search);
+fromHash();
+addEventListener("hashchange",()=>{fromHash();render()});
+setOpt("look",q.get("look")||"paper");
+setOpt("theme",q.get("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));
+setOpt("width",q.get("width")||"1200");
+</script>
+</body></html>
