@@ -5445,6 +5445,24 @@ user asked.
   the workflow after 3 days. An answer takes the label off and the item
   off the list, and the rail says so ("Answered this morning · off the
   list").
+- *(Amended 2026-12-14, design review 2026-12, `oagc-knhd`, `oagc-u83j`,
+  `oagc-1vz0`.)* **What an answer is.** A message from someone else,
+  since the one waited on, that is in the conversation; or that replies
+  to it from another conversation (the mail service threaded it apart);
+  or that comes from one of the people asked, by any of their addresses
+  (§14.16), under the same subject. **A delivery failure is not an
+  answer, and neither is an automatic reply** (away, out of office):
+  told by sender and subject, since headers are not kept. The wait goes
+  on; a failure is said on the item ("A delivery failure came back") and
+  in the rail ("Bounced · 9 days"). **Whom a wait is on.** Everyone the
+  message asked: To and Bcc (Cc when there is nobody else), without the
+  user and no-reply addresses, named "Ana, Ben and 3 others"; a message
+  sent only on Bcc is checked too. When a message went to more than one
+  person and some were on Bcc, none sees another's answer, so **each is
+  waited on**: the wait ends when all have answered, stays in the
+  workflow until then, and names those still to answer and who has
+  ("Ana and Ben answered"). People who can all see an answer (To and Cc
+  only) are waited on together, and one answer ends the wait, as before.
 - The check reads ten messages per prompt (up to 100 a day), looking
   back 14 days the first time; "to a person" means at least one
   recipient that is not a no-reply address. It reads only what was sent

@@ -423,8 +423,17 @@ struct WorkflowTests {
     @Test func aWaitSaysHowLongAndHowItEnded() {
         let now = Date(timeIntervalSince1970: 1_791_000_000)
         let since = Calendar.current.date(byAdding: .day, value: -9, to: now)!
-        let wait = WaitingInfo(threadId: "t", who: "Hayden", since: Int64(since.timeIntervalSince1970 * 1000),
+        let wait = WaitingInfo(threadId: "t", who: "Hayden", answeredBy: [], bounced: false,
+                               since: Int64(since.timeIntervalSince1970 * 1000),
                                reason: "", nudges: [], state: "waiting")
+        // A delivery failure is said, and who has answered of several.
+        var back = wait
+        back.bounced = true
+        back.answeredBy = ["Ana", "Ben"]
+        #expect(WaitingLine.standing(wait) == nil)
+        #expect(WaitingLine.standing(back) == "A delivery failure came back · Ana and Ben answered")
+        #expect(WorkflowRail.detail(back, WorkflowItem(key: "thread:t", threadId: "t", taskId: nil, decision: nil), now: now)
+                == "Bounced · 9 days")
         #expect(WaitingLine.waited(wait, now: now) == "9 days")
         let item = { (d: String?) in WorkflowItem(key: "thread:t", threadId: "t", taskId: nil, decision: d) }
         #expect(WorkflowRail.detail(wait, item(nil), now: now) == "9 days")
