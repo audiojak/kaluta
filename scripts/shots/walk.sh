@@ -2,7 +2,7 @@
 # Runs on the build Mac, in the copied tree (scripts/remote-shots.sh walk).
 # Drives the workflow demo by keys and pictures it as it goes. stdin is
 # the script, one step a line; $1 is where the pictures go. The whole
-# script runs once per appearance in $APPEARANCES.
+# script runs in light only; dark pictures come from snap.
 #
 #   launch [extra app arguments]   start the demo (fake agents, throwaway data)
 #   wait SECONDS
@@ -50,6 +50,10 @@ trap stop EXIT
 front() { "$K" windows "$PID" </dev/null | head -1 | cut -d' ' -f1; }
 
 for AP in $APPEARANCES; do
+  # The app takes its appearance from the system outside snapshot mode
+  # (-AppleInterfaceStyle is not honoured), and this script does not
+  # change the build Mac's own setting. Dark pictures come from snap.
+  if [[ "$AP" == dark ]]; then echo "walk: dark is not available in walk mode; skipped" >&2; continue; fi
   while IFS= read -r line; do
     set -- $line
     step="${1:-}"; shift || true
@@ -58,7 +62,7 @@ for AP in $APPEARANCES; do
       launch)
         guard
         DATA="$(mktemp -d -t kaluta-walk)"
-        style=(); [[ "$AP" == dark ]] && style=(-AppleInterfaceStyle Dark)
+        style=()
         "$OURS" -KalutaDataDirectory "$DATA" -KalutaDemo YES -KalutaFakeAgents YES \
           -KalutaDemoWorkflows YES -ApplePersistenceIgnoreState YES \
           -KalutaDemoArrivalSeconds 3600 ${style[@]+"${style[@]}"} "$@" \

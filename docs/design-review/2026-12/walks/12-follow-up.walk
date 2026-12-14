@@ -1,0 +1,43 @@
+# Job 12: four days later, write again to those who have not answered.
+# The demo's waiting check runs in the background after launch, so the
+# walk waits on the Dashboard for it before opening Waiting on others.
+launch
+wait 3
+key esc
+wait 1
+shot 01-dashboard-at-launch
+wait 45
+shot 02-dashboard-after-check
+key 4
+wait 2
+shot 03-waiting
+key return
+wait 2
+shot 04-nudges
+key 1
+wait 2
+shot 05-nudge-email
+key cmd+return
+wait 2
+shot 06-next
+key esc
+wait 1
+key m
+wait 1
+key /
+type label:Waiting
+key return
+wait 1
+shot 07-label-waiting
+key tab
+key tab
+key cmd+a
+wait 1
+shot 08-all-selected
+key r
+wait 1
+shotall 09-r-with-many
+key cmd+3
+wait 1
+shot 10-sent
+quit
