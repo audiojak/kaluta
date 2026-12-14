@@ -96,7 +96,7 @@ supersedes its layout recommendation and keeps its design direction.
 
 | | |
 |---|---|
-| Every screen | [atlas.html](atlas.html): 97 screens in light, 76 in dark |
+| Every screen | [atlas.html](atlas.html): 99 screens in light, 86 in dark |
 | Jobs in today's app | [01 morning](01-morning.md) · [02 triage](02-triage.md) · [03 replies](03-replies.md) · [04 find](04-find.md) · [05 compose](05-compose.md) · [06 tasks](06-tasks.md) · [07 waiting](07-waiting.md) · [08 knowledge](08-knowledge.md) · [09 rules](09-rules.md) · [10 leave and return](10-leave-return.md) |
 | Campaign jobs in today's app | [11 send to many](11-send-to-many.md) · [12 follow up](12-follow-up.md) · [13 batch replies](13-batch-replies.md) · [14 how is it going](14-how-is-it-going.md) · [the gaps](campaign-gaps.md) |
 | What others do | [references.md](references.md) (products by kind, not name) |
