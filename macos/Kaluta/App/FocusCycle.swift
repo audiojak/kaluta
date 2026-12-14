@@ -58,11 +58,33 @@ final class FocusCycle {
         return region(of: window.firstResponder)
     }
 
+    /// Whether a key pressed in the search field goes to the results: ↓,
+    /// Return or Enter with nothing held (design review 2026-12, J04-1:
+    /// from the field no obvious key reached what was found).
+    static func leavesSearch(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
+        [125, 36, 76].contains(keyCode) && modifiers.intersection([.command, .control, .option, .shift]).isEmpty
+    }
+
+    /// `event` is such a key, with the keyboard in the search field of a
+    /// window of ours and no sheet up.
+    private func leavesSearch(_ event: NSEvent) -> Bool {
+        guard Self.leavesSearch(keyCode: event.keyCode, modifiers: event.modifierFlags),
+              let window = event.window, window.attachedSheet == nil,
+              window === (listView?.window ?? sidebarView?.window) else { return false }
+        return region(of: window.firstResponder) == .search
+    }
+
     func start(model: AppModel) {
         stop()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak model] event in
             nonisolated(unsafe) let pressed = event
             let taken = MainActor.assumeIsolated {
+                // While tags are offered under the field, the keys are theirs.
+                if let self, let model, self.leavesSearch(pressed),
+                   TagCompletion.groups(for: model.searchText, tags: model.contacts.tags).isEmpty {
+                    self.move(to: .list, model: model)
+                    return true
+                }
                 guard let self, let model, let from = self.takes(pressed) else { return false }
                 let backwards = !pressed.modifierFlags.intersection([.option, .shift]).isEmpty
                 self.move(to: Self.next(from: from, backwards: backwards, readerShown: model.readerShown), model: model)

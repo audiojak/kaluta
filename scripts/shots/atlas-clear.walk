@@ -1,0 +1,56 @@
+# The Dashboard and each workflow with the launch dialog dismissed.
+launch
+wait 4
+key esc
+wait 1
+shot dashboard-clear
+size 1200 1500
+shot dashboard-clear-tall
+size 820 760
+shot dashboard-clear-820
+size 1600 1000
+shot dashboard-clear-1600
+key m
+wait 1
+shot mail-1600
+size 820 760
+shot mail-820
+size 1200 760
+key esc
+wait 1
+key return
+wait 2
+shot wf-triage-clear
+key esc
+wait 1
+key 2
+wait 2
+shot wf-replies-clear
+key esc
+wait 1
+key 3
+wait 2
+shot wf-tasks-clear
+key esc
+wait 1
+key 4
+wait 2
+shot wf-waiting-clear
+key esc
+wait 1
+key 5
+wait 2
+shot wf-reading-clear
+key esc
+wait 1
+key 6
+wait 2
+shot wf-agents-clear
+key esc
+wait 1
+key 7
+wait 2
+shot wf-teach-clear
+key esc
+wait 1
+quit

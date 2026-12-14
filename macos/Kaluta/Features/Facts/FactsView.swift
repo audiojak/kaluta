@@ -128,7 +128,8 @@ struct FactDetail: View {
                 }
                 HStack(spacing: Space.m) {
                     Button("Edit…") { onEdit(fact) }
-                        .hoverHelp("Change the label, value, category or date")
+                        .keyboardShortcut(.defaultAction)
+                        .hoverHelp("Change the label, value, category or date (Return)")
                     if store.scope == .account {
                         Button(fact.scope == .account ? "Make Global" : "Make This Account's Only") {
                             Task { await model.moveFact(fact) }

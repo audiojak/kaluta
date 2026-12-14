@@ -1,0 +1,55 @@
+# Job 3: answer what needs a reply, in Replies and from the mail window.
+# Run: scripts/remote-shots.sh walk docs/design-review/2026-12/walks/03-replies.walk docs/design-review/2026-12/img/03
+launch
+wait 3
+key esc
+wait 1
+key 2
+wait 2
+shot 01-first
+key return
+wait 1
+shot 02-say
+key 1
+wait 2
+shot 03-final
+key cmd+return
+wait 2
+shot 04-sent
+key cmd+z
+wait 2
+shot 05-undo
+key s
+key return
+wait 1
+type Thursday works, 2pm?
+wait 1
+shot 06-typed
+key cmd+g
+wait 2
+shot 07-generated
+key cmd+return
+wait 2
+shot 08-next
+quit
+# The same reply from the mail window.
+launch
+wait 3
+key esc
+key m
+wait 2
+key j
+key j
+key j
+key j
+wait 1
+shot 09-mail-selected
+key r
+wait 2
+type Thanks, these are useful.
+wait 1
+shot 10-composer
+key cmd+shift+return
+wait 2
+shot 11-mail-after
+quit

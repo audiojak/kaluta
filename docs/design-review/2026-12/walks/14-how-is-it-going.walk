@@ -1,0 +1,37 @@
+# Job 14: say how a campaign is going: who answered, who bounced, what
+# is owed. Every place a figure could be looked for.
+launch
+wait 3
+key esc
+wait 45
+size 1200 1000
+shot 01-dashboard
+key m
+wait 1
+shot 02-mail-sidebar
+size 1200 760
+key /
+type label:Waiting
+key return
+wait 1
+shot 03-label-waiting
+key /
+key cmd+a
+type from:mailer-daemon
+key return
+wait 1
+shot 04-no-bounces
+key cmd+3
+wait 1
+shot 05-sent
+key cmd+k
+type Go to Contacts
+key return
+wait 2
+shot 06-contacts
+key cmd+k
+type How many people have answered the pilot proposal?
+key return
+wait 4
+shot 07-ask-kaluta
+quit

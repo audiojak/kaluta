@@ -1,0 +1,2 @@
+2026-12-13 18:53:59.760 Kaluta[66546:63619439] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/db/vk8dvg450y369k5_7_yzb7t40000gn/T/org.kaluta.Kaluta.dev.savedState
+snapshot state: open(accountID: "demo") rows=150 agent=false/0/2

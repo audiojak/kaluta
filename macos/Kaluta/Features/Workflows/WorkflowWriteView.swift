@@ -12,6 +12,8 @@ struct WorkflowWriteView: View {
     /// The cursor in *What do you want to say?*: Return puts a new line there.
     @State private var sayCursor: TextSelection?
     @FocusState private var textFocused: Bool
+    /// *Tell Kaluta what to change…*, under the email.
+    @FocusState private var changeFocused: Bool
     @FocusState private var toFocused: Bool
     /// Which of the names offered ↑ and ↓ or Tab have reached; Return takes it.
     @State private var pick = 0
@@ -96,6 +98,12 @@ struct WorkflowWriteView: View {
                 if !writer.forwarding, writer.step == .say || writer.step == .final {
                     Button("Add Cc") { perform(.addCc) } // no-help: hidden
                         .keyboardShortcut("c", modifiers: [.command, .shift])
+                        .hidden()
+                }
+                // ⌘/ from inside the email: to *Tell Kaluta what to change…*.
+                if writer.step == .final, model.agent.isProviderReady {
+                    Button("Tell Kaluta what to change") { perform(.tellChange) } // no-help: hidden
+                        .keyboardShortcut("/", modifiers: .command)
                         .hidden()
                 }
                 if writer.step == .final {
@@ -542,6 +550,18 @@ struct WorkflowWriteView: View {
                 .background(Tone.workflowSurface, in: RoundedRectangle(cornerRadius: Radius.panel))
                 .focused($textFocused)
                 .accessibilityLabel("The email that will be sent")
+                // Tab leaves the email for *Tell Kaluta what to change…*:
+                // what is typed after Tab is an instruction, never part of
+                // the email (design review 2026-12, J13-1).
+                .onKeyPress(keys: [.tab], phases: .down) { press in
+                    guard press.modifiers.isEmpty, model.agent.isProviderReady else { return .ignored }
+                    perform(.tellChange)
+                    return .handled
+                }
+                .onChange(of: writer.changeAsked) {
+                    textFocused = false
+                    changeFocused = true
+                }
             // Under the email, its width: a file to go with it, quick changes,
             // and what else to change (Return asks).
             HStack(spacing: Space.s) {
@@ -558,7 +578,17 @@ struct WorkflowWriteView: View {
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { revise(writer.field) }
                         .frame(maxWidth: .infinity)
+                        .focused($changeFocused)
                         .accessibilityLabel("Tell Kaluta what to change")
+                        .hoverHelp("Tell Kaluta what to change (⌘/, or Tab from the email); Return asks")
+                        // ⇧Tab: back to the email.
+                        .onKeyPress(keys: [.tab, Self.backtab], phases: .down) { press in
+                            guard press.key == Self.backtab || press.modifiers.contains(.shift) else { return .ignored }
+                            changeFocused = false
+                            textFocused = true
+                            return .handled
+                        }
+                    Keycap(key: "⌘/")
                 }
             }
             .buttonStyle(.bordered)

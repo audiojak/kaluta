@@ -19,6 +19,49 @@ const DAY_MS: i64 = 86_400_000;
 pub(crate) const AUTOMATED: [&str; 6] =
     ["noreply", "no-reply", "donotreply", "do-not-reply", "notifications", "mailer-daemon"];
 
+/// Who sends delivery failures.
+const BOUNCERS: [&str; 2] = ["mailer-daemon@", "postmaster@"];
+/// How the subject of a delivery failure begins (lower case).
+const BOUNCE_SUBJECTS: [&str; 9] = [
+    "undeliverable",
+    "undelivered mail",
+    "delivery status notification",
+    "mail delivery failed",
+    "mail delivery subsystem",
+    "delivery failure",
+    "failure notice",
+    "returned mail",
+    "message not delivered",
+];
+/// How the subject of an automatic reply begins (lower case).
+const AUTOMATIC_SUBJECTS: [&str; 7] =
+    ["automatic reply", "auto-reply", "autoreply", "auto reply", "auto:", "out of office", "out of the office"];
+
+/// A delivery failure: from the mail system, or with one of its subjects.
+/// Told by sender and subject, since headers are not kept.
+pub fn is_bounce(from_email: &str, subject: &str) -> bool {
+    let (from, subject) = (from_email.to_lowercase(), subject.trim().to_lowercase());
+    BOUNCERS.iter().any(|b| from.starts_with(b)) || BOUNCE_SUBJECTS.iter().any(|s| subject.starts_with(s))
+}
+
+/// An automatic reply (away, out of office): never an answer.
+pub fn is_automatic_reply(subject: &str) -> bool {
+    let subject = subject.trim().to_lowercase();
+    AUTOMATIC_SUBJECTS.iter().any(|s| subject.starts_with(s))
+}
+
+/// A subject without its reply and forward marks, lower case, to compare.
+fn bare_subject(subject: &str) -> String {
+    let mut s = subject.trim().to_lowercase();
+    loop {
+        let rest = ["re:", "fwd:", "fw:", "aw:", "sv:", "tr:"].iter().find_map(|p| s.strip_prefix(p));
+        match rest {
+            Some(rest) => s = rest.trim_start().to_owned(),
+            None => return s,
+        }
+    }
+}
+
 /// A sent message the check has not read: the user wrote last.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unchecked {
@@ -28,8 +71,8 @@ pub struct Unchecked {
 }
 
 /// The conversations whose latest message is the user's, sent from `since`
-/// up to (not including) `before` to at least one person (not a no-reply
-/// address), that the check has not read, oldest first.
+/// up to (not including) `before` to at least one person (To, Cc or Bcc;
+/// not a no-reply address), that the check has not read, oldest first.
 pub fn unchecked(conn: &Connection, since: Millis, before: Millis, limit: usize) -> StoreResult<Vec<Unchecked>> {
     let mut stmt = conn.prepare_cached(
         "SELECT m.id, m.gmail_id, t.gmail_id, m.internal_date
@@ -41,7 +84,7 @@ pub fn unchecked(conn: &Connection, since: Millis, before: Millis, limit: usize)
           ORDER BY m.internal_date, m.id",
     )?;
     let mut people =
-        conn.prepare_cached("SELECT email FROM participants WHERE message_id = ?1 AND role IN ('to', 'cc')")?;
+        conn.prepare_cached("SELECT email FROM participants WHERE message_id = ?1 AND role IN ('to', 'cc', 'bcc')")?;
     let mut out = Vec::new();
     let mut rows = stmt.query(params![since, before])?;
     while let Some(r) = rows.next()? {
@@ -156,37 +199,207 @@ pub fn get(conn: &Connection, thread_id: &str) -> StoreResult<Option<WaitingRow>
     Ok(conn.query_row(&format!("SELECT {COLUMNS} FROM waiting WHERE thread_id = ?1"), [thread_id], row).optional()?)
 }
 
-/// The workflow's set: waiting at least `days`, not hidden until later,
-/// and still unanswered (the user's message is still the latest), the
-/// longest first.
-pub fn due(conn: &Connection, now: Millis, days: i64) -> StoreResult<Vec<WaitingRow>> {
-    let mut stmt = conn.prepare_cached(&format!(
-        "SELECT {} FROM waiting w
-           JOIN threads t ON t.gmail_id = w.thread_id
-           JOIN messages m ON m.id = (SELECT id FROM messages WHERE thread_id = t.id AND is_draft = 0
-                                       ORDER BY internal_date DESC, id DESC LIMIT 1)
-          WHERE w.state = 'waiting' AND w.since <= ?1 AND (w.until IS NULL OR w.until <= ?2)
-            AND m.is_sent_by_me = 1
-          ORDER BY w.since, w.thread_id",
-        COLUMNS.split(", ").map(|c| format!("w.{c}")).collect::<Vec<_>>().join(", ")
-    ))?;
-    let rows = stmt.query_map(params![now - days * DAY_MS, now], row)?;
+/// Someone a sent message asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    pub email: String,
+    /// Their name, else their address.
+    pub name: String,
+}
+
+/// How a wait stands: whom the message asked, who has answered since, and
+/// whether a delivery failure came back.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Standing {
+    /// The people asked: To and Bcc (Cc when there is nobody else), without
+    /// the user and addresses that never answer.
+    pub asked: Vec<Asked>,
+    /// Those of `asked` who have answered, by any route.
+    pub answered: Vec<Asked>,
+    /// Someone has answered: one of `asked`, or anyone in the conversation.
+    pub any_answer: bool,
+    /// Each person is waited on by themselves: the message went to more
+    /// than one person and some were on Bcc, so none sees another's answer.
+    pub each: bool,
+    /// A delivery failure came back since the message was sent.
+    pub bounced: bool,
+    /// The newest message in the conversation that is not automatic is the
+    /// user's own.
+    pub user_wrote_last: bool,
+}
+
+impl Standing {
+    /// Those asked who have not answered.
+    pub fn pending(&self) -> Vec<Asked> {
+        self.asked.iter().filter(|a| !self.answered.contains(a)).cloned().collect()
+    }
+
+    /// The wait is over: everyone has answered when each is waited on by
+    /// themselves, else anyone has.
+    pub fn ended(&self) -> bool {
+        if self.each { !self.asked.is_empty() && self.pending().is_empty() } else { self.any_answer }
+    }
+
+    /// Whom the wait is still on, to read: "Ana", "Ana and Ben", "Ana, Ben
+    /// and 3 others".
+    pub fn who(&self) -> Option<String> {
+        let pending = if self.each { self.pending() } else { self.asked.clone() };
+        let names: Vec<&str> = pending.iter().map(|a| a.name.as_str()).collect();
+        match names.as_slice() {
+            [] => None,
+            [one] => Some((*one).to_owned()),
+            [one, two] => Some(format!("{one} and {two}")),
+            [one, two, rest @ ..] => {
+                Some(format!("{one}, {two} and {} other{}", rest.len(), if rest.len() == 1 { "" } else { "s" }))
+            }
+        }
+    }
+}
+
+/// How the wait on `message_id` (sent at `since`) stands. An answer is a
+/// message from someone else since then that is neither a delivery
+/// failure nor an automatic reply, and is in the conversation, or replies
+/// to the message from another conversation, or comes from one of the
+/// people asked (any address of theirs) under the same subject.
+pub fn standing(conn: &Connection, message_id: &str, since: Millis) -> StoreResult<Standing> {
+    let sent = conn
+        .prepare_cached(
+            "SELECT id, thread_id, COALESCE(rfc822_message_id, ''), subject, COALESCE(from_email, '')
+               FROM messages WHERE gmail_id = ?1",
+        )?
+        .query_row([message_id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        })
+        .optional()?;
+    let Some((local, thread, rfc, subject, own)) = sent else { return Ok(Standing::default()) };
+
+    // Whom it asks.
+    let mut people = conn.prepare_cached(
+        "SELECT p.role, p.email, COALESCE(NULLIF(p.name, ''), p.email) FROM participants p
+          WHERE p.message_id = ?1 AND p.role IN ('to', 'cc', 'bcc') ORDER BY p.role = 'cc', p.role = 'bcc', p.position",
+    )?;
+    let rows: Vec<(String, String, String)> =
+        people.query_map([local], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
+    let person = |email: &str| {
+        let e = email.to_lowercase();
+        e != own.to_lowercase() && !AUTOMATED.iter().any(|a| e.contains(a))
+    };
+    let mut asked: Vec<Asked> = Vec::new();
+    for want_cc in [false, true] {
+        for (role, email, name) in &rows {
+            if (role == "cc") == want_cc && person(email) && !asked.iter().any(|a| a.email.eq_ignore_ascii_case(email))
+            {
+                asked.push(Asked { email: email.clone(), name: name.clone() });
+            }
+        }
+        if !asked.is_empty() {
+            break;
+        }
+    }
+    let each = asked.len() > 1 && rows.iter().any(|(role, email, _)| role == "bcc" && person(email));
+
+    // Every address of each person asked, to its place in `asked`.
+    let mut addresses: Vec<(String, usize)> = Vec::new();
+    let mut others = conn.prepare_cached(
+        "SELECT c2.email FROM contacts c JOIN contacts c2 ON c2.person_id = c.person_id
+          WHERE c.email = ?1 AND c.person_id IS NOT NULL",
+    )?;
+    for (i, a) in asked.iter().enumerate() {
+        addresses.push((a.email.to_lowercase(), i));
+        for other in others.query_map([&a.email], |r| r.get::<_, String>(0))? {
+            addresses.push((other?.to_lowercase(), i));
+        }
+    }
+
+    let mut out = Standing { asked, each, ..Standing::default() };
+    let bare = bare_subject(&subject);
+    let mut since_then = conn.prepare_cached(
+        "SELECT m.thread_id = ?1,
+                ?2 <> '' AND (COALESCE(m.in_reply_to, '') = ?2 OR instr(m.references_json, ?2) > 0),
+                COALESCE(m.from_email, ''), m.subject
+           FROM messages m
+          WHERE m.is_draft = 0 AND m.is_sent_by_me = 0 AND m.internal_date > ?3",
+    )?;
+    let mut rows = since_then.query(params![thread, rfc, since])?;
+    while let Some(r) = rows.next()? {
+        let (here, replies, from, subject): (bool, bool, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
+        let asked_index = addresses.iter().find(|(e, _)| *e == from.to_lowercase()).map(|(_, i)| *i);
+        let same_subject = !bare.is_empty() && bare_subject(&subject) == bare;
+        if !(here || replies || (asked_index.is_some() && same_subject)) {
+            continue;
+        }
+        if is_bounce(&from, &subject) {
+            out.bounced = true;
+            continue;
+        }
+        if is_automatic_reply(&subject) {
+            continue;
+        }
+        out.any_answer = true;
+        if let Some(i) = asked_index {
+            let who = out.asked[i].clone();
+            if !out.answered.contains(&who) {
+                out.answered.push(who);
+            }
+        }
+    }
+
+    // Who wrote last, leaving out what is automatic.
+    let mut latest = conn.prepare_cached(
+        "SELECT is_sent_by_me, COALESCE(from_email, ''), subject FROM messages
+          WHERE thread_id = ?1 AND is_draft = 0 ORDER BY internal_date DESC, id DESC",
+    )?;
+    let mut rows = latest.query([thread])?;
+    while let Some(r) = rows.next()? {
+        let (mine, from, subject): (bool, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
+        if mine || !(is_bounce(&from, &subject) || is_automatic_reply(&subject)) {
+            out.user_wrote_last = mine;
+            break;
+        }
+    }
+    Ok(out)
+}
+
+fn waiting_rows(conn: &Connection) -> StoreResult<Vec<WaitingRow>> {
+    let mut stmt = conn
+        .prepare_cached(&format!("SELECT {COLUMNS} FROM waiting WHERE state = 'waiting' ORDER BY since, thread_id"))?;
+    let rows = stmt.query_map([], row)?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Waiting conversations someone has answered: a message from someone
-/// else since the one waited on.
+/// The workflow's set: waiting at least `days`, not hidden until later,
+/// and still unanswered, the longest first. A wait on one person (or on
+/// any of several) is due while the user's message is still the latest; a
+/// wait on each of several is due while any of them has not answered.
+pub fn due(conn: &Connection, now: Millis, days: i64) -> StoreResult<Vec<WaitingRow>> {
+    let mut out = Vec::new();
+    for w in waiting_rows(conn)? {
+        if w.since > now - days * DAY_MS || w.until.is_some_and(|u| u > now) {
+            continue;
+        }
+        let s = standing(conn, &w.message_id, w.since)?;
+        if !s.ended() && (s.each || s.user_wrote_last) {
+            out.push(w);
+        }
+    }
+    Ok(out)
+}
+
+/// Waiting conversations that have their answer (see [`standing`]).
 pub fn answered(conn: &Connection) -> StoreResult<Vec<WaitingRow>> {
-    let mut stmt = conn.prepare_cached(&format!(
-        "SELECT {} FROM waiting w
-           JOIN threads t ON t.gmail_id = w.thread_id
-          WHERE w.state = 'waiting'
-            AND EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id AND m.is_draft = 0
-                          AND m.is_sent_by_me = 0 AND m.internal_date > w.since)",
-        COLUMNS.split(", ").map(|c| format!("w.{c}")).collect::<Vec<_>>().join(", ")
-    ))?;
-    let rows = stmt.query_map([], row)?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    let mut out = Vec::new();
+    for w in waiting_rows(conn)? {
+        if standing(conn, &w.message_id, w.since)?.ended() {
+            out.push(w);
+        }
+    }
+    Ok(out)
 }
 
 /// `answered` or `let_go`; ends the wait.
@@ -236,18 +449,14 @@ pub fn restart(tx: &Transaction, thread_id: &str, now: Millis) -> StoreResult<()
 }
 
 /// Of the conversations in a set (thread ids), those no longer waiting:
-/// answered (someone wrote since), or ended.
+/// answered, or ended.
 pub fn no_longer_waiting(conn: &Connection, thread_ids: &[String]) -> StoreResult<Vec<String>> {
-    let mut stmt = conn.prepare_cached(
-        "SELECT w.state = 'waiting' AND NOT EXISTS (
-                  SELECT 1 FROM messages m JOIN threads t ON t.id = m.thread_id
-                   WHERE t.gmail_id = w.thread_id AND m.is_draft = 0 AND m.is_sent_by_me = 0
-                     AND m.internal_date > w.since)
-           FROM waiting w WHERE w.thread_id = ?1",
-    )?;
     let mut out = Vec::new();
     for id in thread_ids {
-        let still = stmt.query_row([id], |r| r.get::<_, bool>(0)).optional()?.unwrap_or(false);
+        let still = match get(conn, id)? {
+            Some(w) if w.state == "waiting" => !standing(conn, &w.message_id, w.since)?.ended(),
+            _ => false,
+        };
         if !still {
             out.push(id.clone());
         }
@@ -255,15 +464,17 @@ pub fn no_longer_waiting(conn: &Connection, thread_ids: &[String]) -> StoreResul
     Ok(out)
 }
 
-/// Who a sent message waits on: its first recipient's name, else address.
+/// Whom a sent message asks, to read: everyone, or with `since` (when it
+/// was sent) those still to answer where each is waited on by themselves.
 pub fn who(conn: &Connection, message_id: &str) -> StoreResult<Option<String>> {
-    Ok(conn
-        .prepare_cached(
-            "SELECT COALESCE(NULLIF(p.name, ''), p.email) FROM participants p JOIN messages m ON m.id = p.message_id
-              WHERE m.gmail_id = ?1 AND p.role = 'to' ORDER BY p.position LIMIT 1",
-        )?
-        .query_row([message_id], |r| r.get(0))
-        .optional()?)
+    let since = conn
+        .prepare_cached("SELECT internal_date FROM messages WHERE gmail_id = ?1")?
+        .query_row([message_id], |r| r.get::<_, Millis>(0))
+        .optional()?;
+    Ok(match since {
+        Some(since) => standing(conn, message_id, since)?.who(),
+        None => None,
+    })
 }
 
 /// Whether the conversation carries the label (by its Gmail id).
@@ -393,5 +604,169 @@ mod tests {
         db.write_blocking(|tx| end(tx, "demowf-quote", "answered", NOW)).unwrap();
         assert!(db.read_blocking(answered).unwrap().is_empty());
         assert_eq!(db.read_blocking(|c| get(c, "demowf-quote")).unwrap().unwrap().state, "answered");
+    }
+
+    /// A conversation with one sent message, to `to` and `bcc`, and its wait.
+    fn sent(db: &Db, thread: &'static str, to: &'static [&'static str], bcc: &'static [&'static str]) {
+        db.write_blocking(move |tx| {
+            tx.execute("INSERT INTO threads (gmail_id, subject) VALUES (?1, 'Launch day')", [thread])?;
+            tx.execute(
+                "INSERT INTO messages (thread_id, gmail_id, rfc822_message_id, from_email, subject, date, internal_date,
+                                       is_sent_by_me)
+                 SELECT id, ?1 || '-sent', '<' || ?1 || '@mail>', 'me@example.com', 'Launch day', ?2, ?2, 1
+                   FROM threads WHERE gmail_id = ?1",
+                params![thread, NOW - 5 * DAY_MS],
+            )?;
+            for (role, list) in [("to", to), ("bcc", bcc)] {
+                for (i, email) in list.iter().enumerate() {
+                    tx.execute(
+                        "INSERT INTO participants (message_id, role, position, name, email)
+                         SELECT id, ?2, ?3, '', ?4 FROM messages WHERE gmail_id = ?1 || '-sent'",
+                        params![thread, role, i as i64, email],
+                    )?;
+                }
+            }
+            start(tx, thread, &format!("{thread}-sent"), NOW - 5 * DAY_MS, true, NOW)
+        })
+        .unwrap();
+    }
+
+    /// A message from `from`, in `thread` (made if new), a day ago.
+    fn received(
+        db: &Db,
+        id: &'static str,
+        thread: &'static str,
+        from: &'static str,
+        subject: &'static str,
+        re: &'static str,
+    ) {
+        db.write_blocking(move |tx| {
+            tx.execute("INSERT OR IGNORE INTO threads (gmail_id, subject) VALUES (?1, ?2)", params![thread, subject])?;
+            tx.execute(
+                "INSERT INTO messages (thread_id, gmail_id, from_email, subject, in_reply_to, date, internal_date)
+                 SELECT id, ?1, ?3, ?4, NULLIF(?5, ''), ?6, ?6 FROM threads WHERE gmail_id = ?2",
+                params![id, thread, from, subject, re, NOW - DAY_MS],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn ids(rows: Vec<WaitingRow>) -> Vec<String> {
+        rows.into_iter().map(|w| w.thread_id).collect()
+    }
+
+    #[test]
+    fn a_bounce_or_an_automatic_reply_is_not_an_answer() {
+        let Store(_, db) = &store("bounce");
+        sent(db, "t-bounce", &["ana@example.com"], &[]);
+        sent(db, "t-away", &["ben@example.com"], &[]);
+        received(db, "b1", "t-bounce", "MAILER-DAEMON@mail.example.com", "Undeliverable: Launch day", "");
+        received(db, "a1", "t-away", "ben@example.com", "Automatic reply: Launch day", "");
+        assert!(db.read_blocking(answered).unwrap().is_empty(), "neither is an answer");
+        // Both are still waited on, and due: the user's message is the
+        // latest that a person wrote.
+        assert_eq!(ids(db.read_blocking(|c| due(c, NOW, 3)).unwrap()), ["t-away", "t-bounce"]);
+        let bounced = db.read_blocking(|c| standing(c, "t-bounce-sent", NOW - 5 * DAY_MS)).unwrap();
+        assert!(bounced.bounced && !bounced.any_answer && bounced.user_wrote_last);
+        let away = db.read_blocking(|c| standing(c, "t-away-sent", NOW - 5 * DAY_MS)).unwrap();
+        assert!(!away.bounced && !away.any_answer);
+        assert!(db.read_blocking(|c| no_longer_waiting(c, &["t-bounce".into(), "t-away".into()])).unwrap().is_empty());
+        // A real answer after the automatic one ends it.
+        received(db, "a2", "t-away", "ben@example.com", "Re: Launch day", "");
+        assert_eq!(ids(db.read_blocking(answered).unwrap()), ["t-away"]);
+        assert!(is_bounce("postmaster@x.example", "Hello") && is_bounce("a@b.example", "Delivery Status Notification"));
+        assert!(!is_bounce("ana@example.com", "Re: undeliverable parcels"));
+        assert!(is_automatic_reply(" Out of Office: back Monday") && !is_automatic_reply("Re: out of office plans"));
+    }
+
+    #[test]
+    fn an_answer_outside_the_conversation_ends_the_wait() {
+        let Store(_, db) = &store("outside");
+        sent(db, "t-reply", &["ana@example.com"], &[]);
+        sent(db, "t-subject", &["ben@example.com"], &[]);
+        sent(db, "t-other", &["cy@example.com"], &[]);
+        // A reply the mail service put in another conversation, from an
+        // address nobody was written to.
+        received(db, "r1", "elsewhere-1", "ana@home.example", "A new subject", "<t-reply@mail>");
+        // A new message from the person asked, under the same subject.
+        received(db, "r2", "elsewhere-2", "BEN@example.com", "RE: Fwd: launch day", "");
+        // The person asked writes about something else: not an answer.
+        received(db, "r3", "elsewhere-3", "cy@example.com", "Lunch on Friday?", "");
+        // A stranger under the same subject: not an answer either.
+        received(db, "r4", "elsewhere-4", "dee@example.com", "Launch day", "");
+        assert_eq!(ids(db.read_blocking(answered).unwrap()), ["t-reply", "t-subject"]);
+        assert_eq!(ids(db.read_blocking(|c| due(c, NOW, 3)).unwrap()), ["t-other"]);
+        // Another address of the same person, under the same subject.
+        db.write_blocking(|tx| {
+            tx.execute("INSERT INTO people (name, created_at) VALUES ('Cy', ?1)", [NOW])?;
+            let person = tx.last_insert_rowid();
+            for email in ["cy@example.com", "cy@home.example"] {
+                tx.execute(
+                    "INSERT INTO contacts (email, person_id) VALUES (?1, ?2)
+                     ON CONFLICT (email) DO UPDATE SET person_id = excluded.person_id",
+                    params![email, person],
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        received(db, "r5", "elsewhere-5", "cy@home.example", "Re: Launch day", "");
+        assert_eq!(ids(db.read_blocking(answered).unwrap()), ["t-other", "t-reply", "t-subject"]);
+    }
+
+    #[test]
+    fn a_message_to_many_on_bcc_waits_on_each_of_them() {
+        let Store(_, db) = &store("many");
+        sent(
+            db,
+            "t-many",
+            &["me@example.com"],
+            &["ana@example.com", "ben@example.com", "cy@example.com", "noreply@x.example"],
+        );
+        sent(db, "t-group", &["ana@example.com", "ben@example.com"], &[]);
+        // Another subject, or an answer to one would answer the other.
+        db.write_blocking(|tx| {
+            Ok(tx.execute("UPDATE messages SET subject = 'Offsite' WHERE gmail_id = 't-group-sent'", []).map(|_| ())?)
+        })
+        .unwrap();
+        let since = NOW - 5 * DAY_MS;
+        let s = db.read_blocking(move |c| standing(c, "t-many-sent", since)).unwrap();
+        assert!(s.each && s.asked.len() == 3, "the user and the no-reply address are not asked: {s:?}");
+        assert_eq!(s.who().as_deref(), Some("ana@example.com, ben@example.com and 1 other"));
+        assert_eq!(
+            db.read_blocking(|c| who(c, "t-group-sent")).unwrap().as_deref(),
+            Some("ana@example.com and ben@example.com")
+        );
+
+        // One of three answers: still waiting on the other two, and due,
+        // although the user's message is no longer the latest.
+        received(db, "m1", "t-many", "ben@example.com", "Re: Launch day", "");
+        let s = db.read_blocking(move |c| standing(c, "t-many-sent", since)).unwrap();
+        assert!(!s.ended() && !s.user_wrote_last);
+        assert_eq!(s.who().as_deref(), Some("ana@example.com and cy@example.com"));
+        assert_eq!(s.answered.iter().map(|a| a.email.as_str()).collect::<Vec<_>>(), ["ben@example.com"]);
+        assert_eq!(ids(db.read_blocking(|c| due(c, NOW, 3)).unwrap()), ["t-group", "t-many"]);
+        assert!(db.read_blocking(answered).unwrap().is_empty());
+
+        // People who can all see the answer are waited on together: one
+        // answer ends it.
+        received(db, "g1", "t-group", "ana@example.com", "Re: Offsite", "");
+        assert_eq!(ids(db.read_blocking(answered).unwrap()), ["t-group"]);
+
+        // The last two answer: over.
+        received(db, "m2", "t-many", "ana@example.com", "Re: Launch day", "");
+        received(db, "m3", "t-many", "cy@example.com", "Re: Launch day", "");
+        assert_eq!(ids(db.read_blocking(answered).unwrap()), ["t-group", "t-many"]);
+        assert_eq!(db.read_blocking(|c| no_longer_waiting(c, &["t-many".into()])).unwrap(), ["t-many"]);
+    }
+
+    #[test]
+    fn a_message_sent_only_on_bcc_is_read_by_the_check() {
+        let Store(_, db) = &store("bcc");
+        sent(db, "t-bcc", &[], &["ana@example.com"]);
+        db.write_blocking(|tx| Ok(tx.execute("DELETE FROM waiting", []).map(|_| ())?)).unwrap();
+        let found = db.read_blocking(|c| unchecked(c, NOW - 14 * DAY_MS, NOW + 1, 50)).unwrap();
+        assert_eq!(found.iter().map(|u| u.thread_id.as_str()).collect::<Vec<_>>(), ["t-bcc"]);
     }
 }

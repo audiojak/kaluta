@@ -1,0 +1,48 @@
+# Job 2: triage what is new, by key, with Undo, to the end screen.
+# Run: scripts/remote-shots.sh walk docs/design-review/2026-12/walks/02-triage.walk docs/design-review/2026-12/img/02
+launch
+wait 3
+key esc
+wait 1
+key return
+wait 2
+shot 01-first
+key shift+/
+wait 1
+shot 02-keys
+key esc
+key e
+wait 1
+shot 03-archived
+key cmd+z
+wait 1
+shot 04-undone
+key l
+wait 1
+shot 05-later
+key 1
+wait 1
+key t
+wait 1
+shot 06-task-form
+key return
+wait 1
+key s
+wait 1
+shot 07-skipped
+key e
+key e
+key e
+key e
+key e
+key e
+key e
+wait 3
+shot 08-end
+key return
+wait 2
+shot 09-next
+key esc
+wait 1
+shot 10-dashboard-after
+quit

@@ -21,7 +21,17 @@ struct SidebarView: View {
                     Button { model.showStart() } label: {
                         Label {
                             HStack(spacing: Space.s) {
-                                Text("Dashboard")
+                                VStack(alignment: .leading, spacing: Space.hair) {
+                                    Text("Dashboard")
+                                    // A set left part done: the mail window
+                                    // says so (design review 2026-12, J10-2).
+                                    if let open = Self.openWorkflow(model.workflowSession) {
+                                        Text(open)
+                                            .font(TypeRole.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
                                 Spacer(minLength: 0)
                                 // Esc here, as Esc there comes back to Mail.
                                 Keycap(key: "Esc")
@@ -31,7 +41,8 @@ struct SidebarView: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .hoverHelp("The Dashboard: today's workflows and the Inbox (Esc or ⌘0)")
+                    .hoverHelp(Self.openWorkflow(model.workflowSession).map { "Back to \($0) (Esc or ⌘0)" }
+                        ?? "The Dashboard: today's workflows and the Inbox (Esc or ⌘0)")
                 }
                 ForEach(model.mailboxes.favorites, id: \.id) { mailbox in
                     MailboxRow(mailbox: mailbox)
@@ -130,6 +141,17 @@ struct SidebarView: View {
                 AccountMenuButton()
             }
         }
+    }
+
+    /// "Tasks · 2 of 3 · a reply unfinished": the set left part done, if any.
+    static func openWorkflow(_ session: WorkflowSession?) -> String? {
+        guard let session, !session.isFinished, session.total > 0 else { return nil }
+        return openWorkflow(title: session.kind.title, decided: session.decided, total: session.total,
+                            writing: session.writer?.hasWords ?? false)
+    }
+
+    static func openWorkflow(title: String, decided: Int, total: Int, writing: Bool) -> String {
+        "\(title) · \(min(decided + 1, total)) of \(total)" + (writing ? " · a reply unfinished" : "")
     }
 }
 
