@@ -1,0 +1,67 @@
+# Job 7: check what is being waited on and chase one.
+# Run: APPEARANCES=light scripts/remote-shots.sh walk docs/design-review/2026-12/walks/07-waiting.walk docs/design-review/2026-12/img/07
+# The waiting check runs in the background after launch (a 30-second
+# scheduler), so the walk waits on the Dashboard before opening the workflow.
+launch
+wait 3
+key esc
+wait 1
+shot 01-dashboard-at-launch
+wait 45
+shot 02-dashboard-after-check
+key 4
+wait 2
+shot 03-waiting
+key c
+wait 1
+shot 04-conversation
+key esc
+key return
+wait 2
+shot 05-nudges
+key 2
+wait 2
+shot 06-nudge-email
+key cmd+return
+wait 3
+shot 07-sent-next
+key l
+wait 1
+shot 08-check-again
+key 1
+wait 2
+shot 09-checked
+key e
+wait 2
+shot 10-let-go
+key cmd+z
+wait 3
+shot 11-undone
+key esc
+wait 2
+shot 12-dashboard
+# From the mail window: the label, a row, a watch, a reminder.
+key m
+wait 2
+key cmd+k
+wait 1
+type go to waiting
+wait 1
+key return
+wait 2
+shot 13-waiting-label
+key j
+wait 2
+shot 14-row
+key cmd+k
+wait 1
+type tell me
+wait 1
+shot 15-palette-watch
+key return
+wait 2
+shot 16-watching
+key b
+wait 1
+shot 17-remind
+quit

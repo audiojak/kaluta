@@ -1,0 +1,80 @@
+# Job 9: read a sorting routine, change it, and undo a wrong filing.
+# Run: APPEARANCES=light scripts/remote-shots.sh walk docs/design-review/2026-12/walks/09-rules.walk docs/design-review/2026-12/img/09
+launch
+wait 3
+key esc
+wait 1
+key m
+wait 2
+# The Routines window.
+key cmd+alt+r
+wait 2
+shotall 01-routines
+key tab
+key tab
+key tab
+wait 1
+shotall 02-routines-tab
+key cmd+w
+wait 1
+# A label the routine files into, by the palette.
+# "go to 1-daily" finds nothing (the command is "Go to Marked
+# Important/1-Daily" and the palette matches whole phrases), and Return
+# then asks Kaluta instead: pictures 03a and 03b are from that run.
+key cmd+k
+wait 1
+type 1-daily
+wait 1
+shot 03-palette-label
+key return
+wait 2
+key j
+wait 2
+shot 04-filed-row
+# Correct it once: back to the Inbox, and say why.
+key cmd+k
+wait 1
+type move to inbox
+wait 1
+key return
+wait 1
+shot 05-moved-notice
+# The notice's field does not have focus: what is typed goes to the
+# list as keys (I, then t opens the task dialog on the next row).
+type It is from a customer
+wait 1
+shot 06-reason-typed
+key return
+wait 1
+shot 07-reason-saved
+# Teach Kaluta: where the proposal is decided.
+key esc
+wait 2
+shot 08-dashboard
+key 7
+wait 2
+shot 09-teach
+key o
+wait 1
+shot 10-evidence
+key o
+# W is Edit on other kinds of item; a routine change has none.
+key w
+wait 1
+shot 11-edit
+key e
+wait 2
+shot 12-accepted
+key cmd+z
+wait 2
+shot 13-undone
+key e
+wait 1
+key esc
+wait 1
+key m
+wait 1
+key cmd+alt+r
+wait 2
+shotall 14-routines-after
+quit
