@@ -3417,6 +3417,34 @@ issue; the sections they touch read with these:
   then icons alone. Words on the toolbars wait for the one-window
   toolbar (ADR 0028).
 
+**Amended 2026-12-14 (ADR 0028 lines 2 to 4; design review 2026-12,
+step B4, `oagc-0y3a.4`; a preview, off by default).** *Settings ›
+General › Window › One column* arranges the mail window as a sidebar
+and one column. With it on:
+
+- Return, or a plain click, opens the selected conversation in the
+  list's place (not in a window of its own). The list stays under it,
+  so Esc returns to the same row and scroll.
+- A bar over the conversation says where Esc goes back to, which
+  conversation this is and who is next: "Esc Inbox · 3 of 150 · Next:
+  Logan Schmidt J".
+- J and K move to the next and previous conversation without returning
+  to the list. The open conversation is the list's selection, so every
+  command (E, U, S, R, A, F, L, B, T, ⌫, the toolbar, the menus, the
+  palette) acts on it; archiving goes on to the next one, and the
+  notice shows over the conversation. Arrows, Space and Page Down
+  scroll the reader.
+- Esc closes what was opened last: Kaluta's answer sheet, then the
+  conversation. From the list it still goes to the Dashboard until
+  Today is a page in the sidebar (step B6).
+- Choosing another mailbox, searching, or the conversation leaving the
+  list with nothing after it, closes the conversation.
+
+Not yet in the preview: Tasks, the Writing Guide, Facts, What Kaluta
+Knows and Contacts still show their list beside their page inside the
+column; the sidebar does not yet hide at narrow widths. With the
+setting off nothing changes.
+
 ### 14.4 Message rendering **(Verified)**
 
 Sanitization happens in Rust (`ammonia` 4.x) at sync time with a strict

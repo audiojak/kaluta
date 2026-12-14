@@ -76,6 +76,12 @@ final class CoreClient: Sendable {
         isScratchRun && UserDefaults.standard.bool(forKey: "KalutaDemoWorkflows")
     }
 
+    /// `-KalutaOneWindow YES`: the window as a sidebar and one column (ADR
+    /// 0028), for a snapshot. Only on a scratch data directory.
+    static var demoOneWindow: Bool {
+        isScratchRun && UserDefaults.standard.bool(forKey: "KalutaOneWindow")
+    }
+
     /// How often the workflow demo's mail arrives (`-KalutaDemoArrivalSeconds`).
     static var demoArrivalSeconds: UInt32 {
         let seconds = UserDefaults.standard.integer(forKey: "KalutaDemoArrivalSeconds")

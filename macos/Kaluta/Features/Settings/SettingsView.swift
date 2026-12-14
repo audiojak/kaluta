@@ -68,6 +68,7 @@ private struct GeneralSettings: View {
     @AppStorage(Updater.betaKey, store: CoreClient.appDefaults()) private var betas = false
     @AppStorage(AppModel.workflowsEnabledKey, store: CoreClient.appDefaults()) private var workflows = false
     @AppStorage(WorkflowSound.playSoundsKey, store: CoreClient.appDefaults()) private var sounds = true
+    @AppStorage(AppModel.oneWindowKey, store: CoreClient.appDefaults()) private var oneWindow = false
     @AppStorage(AppModel.triageByPriorityKey, store: CoreClient.appDefaults()) private var triageByPriority = true
     /// Per account, in its store (spec §14.13).
     @State private var waitingDays = 3
@@ -85,6 +86,14 @@ private struct GeneralSettings: View {
                 }
                 .hoverHelp("How long a sent message waits so you can take it back")
                 Text("Messages wait this long before they go, so you can take one back with Undo (⌘Z). Quitting sends them at once.")
+                    .font(TypeRole.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Window") {
+                Toggle("One column (preview)", isOn: $oneWindow)
+                    .hoverHelp("A sidebar and one column: a conversation opens in the list's place, Esc goes back, J and K move to the next and the one before")
+                    .onChange(of: oneWindow) { model.restoreOneWindow() }
+                Text("Unfinished: tasks, the Writing Guide, Facts and Contacts still show their list beside their page.")
                     .font(TypeRole.caption)
                     .foregroundStyle(.secondary)
             }

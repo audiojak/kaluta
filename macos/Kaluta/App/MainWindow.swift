@@ -42,9 +42,10 @@ struct MainWindow: View {
                         // back here; not while typing (the search, Ask
                         // Claude), where Esc is the field's.
                         .onExitCommand {
-                            switch Self.escape(sheetOpen: model.agent.isPresented, workflows: model.workflowsEnabled,
-                                               typing: WorkflowHostView.isEditingText) {
+                            switch Self.escape(sheetOpen: model.agent.isPresented, conversationOpen: model.showsConversation,
+                                               workflows: model.workflowsEnabled, typing: WorkflowHostView.isEditingText) {
                             case .closeSheet: model.agent.isPresented = false
+                            case .closeConversation: model.closeConversation()
                             case .dashboard: model.showStart()
                             case .nothing: break
                             }
@@ -142,14 +143,112 @@ struct MainWindow: View {
     static let readerMinWidth: CGFloat = 480
 
     /// What Esc does in the mail window.
-    enum Escape: Equatable { case closeSheet, dashboard, nothing }
+    enum Escape: Equatable { case closeSheet, closeConversation, dashboard, nothing }
 
-    static func escape(sheetOpen: Bool, workflows: Bool, typing: Bool) -> Escape {
+    /// Esc closes what was opened last: Kaluta's sheet, then a
+    /// conversation open in place (one window); only then, and not from a
+    /// field, does it go to the Dashboard.
+    static func escape(sheetOpen: Bool, conversationOpen: Bool = false, workflows: Bool, typing: Bool) -> Escape {
         if sheetOpen { return .closeSheet }
-        return workflows && !typing ? .dashboard : .nothing
+        if typing { return .nothing }
+        if conversationOpen { return .closeConversation }
+        return workflows ? .dashboard : .nothing
+    }
+
+    /// One window (ADR 0028, behind Settings › General › Window): a
+    /// sidebar and one column. The list stays where it is under an open
+    /// conversation, so Esc finds its selection and scroll as they were.
+    private var oneColumnWindow: some View {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            SidebarView()
+                .navigationSplitViewColumnWidth(min: 180, ideal: 220)
+        } detail: {
+            VStack(spacing: 0) {
+                page
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .bottom) {
+                        if model.agent.isPresented {
+                            AnswerSheet()
+                                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
+                    .clipped()
+                AgentPromptBar()
+                    .frame(maxWidth: Measure.reading)
+                    .padding(.horizontal, Space.xl)
+                    .padding(.vertical, Space.l)
+            }
+            .frame(minWidth: Self.readerMinWidth)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.agent.isPresented)
+            .toolbar {
+                if model.showsConversation { MessageToolbar() } else { ListToolbar() }
+            }
+        }
+        // A conversation that left the list, or another place chosen:
+        // nothing is open any more.
+        .onChange(of: model.selectedThreadID) { _, id in if id == nil { model.conversationOpen = false } }
+        .onChange(of: model.selectedMailboxID) { model.conversationOpen = false }
+        .onChange(of: model.threads.searchQuery) { model.conversationOpen = false }
+        // Opened: the keyboard is the reader's, so arrows and Space scroll.
+        .onChange(of: model.showsConversation) { _, open in
+            guard open else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                if model.showsConversation { model.focus.move(to: .reader, model: model) }
+            }
+        }
+    }
+
+    /// The one column's page: a mailbox's list with, over it, the
+    /// conversation opened from it. Pages with a list and a page of their
+    /// own (tasks, the guide, facts, contacts) still show them side by
+    /// side inside the column; they become single pages in a later step.
+    @ViewBuilder private var page: some View {
+        if model.isMailPage {
+            let open = model.showsConversation
+            ZStack {
+                content
+                    .opacity(open ? 0 : 1)
+                    .allowsHitTesting(!open)
+                    .accessibilityHidden(open)
+                if open {
+                    VStack(spacing: 0) {
+                        if let place = model.place(title: listTitle) { PlaceBar(place: place) }
+                        ThreadReaderView()
+                    }
+                    .background(.background)
+                    .overlay(alignment: .bottom) { UndoNoticeView() }
+                }
+            }
+        } else {
+            HStack(spacing: 0) {
+                content.frame(width: 380)
+                PaneDivider()
+                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
     }
 
     private var mailWindow: some View {
+        Group {
+            if model.oneWindow { oneColumnWindow } else { threeColumnWindow }
+        }
+        .navigationTitle(listTitle)
+        .navigationSubtitle(listSubtitle)
+        // macOS 26: no toolbar background or separator line; content runs
+        // under the toolbar with the system's soft scroll-edge effect, so no
+        // line stops short at the floating sidebar's edge.
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .searchable(text: Bindable(model).searchText, placement: .toolbar, prompt: "Search mail")
+        // Typing `tag:` offers the account's contact tags (spec §8).
+        .searchSuggestions {
+            TagSuggestions(groups: TagCompletion.groups(for: model.searchText, tags: model.contacts.tags))
+        }
+        .searchFocused($searchFocused)
+        .onChange(of: model.searchFocusRequests) { searchFocused = true }
+    }
+
+    private var threeColumnWindow: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220)
@@ -187,19 +286,6 @@ struct MainWindow: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.agent.isPresented)
             .toolbar { MessageToolbar() }
         }
-        .navigationTitle(listTitle)
-        .navigationSubtitle(listSubtitle)
-        // macOS 26: no toolbar background or separator line; content runs
-        // under the toolbar with the system's soft scroll-edge effect, so no
-        // line stops short at the floating sidebar's edge.
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .searchable(text: Bindable(model).searchText, placement: .toolbar, prompt: "Search mail")
-        // Typing `tag:` offers the account's contact tags (spec §8).
-        .searchSuggestions {
-            TagSuggestions(groups: TagCompletion.groups(for: model.searchText, tags: model.contacts.tags))
-        }
-        .searchFocused($searchFocused)
-        .onChange(of: model.searchFocusRequests) { searchFocused = true }
     }
 
     private var selectedMailbox: MailboxInfo? {

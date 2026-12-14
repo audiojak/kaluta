@@ -79,6 +79,8 @@ final class FocusCycle {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak model] event in
             nonisolated(unsafe) let pressed = event
             let taken = MainActor.assumeIsolated {
+                // One window: an open conversation's keys (Esc, J, K, E …).
+                if let self, let model, self.conversationKey(pressed, model: model) { return true }
                 // While tags are offered under the field, the keys are theirs.
                 if let self, let model, self.leavesSearch(pressed),
                    TagCompletion.groups(for: model.searchText, tags: model.contacts.tags).isEmpty {

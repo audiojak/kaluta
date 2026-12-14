@@ -590,6 +590,7 @@ final class AppModel {
     func start(openDemo: Bool? = nil) async {
         let openDemo = openDemo ?? (defaults.bool(forKey: "KalutaDemo") || CoreClient.demoWorkflows)
         restoreHome()
+        restoreOneWindow()
         guard let core else {
             accountState = .failed("The core failed to start. See ~/Library/Logs/Kaluta/core.log.")
             return
@@ -878,7 +879,8 @@ final class AppModel {
 
     /// A message is shown in the reader, so it is a stop in the Tab loop.
     var readerShown: Bool {
-        selectedThreadID != nil && !isGuide && !isFacts && !isContacts
+        if oneWindow, isMailPage { return showsConversation }
+        return selectedThreadID != nil && !isGuide && !isFacts && !isContacts
     }
 
     /// Bumped when routines change, so their views reload.
@@ -889,6 +891,10 @@ final class AppModel {
     private(set) var workflowsRevision = 0
     /// Settings › General › Workflows, kept here so views follow it.
     var workflowsPreference = false
+    /// Settings › General › Window: a sidebar and one column (ADR 0028).
+    var oneWindowPreference = false
+    /// One window: a conversation is open in the list's place.
+    var conversationOpen = false
     /// Bumped when the Inbox changes, so the start screen recounts.
     private(set) var inboxRevision = 0
     /// Bumped when the writing guide changed (spec §14.9).
@@ -1481,6 +1487,14 @@ final class AppModel {
         guard let account = openAccountID else { return }
         let chosen = ids ?? (selectedThreadIDs.isEmpty ? selectedThreadID.map { [$0] } ?? [] : Array(selectedThreadIDs))
         let drafts = Set(threads.rows.filter { $0.labelIds.contains("DRAFT") }.map(\.id))
+        // One window (ADR 0028): one conversation opens in the list's
+        // place, not in a window of its own.
+        if oneWindow, isMailPage, chosen.count == 1, !drafts.contains(chosen[0]), selectedMailboxID != "DRAFT" {
+            selectedThreadIDs = []
+            selectedThreadID = chosen[0]
+            openConversation()
+            return
+        }
         for id in chosen.prefix(10) {
             if drafts.contains(id) || selectedMailboxID == "DRAFT" {
                 editDraft(threadID: id)

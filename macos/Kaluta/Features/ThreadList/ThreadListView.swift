@@ -30,6 +30,8 @@ struct ThreadListView: NSViewRepresentable {
         table.delegate = context.coordinator
         table.target = context.coordinator
         table.doubleAction = #selector(Coordinator.openClicked(_:))
+        // One window: a plain click opens the conversation in place.
+        table.action = #selector(Coordinator.clicked(_:))
         table.setAccessibilityLabel("Threads")
         model.focus.register(table, as: .list)
 
@@ -107,6 +109,12 @@ struct ThreadListView: NSViewRepresentable {
 
         /// A double-click opens the thread in its own window, or a draft in
         /// a composer.
+        @objc func clicked(_ sender: NSTableView) {
+            guard model.oneWindow, rows.indices.contains(sender.clickedRow), sender.selectedRowIndexes.count == 1,
+                  NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .control]).isEmpty ?? true else { return }
+            model.openThreads([rows[sender.clickedRow].id])
+        }
+
         @objc func openClicked(_ sender: NSTableView) {
             let row = sender.clickedRow
             guard rows.indices.contains(row) else { return }
