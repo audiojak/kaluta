@@ -144,7 +144,7 @@ struct MailCommands: Commands {
     /// The mail view is on screen: not the start screen, a workflow or
     /// Review mode, whose own keys act on their items, never on the list
     /// behind them.
-    private var mailShown: Bool { mailKey && !model.showsWorkflows && model.reviewMode == nil }
+    private var mailShown: Bool { mailKey && !model.showsWorkflows && !model.showsToday && model.reviewMode == nil }
     private var noTargets: Bool { !mailShown || model.actionTargets.isEmpty }
     /// The message Reply and Forward act on: in a message window, its own
     /// conversation's; else the one being read in the mail window.
@@ -230,12 +230,12 @@ struct MailCommands: Commands {
         CommandGroup(before: .sidebar) {
             if model.workflowsEnabled {
                 // The Dashboard and the mail view (spec §14.13).
-                Button("Dashboard") { model.workflowSession = nil; model.showStart() }
+                Button(model.oneWindow ? "Today" : "Dashboard") { model.workflowSession = nil; model.showStart() }
                     .keyboardShortcut("0")
-                    .disabled(!mailKey || model.showsWorkflows && model.workflowSession == nil)
+                    .disabled(!mailKey || model.showsToday || model.showsWorkflows && model.workflowSession == nil)
                 Button("Mail") { model.showMail() }
                     .keyboardShortcut("0", modifiers: [.command, .option])
-                    .disabled(!mailKey || !model.showsWorkflows)
+                    .disabled(!mailKey || !(model.showsWorkflows || model.showsToday))
                 Divider() // menu
             }
             // Only where the mail list shows; on a task form ⌘1–⌘3 add the

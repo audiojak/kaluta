@@ -3465,6 +3465,19 @@ the sidebar hides; ⌃⌘S or the toolbar button shows it beside the
 column (not over it), and the palette reaches every place in it. With
 the setting off nothing changes.
 
+**Amended 2026-12-14 (ADR 0028 lines 4 and 5; step B6,
+`oagc-0y3a.6`).** In the one-column preview, with the workflows on,
+the Dashboard is **Today**: the first row in the sidebar and a page in
+the column, with the sidebar, the toolbar's search and Kaluta's prompt
+around it. The window opens on Today at every launch (the three-column
+window still remembers Mail for the rest of the day). Choosing any
+place in the sidebar leaves Today, also the mailbox that was selected
+before; M goes to the Inbox; ⌘0 is Today and ⌥⌘0 Mail. Esc never moves
+between places: on Today and from a list it does nothing, and it still
+closes Kaluta's sheet and an open conversation. A workflow still takes
+the whole window with the sidebar hidden, and comes back to Today. With
+the setting off the Dashboard is the separate start screen it was.
+
 ### 14.4 Message rendering **(Verified)**
 
 Sanitization happens in Rust (`ammonia` 4.x) at sync time with a strict

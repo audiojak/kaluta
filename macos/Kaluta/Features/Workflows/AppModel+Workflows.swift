@@ -24,7 +24,13 @@ extension AppModel {
     var workflowsEnabled: Bool { CoreClient.demoWorkflows || workflowsPreference }
 
     /// The window shows the start screen or a workflow, not the mail view.
-    var showsWorkflows: Bool { workflowsEnabled && home == .start }
+    /// In one window (ADR 0028 line 5) the start screen is not such a
+    /// place: it is Today, a page in the column; only a workflow takes
+    /// the window.
+    var showsWorkflows: Bool { workflowsEnabled && home == .start && !showsToday }
+
+    /// One window: Today, the first page in the sidebar, is in the column.
+    var showsToday: Bool { oneWindow && workflowsEnabled && home == .start && workflowSession == nil }
 
     /// At launch: the start screen, unless the user chose Mail earlier
     /// today (spec §14.13: remembered for the rest of the day).

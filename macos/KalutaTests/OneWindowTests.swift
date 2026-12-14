@@ -72,6 +72,38 @@ struct OneWindowTests {
         #expect(model.pageSelection == nil && !model.showsConversation)
     }
 
+    /// Step B6: Today is a page in the column, the window opens on it,
+    /// and Esc never moves between places.
+    @Test func todayIsAPageInTheSidebar() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "kaluta-tests-\(UUID().uuidString)"))
+        defaults.set(true, forKey: AppModel.workflowsEnabledKey)
+        let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()), defaults: defaults)
+        await model.start(openDemo: true)
+        // Three columns: the Dashboard takes the window, as before.
+        #expect(model.showsWorkflows && !model.showsToday)
+        model.showMail()
+        #expect(!model.showsWorkflows)
+
+        defaults.set(true, forKey: AppModel.oneWindowKey)
+        model.restoreOneWindow()
+        #expect(!model.showsToday, "Mail was showing")
+        model.openOnToday()
+        #expect(model.showsToday && !model.showsWorkflows, "the window opens on Today, in the column")
+        // Choosing the mailbox that was selected before still leaves Today.
+        #expect(model.selectedMailboxID == "INBOX")
+        model.chooseMailbox("INBOX")
+        #expect(!model.showsToday && model.selectedMailboxID == "INBOX")
+        model.showStart()
+        model.selectedMailboxID = AppModel.guideMailboxID
+        #expect(model.showsToday && !model.showsConversation)
+        model.showInbox()
+        #expect(!model.showsToday && model.selectedMailboxID == "INBOX", "M goes to the Inbox")
+        // Esc from a list does nothing; it still closes what was opened.
+        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: false, workflows: model.workflowsEnabled && !model.oneWindow,
+                                  typing: false) == .nothing)
+        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: true, workflows: false, typing: false) == .closeConversation)
+    }
+
     @Test func theSidebarHidesWhenTheWindowIsNarrow() {
         #expect(AppModel.hidesSidebar(width: 820) && AppModel.hidesSidebar(width: 900))
         #expect(!AppModel.hidesSidebar(width: 901) && !AppModel.hidesSidebar(width: 1200))

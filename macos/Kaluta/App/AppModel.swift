@@ -591,6 +591,7 @@ final class AppModel {
         let openDemo = openDemo ?? (defaults.bool(forKey: "KalutaDemo") || CoreClient.demoWorkflows)
         restoreHome()
         restoreOneWindow()
+        openOnToday()
         guard let core else {
             accountState = .failed("The core failed to start. See ~/Library/Logs/Kaluta/core.log.")
             return

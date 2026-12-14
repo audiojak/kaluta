@@ -43,7 +43,8 @@ struct MainWindow: View {
                         // Claude), where Esc is the field's.
                         .onExitCommand {
                             switch Self.escape(sheetOpen: model.agent.isPresented, conversationOpen: model.showsConversation,
-                                               workflows: model.workflowsEnabled, typing: WorkflowHostView.isEditingText) {
+                                               workflows: model.workflowsEnabled && !model.oneWindow,
+                                               typing: WorkflowHostView.isEditingText) {
                             case .closeSheet: model.agent.isPresented = false
                             case .closeConversation: model.closeConversation()
                             case .dashboard: model.showStart()
@@ -181,7 +182,13 @@ struct MainWindow: View {
             .frame(minWidth: Self.readerMinWidth)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.agent.isPresented)
             .toolbar {
-                if model.showsConversation, model.pageOpensMail { MessageToolbar() } else { ListToolbar() }
+                if model.showsToday {
+                    ToolbarItem(placement: .primaryAction) { FeedbackToolbarMenu() }
+                } else if model.showsConversation, model.pageOpensMail {
+                    MessageToolbar()
+                } else {
+                    ListToolbar()
+                }
             }
             // The page's header states the title and count.
             .toolbar(removing: .title)
@@ -221,6 +228,16 @@ struct MainWindow: View {
     /// it. A mailbox opens a conversation; tasks, the guide, facts and
     /// contacts open their own page the same way.
     @ViewBuilder private var page: some View {
+        if model.showsToday {
+            // Today, the first page in the sidebar (ADR 0028 line 5).
+            StartScreenView()
+                .environment(\.workflowMorph, workflowSpace)
+        } else {
+            listPage
+        }
+    }
+
+    @ViewBuilder private var listPage: some View {
         let open = model.showsConversation
         ZStack {
             VStack(spacing: 0) {
@@ -333,6 +350,7 @@ struct MainWindow: View {
 
     /// The list column's title, as Mail shows it: the mailbox's name.
     private var listTitle: String {
+        if model.showsToday { return "Today" }
         if model.threads.searchQuery != nil { return "Search Results" }
         if model.isTaskList { return "Tasks" }
         if model.isGuide { return "Writing Guide" }

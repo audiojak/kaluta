@@ -23,6 +23,26 @@ extension AppModel {
         if !oneWindowPreference { conversationOpen = false }
     }
 
+    /// One window opens on Today (ADR 0028 line 5), whichever of Today
+    /// and Mail showed last.
+    func openOnToday() {
+        if oneWindow { home = .start }
+    }
+
+    /// A place chosen in the sidebar: Today gives way to it, also when it
+    /// is the mailbox that was selected before.
+    func chooseMailbox(_ id: String?) {
+        guard let id else { return }
+        selectedMailboxID = id
+        if showsToday { showMail() }
+    }
+
+    /// M: the Inbox, from Today or anywhere.
+    func showInbox() {
+        if oneWindow { selectedMailboxID = "INBOX" }
+        showMail()
+    }
+
     /// The column shows mail: a mailbox or search results, not a page of
     /// its own (tasks, the guide, facts, contacts).
     var isMailPage: Bool { !isGuide && !isFacts && !isKnows && !isContacts && !isTaskList }
@@ -45,7 +65,7 @@ extension AppModel {
 
     /// What is selected is open in the list's place: a conversation, or
     /// on another page its own (a category's entries, a fact, a contact).
-    var showsConversation: Bool { oneWindow && conversationOpen && pageSelection != nil }
+    var showsConversation: Bool { oneWindow && conversationOpen && pageSelection != nil && !showsToday }
 
     /// Return, or a click: what is selected takes the list's place.
     func openConversation() {

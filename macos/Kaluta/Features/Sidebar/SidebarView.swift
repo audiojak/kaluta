@@ -13,7 +13,10 @@ struct SidebarView: View {
         // Laid out like Mail: Favorites, then the account's own mailboxes
         // with its labels under them, then Routines; sync status at the
         // foot. The account switcher sits in the sidebar's title bar.
-        List(selection: $model.selectedMailboxID) {
+        // One window: on Today no mailbox is the place, and choosing one
+        // (also the one selected before) leaves Today.
+        List(selection: Binding(get: { model.showsToday ? nil : model.selectedMailboxID },
+                                set: { model.oneWindow ? model.chooseMailbox($0) : (model.selectedMailboxID = $0) })) {
             Section("Favorites") {
                 // Home, while the workflows are on (spec §14.13): the
                 // Dashboard is a click away from any mailbox.
@@ -22,7 +25,7 @@ struct SidebarView: View {
                         Label {
                             HStack(spacing: Space.s) {
                                 VStack(alignment: .leading, spacing: Space.hair) {
-                                    Text("Dashboard")
+                                    Text(model.oneWindow ? "Today" : "Dashboard")
                                     // A set left part done: the mail window
                                     // says so (design review 2026-12, J10-2).
                                     if let open = Self.openWorkflow(model.workflowSession) {
@@ -33,15 +36,20 @@ struct SidebarView: View {
                                     }
                                 }
                                 Spacer(minLength: 0)
-                                // Esc here, as Esc there comes back to Mail.
-                                Keycap(key: "Esc")
+                                // Esc here, as Esc there comes back to Mail;
+                                // not in one window, where Esc only closes.
+                                if !model.oneWindow { Keycap(key: "Esc") }
                             }
                         } icon: {
                             Image(systemName: "square.grid.2x2")
                         }
                     }
                     .buttonStyle(.plain)
-                    .hoverHelp(Self.openWorkflow(model.workflowSession).map { "Back to \($0) (Esc or ⌘0)" }
+                    .listRowBackground(TodayRowBackground(shown: model.showsToday))
+                    .accessibilityAddTraits(model.showsToday ? .isSelected : [])
+                    .hoverHelp(model.oneWindow
+                        ? Self.openWorkflow(model.workflowSession).map { "Back to \($0) (⌘0)" } ?? "Today: the day's workflows and what is waiting (⌘0)"
+                        : Self.openWorkflow(model.workflowSession).map { "Back to \($0) (Esc or ⌘0)" }
                         ?? "The Dashboard: today's workflows and the Inbox (Esc or ⌘0)")
                 }
                 ForEach(model.mailboxes.favorites, id: \.id) { mailbox in
@@ -294,6 +302,20 @@ private struct SidebarFooter: View {
             // Sized by the content: nothing to say, no bar.
             Rectangle().fill(.bar)
                 .overlay(alignment: .top) { InsetRule(inset: 0) }
+        }
+    }
+}
+
+/// One window: Today's row in the sidebar, marked as the place shown the
+/// way the list marks a selected mailbox.
+private struct TodayRowBackground: View {
+    let shown: Bool
+
+    var body: some View {
+        if shown {
+            RoundedRectangle(cornerRadius: Radius.control)
+                .fill(.quaternary)
+                .padding(.horizontal, Space.s)
         }
     }
 }

@@ -75,12 +75,15 @@ struct StartScreenView: View {
                 return .handled
             }
             if press.key == .escape {
+                // One window: Esc closes what was opened and never moves
+                // between places (ADR 0028 line 4).
+                guard !model.oneWindow else { return .ignored }
                 model.showMail()
                 return .handled
             }
             switch press.characters.lowercased() {
             case "m":
-                model.showMail()
+                model.showInbox()
                 return .handled
             // Follow-ups (8) only while Granola is connected (spec §14.14).
             case let c where Int(c).map { (1...WorkflowKind.all.count).contains($0) } == true:
