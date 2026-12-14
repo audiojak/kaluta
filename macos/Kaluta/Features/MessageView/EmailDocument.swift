@@ -240,15 +240,18 @@ enum EmailDocument {
     /// the same spacing and radius scale as the app.
     private static func px(_ value: CGFloat) -> String { "\(Int(value))px" }
 
-    /// Message cards: `Radius.card`, padded `Space.m`/`Space.l`; no outline
-    /// (only attention cards have one). The body lines up past the avatar
-    /// (32) and the gap (`Space.m`).
-    private static let stylesheet = """
-    :root { color-scheme: light dark; --card: color-mix(in srgb, CanvasText 4%, Canvas); }
+    /// Messages are not cards (ADR 0028; design review 2026-12, step B2): a
+    /// rule and its header divide one from the next, and the column keeps
+    /// to the measure and centres (`Measure.reading`, step B1). Only a
+    /// draft keeps an outline, and HTML mail that assumes a white ground
+    /// keeps a white card in dark (`.paper`). The body lines up past the
+    /// avatar (32) and the gap (`Space.m`).
+    static let stylesheet = """
+    :root { color-scheme: light dark; --rule: color-mix(in srgb, CanvasText 12%, transparent); }
     html, body { margin: 0; background: Canvas; color: CanvasText; overflow-x: hidden; }
     body { font: 14px/1.45 -apple-system, system-ui, sans-serif; padding: 8px 20px 24px; overflow-wrap: anywhere; }
-    .msg { background: var(--card); border-radius: \(px(Radius.card)); padding: \(px(Space.m)) \(px(Space.l)); \
-    margin: 0 0 \(px(Space.m)); }
+    .msg { max-width: \(px(Measure.reading)); margin: 0 auto; padding: \(px(Space.l)) 0; }
+    .msg + .msg { border-top: 1px solid var(--rule); }
     summary { list-style: none; cursor: default; display: flex; gap: \(px(Space.m)); align-items: flex-start; }
     summary::-webkit-details-marker { display: none; }
     .avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; color: #fff; font: 600 12px/32px -apple-system, system-ui; \
@@ -280,7 +283,7 @@ enum EmailDocument {
     .act:hover { background: color-mix(in srgb, CanvasText 7%, transparent); }
     .act kbd { display: none; margin-left: \(px(Space.s)); font: 11px -apple-system, system-ui; color: GrayText; }
     .msg.current .act kbd { display: inline; }
-    .msg.current.clicked { box-shadow: 0 0 0 1px color-mix(in srgb, AccentColor 55%, transparent); }
+    .msg.current.clicked { box-shadow: -\(px(Space.l)) 0 0 -\(px(Space.l - 2)) AccentColor; }
     .body { margin: \(px(Space.l)) 0 \(px(Space.hair)) \(px(32 + Space.m)); overflow-x: auto; }
     .body img { max-width: 100%; height: auto; }
     .body table { max-width: 100%; }
@@ -288,7 +291,8 @@ enum EmailDocument {
     .body.paper { background: #ffffff; color: #111111; color-scheme: light; border-radius: \(px(Radius.card)); \
     padding: \(px(Space.l)); }
     .body.pending { color: GrayText; font-style: italic; }
-    .msg.draft { background: transparent; border: 1px dashed color-mix(in srgb, #FF9500 70%, transparent); }
+    .msg.draft { border: 1px dashed color-mix(in srgb, #FF9500 70%, transparent); border-radius: \(px(Radius.card)); \
+    padding: \(px(Space.m)) \(px(Space.l)); margin-top: \(px(Space.m)); box-sizing: border-box; }
     .badge { flex: none; font: 600 11px/16px -apple-system, system-ui; color: #C75C00; padding: 0 6px; border-radius: 4px; \
     background: color-mix(in srgb, #FF9500 18%, transparent); }
     @media (prefers-color-scheme: dark) { .badge { color: #FFB45C; } }

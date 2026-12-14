@@ -51,6 +51,18 @@ struct EmailDocumentTests {
         #expect(!EmailDocument.thread([message("u")], isDark: true).contains(#"class="body paper""#))
     }
 
+    /// ADR 0028: the column keeps to the measure, a token; messages are
+    /// divided by a rule, not drawn as cards; a styled email in dark keeps
+    /// its white card.
+    @Test func messagesKeepToTheMeasureAndAreNotCards() {
+        let css = EmailDocument.stylesheet
+        #expect(Measure.reading == 720)
+        #expect(css.contains(".msg { max-width: \(Int(Measure.reading))px; margin: 0 auto;"))
+        #expect(css.contains(".msg + .msg { border-top: 1px solid var(--rule); }"))
+        #expect(!css.contains("--card"), "no card ground behind a message")
+        #expect(css.contains(".body.paper { background: #ffffff;"))
+    }
+
     @Test func cardsCarryInitialsAColourPerSenderAndAShortToLine() {
         #expect(EmailDocument.initials(name: "Darshan Patel", email: "d@x") == "DP")
         #expect(EmailDocument.initials(name: "Le, Minh", email: "m@x") == "ML")

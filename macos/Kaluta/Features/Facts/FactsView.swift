@@ -149,7 +149,7 @@ struct FactDetail: View {
         }
     }
 
-    private static let readingWidth: CGFloat = 720
+    private static let readingWidth = Measure.reading
 }
 
 /// A fact's *Share with Cloud Agents* switch, on an agent mailbox's Facts

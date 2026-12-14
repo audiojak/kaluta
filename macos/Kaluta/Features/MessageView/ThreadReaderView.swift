@@ -22,6 +22,9 @@ struct ThreadReaderView: View {
         let reader = reader
         VStack(spacing: 0) {
             if let detail = reader.detail {
+                // What stands above the messages keeps to their measure
+                // and centres with them (ADR 0028 line 10).
+                VStack(spacing: 0) {
                 header(detail)
                 // A calendar invitation: answered on Google Calendar (spec §14.9).
                 InviteBar(threadID: detail.thread.id)
@@ -48,6 +51,9 @@ struct ThreadReaderView: View {
                             .padding(.bottom, Space.m)
                     }
                 }
+                }
+                .frame(maxWidth: Measure.reading + Space.xxl * 2)
+                .frame(maxWidth: .infinity)
                 MessageWebView(
                     html: EmailDocument.thread(reader.documentMessages, isDark: colorScheme == .dark,
                                                actions: !model.isArchive),

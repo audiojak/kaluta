@@ -28,6 +28,13 @@ enum Space {
     static let page: CGFloat = 32
 }
 
+/// The measure (ADR 0028 line 10): the widest a reading column or a form
+/// gets. In a wider window the column centres; nothing stretches.
+enum Measure {
+    /// An open conversation, a page of the guide, a fact.
+    static let reading: CGFloat = 720
+}
+
 /// Corner radii. Capsules use `.capsule`, not a radius.
 enum Radius {
     /// Label chips in rows.

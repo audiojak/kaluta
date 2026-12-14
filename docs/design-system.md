@@ -59,6 +59,12 @@ is always allowed. A measurement that aligns one thing with another (the
 routine activity line under its name, past the icon) is a named constant
 in its view, not a spacing token.
 
+### Measure (`Measure`)
+
+`reading` 720: the widest a reading column or a form gets (ADR 0028
+line 10). In a wider window the column centres and nothing stretches.
+An open conversation, a page of the Writing Guide and a fact use it.
+
 ### Radii (`Radius`)
 
 `chip` 4 (label chips), `control` 6 (attachment tiles, small filled
@@ -487,9 +493,14 @@ directly; its CSS keeps to the same scale: values come from `Space` and
 `Radius` through `px(_:)`, and design-lint flags any other px in padding,
 margin, gap or border-radius.
 
-- One card per message (`<details>`): an initials avatar (32 pt, 26 when
-  collapsed), the sender, the date in the reader's style, and the body.
-  The latest and unread messages open; others show a one-line snippet.
+- The column keeps to `Measure.reading` and centres; the subject and
+  the bars above the messages keep to it too.
+- Messages are not cards (ADR 0028): each is a `<details>` with an
+  initials avatar (32 pt, 26 when collapsed), the sender, the date in
+  the reader's style, and the body, divided from the one before by a
+  rule. The latest and unread messages open; others show a one-line
+  snippet. The message the keys answer, once clicked, has an accent bar
+  at its leading edge. Only a draft keeps an outline (dashed).
 - Mail that sets its own colours is drawn on **paper** in dark mode (white
   behind the sender's HTML, `Radius.card`): the app never recolours a
   sender's HTML.
