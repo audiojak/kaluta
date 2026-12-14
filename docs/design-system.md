@@ -523,9 +523,14 @@ actions.
 ### Agent
 
 The prompt is a glass capsule in a strip of its own under the reader (at
-most 680 wide). Suggestions float over it as glass chips: ↑ and ↓ or Tab
+most `Measure.reading` wide). Kaluta has no column of its own (ADR 0028
+line 7): its conversation is the **answer sheet** (`AnswerSheet`), a
+panel (`Radius.panel`, regular material) over the lower 55 % of the
+column it was asked in, at most the measure wide, so the reader is never
+narrowed. Its header can give it the whole column or close it; Esc
+closes it and nothing else. Suggestions float over it as glass chips: ↑ and ↓ or Tab
 move, Return chooses, Escape hides, and VoiceOver hears how many there
-are. In the agent column, your prompt is a `.card(.info)`, the reply is
+are. In the answer sheet, your prompt is a `.card(.info)`, the reply is
 plain text, thinking and tool calls are disclosure groups, and a proposal
 is a `.card(.attention)` while it waits and `.neutral` after. An agent
 error is a `Tone.failure` line.

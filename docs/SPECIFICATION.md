@@ -3621,6 +3621,17 @@ behaves exactly like the main list, pending approval cards with
 Review/Reject/Approve, and a Cancel button. Drafts created by the agent open
 in the composer for review with a "Created by Claude" badge.
 
+**Amended 2026-12-14 (ADR 0028 line 7; design review 2026-12, step B3,
+`oagc-0y3a.3`).** Kaluta has no column beside the reader. Its
+conversation opens as an *answer sheet* over the lower part of the
+reader's column, at most the reading measure wide; the prompt stays in
+its strip under the reader, so a follow-up is typed just below the
+answer. The sheet's header can give it the whole column or close it.
+Esc closes the sheet and does nothing else; only with no sheet open
+does Esc go to the Dashboard. The reader is never narrower than 480
+points; the list and the sidebar give way first. *Show Agent* and
+*Hide Agent* (⌥⌘I) open and close the sheet.
+
 ### 14.6a Acknowledgement and undo **(Amendment 2026-09-27)**
 
 Implemented 2026-09-27 (oagc-82v). Every mail action the user takes shows a short acknowledgement

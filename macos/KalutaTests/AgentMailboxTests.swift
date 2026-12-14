@@ -434,6 +434,17 @@ struct FocusCycleTests {
         #expect(FocusCycle.next(from: .search, backwards: true, readerShown: false) == .list)
     }
 
+    /// Esc closes Kaluta's answer sheet and nothing else; with no sheet
+    /// it goes to the Dashboard, unless a field has the keyboard.
+    @Test func escClosesTheAnswerSheetBeforeAnythingElse() {
+        #expect(MainWindow.escape(sheetOpen: true, workflows: true, typing: false) == .closeSheet)
+        #expect(MainWindow.escape(sheetOpen: true, workflows: true, typing: true) == .closeSheet)
+        #expect(MainWindow.escape(sheetOpen: false, workflows: true, typing: false) == .dashboard)
+        #expect(MainWindow.escape(sheetOpen: false, workflows: true, typing: true) == .nothing)
+        #expect(MainWindow.escape(sheetOpen: false, workflows: false, typing: false) == .nothing)
+        #expect(MainWindow.readerMinWidth >= 480)
+    }
+
     /// From the search field ↓, Return and Enter go to the results.
     @Test func downAndReturnLeaveTheSearchFieldForTheResults() {
         for key: UInt16 in [125, 36, 76] { #expect(FocusCycle.leavesSearch(keyCode: key, modifiers: [])) }

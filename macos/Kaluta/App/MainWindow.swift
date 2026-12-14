@@ -36,11 +36,18 @@ struct MainWindow: View {
                     .environment(\.workflowMorph, workflowSpace)
                 } else {
                     mailWindow
-                        // Esc goes to the start screen, as Esc there comes
+                        // Esc closes Kaluta's answer sheet when it is open,
+                        // and nothing else (ADR 0028, step B3). Otherwise
+                        // it goes to the start screen, as Esc there comes
                         // back here; not while typing (the search, Ask
                         // Claude), where Esc is the field's.
                         .onExitCommand {
-                            if model.workflowsEnabled, !WorkflowHostView.isEditingText { model.showStart() }
+                            switch Self.escape(sheetOpen: model.agent.isPresented, workflows: model.workflowsEnabled,
+                                               typing: WorkflowHostView.isEditingText) {
+                            case .closeSheet: model.agent.isPresented = false
+                            case .dashboard: model.showStart()
+                            case .nothing: break
+                            }
                         }
                 }
             }
@@ -129,10 +136,18 @@ struct MainWindow: View {
         }
     }
 
-    /// The narrowest the reader gets: about eight words a line. With the
-    /// sidebar and list at their narrowest and the agent column open, it
-    /// still fits the default 1200-point window.
-    static let readerMinWidth: CGFloat = 380
+    /// The narrowest the reader gets. Nothing sits beside it any more
+    /// (Kaluta's answers open over it), so the list and the sidebar give
+    /// way first (design review 2026-12, step B3).
+    static let readerMinWidth: CGFloat = 480
+
+    /// What Esc does in the mail window.
+    enum Escape: Equatable { case closeSheet, dashboard, nothing }
+
+    static func escape(sheetOpen: Bool, workflows: Bool, typing: Bool) -> Escape {
+        if sheetOpen { return .closeSheet }
+        return workflows && !typing ? .dashboard : .nothing
+    }
 
     private var mailWindow: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -143,43 +158,32 @@ struct MainWindow: View {
                 .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 560)
                 .toolbar { ListToolbar() }
         } detail: {
-            // The agent column sits beside the reader. (SwiftUI's
-            // `.inspector` left its split item collapsed at zero width here.)
-            HStack(spacing: 0) {
-                // The agent prompt sits in a strip of its own under the
-                // reader, so a thread ends above it instead of scrolling
-                // beneath it (the reader's web view does not take a safe-area
-                // inset, so a floating capsule covered the messages).
-                VStack(spacing: 0) {
-                    detail
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    if !model.agent.isPresented {
-                        AgentPromptBar()
-                            .frame(maxWidth: 680)
-                            .padding(.horizontal, Space.xl)
-                            .padding(.vertical, Space.l)
+            // No second content column (ADR 0028 line 7): Kaluta's answer
+            // opens over the lower part of this one as a sheet, and the
+            // reader is never narrowed. The prompt keeps its strip under
+            // the reader, so a thread ends above it instead of scrolling
+            // beneath it (the reader's web view does not take a safe-area
+            // inset, so a floating capsule covered the messages), and a
+            // follow-up is typed just under the answer.
+            VStack(spacing: 0) {
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .bottom) {
+                        if model.agent.isPresented {
+                            AnswerSheet()
+                                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                        }
                     }
-                }
-                // The reader is where mail is read: it keeps a readable
-                // width, so the list and the sidebar give way before it
-                // (UX review 2026-11, F1).
-                .frame(minWidth: Self.readerMinWidth)
-                if model.agent.isPresented {
-                    PaneDivider()
-                    // While the conversation is open the prompt sits under
-                    // it, like a chat, so a follow-up goes where the answer
-                    // is; closed, it goes back under the reader.
-                    VStack(spacing: 0) {
-                        AgentInspector()
-                            .frame(maxHeight: .infinity)
-                        AgentPromptBar()
-                            .padding(.horizontal, Space.l)
-                            .padding(.vertical, Space.l)
-                    }
-                    .frame(width: 340)
-                    .transition(.move(edge: .trailing))
-                }
+                    .clipped()
+                AgentPromptBar()
+                    .frame(maxWidth: Measure.reading)
+                    .padding(.horizontal, Space.xl)
+                    .padding(.vertical, Space.l)
             }
+            // The reader is where mail is read: it keeps a readable
+            // width, so the list and the sidebar give way before it
+            // (UX review 2026-11, F1).
+            .frame(minWidth: Self.readerMinWidth)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.agent.isPresented)
             .toolbar { MessageToolbar() }
         }
