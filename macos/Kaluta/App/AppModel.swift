@@ -591,6 +591,7 @@ final class AppModel {
         let openDemo = openDemo ?? (defaults.bool(forKey: "KalutaDemo") || CoreClient.demoWorkflows)
         restoreHome()
         restoreOneWindow()
+        theme = Theme.current
         restoreGrouping()
         openOnToday()
         guard let core else {
@@ -895,6 +896,9 @@ final class AppModel {
     var workflowsPreference = false
     /// Settings › General › Window: a sidebar and one column (ADR 0028).
     var oneWindowPreference = false
+    /// Settings › General › Window: the look. Views read it so a change
+    /// in Settings redraws them; tokens read `Theme.current`.
+    var theme = Theme.standard
     /// One window: a conversation is open in the list's place.
     var conversationOpen = false
     /// Mailboxes shown grouped by what is needed (ADR 0028 line 6).

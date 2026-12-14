@@ -51,7 +51,11 @@ enum Radius {
 /// uses the `NSFont` ones so both columns read at the same sizes.
 enum TypeRole {
     /// A column's or sheet's title.
-    static let title = Font.title3.weight(.semibold)
+    static var title: Font { title() }
+    /// In Paper a title is set in the serif.
+    static func title(_ theme: Theme = .current) -> Font {
+        theme == .paper ? Font.system(.title3, design: .serif).weight(.semibold) : Font.title3.weight(.semibold)
+    }
     /// The one thing a page is about, read at arm's length: a decision's
     /// statement in Review mode, the count on its band.
     static let display = Font.title.weight(.semibold)
@@ -69,7 +73,13 @@ enum TypeRole {
     /// Thread row: the senders line.
     static func rowSender(unread: Bool) -> NSFont { .systemFont(ofSize: 13, weight: unread ? .semibold : .regular) }
     /// Thread row: the subject line.
-    static func rowSubject(unread: Bool) -> NSFont { .systemFont(ofSize: 12, weight: unread ? .medium : .regular) }
+    /// In Paper it is the row's one piece of character: the serif, at the
+    /// sender's size.
+    static func rowSubject(unread: Bool, theme: Theme = .current) -> NSFont {
+        guard theme == .paper else { return .systemFont(ofSize: 12, weight: unread ? .medium : .regular) }
+        let plain = NSFont.systemFont(ofSize: 13, weight: unread ? .semibold : .regular)
+        return plain.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: 13) } ?? plain
+    }
     /// Thread row: the snippet and the date.
     static var rowSecondary: NSFont { .systemFont(ofSize: 12) }
     /// A label chip's text, in rows and elsewhere.

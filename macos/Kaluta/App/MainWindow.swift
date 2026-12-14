@@ -180,6 +180,7 @@ struct MainWindow: View {
                     .padding(.vertical, Space.l)
             }
             .frame(minWidth: Self.readerMinWidth)
+            .themeGround(model.theme)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.agent.isPresented)
             .toolbar {
                 if model.showsToday {
@@ -259,7 +260,7 @@ struct MainWindow: View {
                     if let place = model.place(title: listTitle) { PlaceBar(place: place, reading: model.pageOpensMail) }
                     detail.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .background(.background)
+                .background(Tone.ground(model.theme))
                 .overlay(alignment: .bottom) { UndoNoticeView() }
             }
         }

@@ -3512,6 +3512,19 @@ text colour; the Writing Guide's *nothing yet* is secondary, not
 tertiary. Rules stay hairlines at about 1.4:1, the value the design
 system sets for a rule.
 
+**Amended 2026-12-14 (step B10, `oagc-0y3a.10`; decided 2026-12-14
+that Paper is never the default).** Settings › General › Window has
+*Look*: Standard, the default, and Paper. A look is a second set of
+values for the same tokens and adds none of its own. Paper sets: the
+page's ground and its rules (warm, with chosen light and dark values
+that follow the system's appearance); a serif for titles, for the
+subject in a list row and for a message's own text (16 points, 1.55
+leading); and the reader's ink and second ink. Mail that brings its own
+styles keeps its own face, and its white card in dark. Paper shows in
+full only in the one-column window. Not yet in Paper: the sidebar and
+toolbar, Today, the answer sheet's ground, Kaluta's green, unread as
+weight alone, the radius of 4, and the composer.
+
 ### 14.4 Message rendering **(Verified)**
 
 Sanitization happens in Rust (`ammonia` 4.x) at sync time with a strict

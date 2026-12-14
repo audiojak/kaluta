@@ -92,7 +92,7 @@ final class ThreadRowView: NSTableCellView {
 
     private func updateSeparatorColor() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            separator.layer?.backgroundColor = NSColor.separatorColor.cgColor
+            separator.layer?.backgroundColor = Tone.ruleNS().cgColor
         }
     }
 

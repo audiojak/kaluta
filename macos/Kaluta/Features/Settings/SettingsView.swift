@@ -66,6 +66,7 @@ private struct GeneralSettings: View {
     @AppStorage(NewMailNotifier.notifyKey, store: CoreClient.appDefaults()) private var notify = true
     @AppStorage(NewMailNotifier.badgeKey, store: CoreClient.appDefaults()) private var badge = true
     @AppStorage(Updater.betaKey, store: CoreClient.appDefaults()) private var betas = false
+    @AppStorage(Theme.key, store: CoreClient.appDefaults()) private var theme = Theme.standard.rawValue
     @AppStorage(AppModel.workflowsEnabledKey, store: CoreClient.appDefaults()) private var workflows = false
     @AppStorage(WorkflowSound.playSoundsKey, store: CoreClient.appDefaults()) private var sounds = true
     @AppStorage(AppModel.oneWindowKey, store: CoreClient.appDefaults()) private var oneWindow = false
@@ -93,6 +94,11 @@ private struct GeneralSettings: View {
                 Toggle("One column (preview)", isOn: $oneWindow)
                     .hoverHelp("A sidebar and one column: a conversation opens in the list's place, Esc goes back, J and K move to the next and the one before")
                     .onChange(of: oneWindow) { model.restoreOneWindow() }
+                Picker("Look", selection: $theme) {
+                    ForEach(Theme.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .hoverHelp("Paper is a warm ground, hairlines and a serif for what is read; it shows in full in the one-column window")
+                .onChange(of: theme) { model.theme = Theme.current }
             }
             Section("Workflows") {
                 Toggle("Open on the Dashboard (preview)", isOn: $workflows)

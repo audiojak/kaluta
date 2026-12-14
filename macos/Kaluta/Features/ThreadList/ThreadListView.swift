@@ -52,6 +52,7 @@ struct ThreadListView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let store = model.threads
         context.coordinator.restyle(oneColumn: model.oneWindow)
+        context.coordinator.retheme(model.theme)
         context.coordinator.update(rows: model.displayRows, sections: model.groupSections, generation: store.generation,
                                    selected: model.selectedThreadIDs.union(model.selectedThreadID.map { [$0] } ?? []))
         // Tab from the sidebar: the keyboard comes here, on the first
@@ -84,6 +85,16 @@ struct ThreadListView: NSViewRepresentable {
 
         /// The setting or the column's width changed: rows take the layout
         /// that fits, keeping the selection.
+        private var theme = Theme.current
+
+        /// The look changed in Settings: rows take their fonts and rules
+        /// from the tokens when they are made, so they are made again.
+        func retheme(_ new: Theme) {
+            guard new != theme else { return }
+            theme = new
+            table?.reloadData()
+        }
+
         func restyle(oneColumn: Bool? = nil) {
             if let oneColumn { self.oneColumn = oneColumn }
             guard let table else { return }

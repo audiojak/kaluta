@@ -82,6 +82,16 @@ final class CoreClient: Sendable {
         isScratchRun && UserDefaults.standard.bool(forKey: "KalutaOneWindow")
     }
 
+    /// The look chosen in Settings › General › Window (`Theme.key`), or
+    /// asked for by a snapshot on a scratch data directory
+    /// (`-KalutaTheme paper`). Anything else is the standard look.
+    static var theme: Theme {
+        if isScratchRun, let asked = UserDefaults.standard.string(forKey: "KalutaTheme").flatMap(Theme.init(rawValue:)) {
+            return asked
+        }
+        return appDefaults().string(forKey: Theme.key).flatMap(Theme.init(rawValue:)) ?? .standard
+    }
+
     /// How often the workflow demo's mail arrives (`-KalutaDemoArrivalSeconds`).
     static var demoArrivalSeconds: UInt32 {
         let seconds = UserDefaults.standard.integer(forKey: "KalutaDemoArrivalSeconds")

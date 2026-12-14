@@ -89,12 +89,12 @@ enum EmailDocument {
     /// message (not a draft) ends with its own Reply, Reply all and
     /// Forward, so any of them can be answered, not only the latest.
     static func thread(_ messages: [Message], isDark: Bool, onlyLatestOpen: Bool = false, answering: String? = nil,
-                       actions: Bool = false) -> String {
+                       actions: Bool = false, theme: Theme = .standard) -> String {
         var out = """
         <!doctype html><html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="\(contentSecurityPolicy)">
         <meta name="color-scheme" content="light dark">
-        <style>\(stylesheet)</style></head><body>
+        <style>\(stylesheet)\(theme == .paper ? paperStylesheet : "")</style></head><body>
         """
         // Until another is clicked, the keys answer the latest message.
         let latest = actions ? messages.last { !$0.isDraft }?.id : nil
@@ -168,6 +168,24 @@ enum EmailDocument {
         <div class="body\(paper ? " paper" : "")">\(html)</div></body></html>
         """
     }
+
+    /// Paper's values for the same page: its ground, ink, second ink and
+    /// rule in light and dark, and the serif for a message's own text. An
+    /// email that brings its own styles keeps them, and its white card in
+    /// dark.
+    static let paperStylesheet: String = {
+        let p = Theme.Paper.self
+        func values(_ ground: String, _ ink: String, _ second: String, _ rule: String) -> String {
+            ":root { --rule: \(rule); --second: \(second); } html, body { background: \(ground); color: \(ink); }"
+                + " .from, .act, .file { color: \(ink); }"
+        }
+        return """
+
+        \(values(p.groundHex.light, p.ink.light, p.second.light, p.ruleHex.light))
+        @media (prefers-color-scheme: dark) { \(values(p.groundHex.dark, p.ink.dark, p.second.dark, p.ruleHex.dark)) }
+        .body:not(.paper) { font: 16px/1.55 \(p.serifCSS); }
+        """
+    }()
 
     private static let singleStylesheet = """
     :root { color-scheme: light dark; --second: color-mix(in srgb, CanvasText 62%, Canvas); }
