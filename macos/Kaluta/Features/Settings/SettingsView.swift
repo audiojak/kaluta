@@ -93,9 +93,6 @@ private struct GeneralSettings: View {
                 Toggle("One column (preview)", isOn: $oneWindow)
                     .hoverHelp("A sidebar and one column: a conversation opens in the list's place, Esc goes back, J and K move to the next and the one before")
                     .onChange(of: oneWindow) { model.restoreOneWindow() }
-                Text("Unfinished: tasks, the Writing Guide, Facts and Contacts still show their list beside their page.")
-                    .font(TypeRole.caption)
-                    .foregroundStyle(.secondary)
             }
             Section("Workflows") {
                 Toggle("Open on the Dashboard (preview)", isOn: $workflows)

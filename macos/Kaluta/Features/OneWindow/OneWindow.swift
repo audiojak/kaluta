@@ -27,25 +27,48 @@ extension AppModel {
     /// its own (tasks, the guide, facts, contacts).
     var isMailPage: Bool { !isGuide && !isFacts && !isKnows && !isContacts && !isTaskList }
 
-    /// A conversation is open in the list's place.
-    var showsConversation: Bool { oneWindow && conversationOpen && selectedThreadID != nil && isMailPage }
+    /// What is selected on the page in the column, whatever the page
+    /// lists: a conversation, a task, a guide category, a fact, a contact.
+    /// What Kaluta Knows has nothing of its own to open (its rows open in
+    /// Facts and the Writing Guide).
+    var pageSelection: String? {
+        if isKnows { return nil }
+        if isGuide { return guide.selectedCategory }
+        if isFacts { return facts.selection }
+        if isContacts { return contacts.selection }
+        if isTaskList { return tasks.selectedID.map { String($0) } }
+        return selectedThreadID
+    }
 
-    /// Return, or a click: the selected conversation takes the list's place.
+    /// The page lists mail or tasks: what opens from it is a conversation.
+    var pageOpensMail: Bool { isMailPage || isTaskList }
+
+    /// What is selected is open in the list's place: a conversation, or
+    /// on another page its own (a category's entries, a fact, a contact).
+    var showsConversation: Bool { oneWindow && conversationOpen && pageSelection != nil }
+
+    /// Return, or a click: what is selected takes the list's place.
     func openConversation() {
-        guard oneWindow, isMailPage, selectedThreadID != nil, selectedThreadIDs.isEmpty else { return }
+        guard oneWindow, pageSelection != nil, !isMailPage || selectedThreadIDs.isEmpty else { return }
         conversationOpen = true
     }
+
+    /// At this width and narrower the sidebar hides; ⌃⌘S or the toolbar
+    /// button shows it, and the palette reaches every place in it.
+    static let sidebarHidesAt: CGFloat = 900
+    static func hidesSidebar(width: CGFloat) -> Bool { width <= sidebarHidesAt }
 
     /// Esc: back to the list, as it was.
     func closeConversation() {
         guard conversationOpen else { return }
         conversationOpen = false
-        focusThreadList()
+        if isMailPage { focusThreadList() }
     }
 
     /// J and K from an open conversation: the next or the one before,
     /// without going back to the list. At either end it stays.
     func stepConversation(by delta: Int) {
+        guard isMailPage else { return }
         let ids = threads.rows.map(\.id)
         guard let next = Place.step(from: selectedThreadID, by: delta, in: ids) else { return }
         selectedThreadIDs = []
@@ -55,8 +78,9 @@ extension AppModel {
     /// Where the open conversation is, for the bar above it.
     func place(title: String) -> Place? {
         guard showsConversation else { return nil }
-        let rows = threads.rows
-        return Place(title: title, ids: rows.map(\.id), selected: selectedThreadID) { index in
+        // Other pages say only where Esc goes back to.
+        let rows = isMailPage ? threads.rows : []
+        return Place(title: title, ids: rows.map(\.id), selected: pageSelection) { index in
             ThreadRowView.senderLine(rows[index], me: self.ownAddresses)
         }
     }
@@ -122,6 +146,7 @@ extension FocusCycle {
     /// One window: the keys of an open conversation. True when `event`
     /// was one of them and has been dealt with.
     func conversationKey(_ event: NSEvent, model: AppModel) -> Bool {
+        if opensPageItem(event, model: model) { return true }
         guard model.showsConversation, let window = event.window, window.attachedSheet == nil,
               window === (listView?.window ?? sidebarView?.window),
               event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
@@ -129,7 +154,11 @@ extension FocusCycle {
         let responder = window.firstResponder
         let place = region(of: responder)
         guard place == .reader || place == .list || ThreadTableView.isIdle(responder, in: window) else { return false }
-        switch ConversationKey.action(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) {
+        let action = ConversationKey.action(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers)
+        // On a page that is not mail only Esc is the window's; the rest
+        // are the open page's own.
+        guard model.isMailPage || action == .close else { return false }
+        switch action {
         case .close:
             if model.agent.isPresented { model.agent.isPresented = false } else { model.closeConversation() }
         case let .step(delta):
@@ -144,11 +173,31 @@ extension FocusCycle {
     }
 }
 
+extension FocusCycle {
+    /// One window, a page that is not a mailbox (tasks, the guide, facts,
+    /// contacts): Return opens what is selected in the list's place. A
+    /// mailbox's own table does this for mail.
+    func opensPageItem(_ event: NSEvent, model: AppModel) -> Bool {
+        guard model.oneWindow, !model.isMailPage, !model.conversationOpen, model.pageSelection != nil,
+              event.keyCode == 36 || event.keyCode == 76,
+              event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+              let window = event.window, window.attachedSheet == nil,
+              window === (listView?.window ?? sidebarView?.window),
+              // Not from a field: Return there is the field's.
+              !(window.firstResponder is NSText) else { return false }
+        model.openConversation()
+        return true
+    }
+}
+
 /// The bar over a conversation open in place: *Esc Inbox*, *3 of 11*,
 /// *Next: Emerson Silva*. It stands in for seeing the list.
 struct PlaceBar: View {
     @Environment(AppModel.self) private var model
     let place: Place
+    /// Over a conversation the bar keeps to the reading column; over
+    /// another page it starts where the page does.
+    var reading = true
 
     var body: some View {
         HStack(spacing: Space.m) {
@@ -179,9 +228,9 @@ struct PlaceBar: View {
             }
         }
         .font(TypeRole.meta)
-        .padding(.horizontal, Space.xxl)
+        .padding(.horizontal, reading ? Space.xxl : Space.xl)
         .padding(.vertical, Space.m)
-        .frame(maxWidth: Measure.reading + Space.xxl * 2)
+        .frame(maxWidth: reading ? Measure.reading + Space.xxl * 2 : .infinity)
         .frame(maxWidth: .infinity)
     }
 }

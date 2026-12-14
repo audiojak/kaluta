@@ -181,19 +181,35 @@ struct MainWindow: View {
             .frame(minWidth: Self.readerMinWidth)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.agent.isPresented)
             .toolbar {
-                if model.showsConversation { MessageToolbar() } else { ListToolbar() }
+                if model.showsConversation, model.pageOpensMail { MessageToolbar() } else { ListToolbar() }
             }
             // The page's header states the title and count.
             .toolbar(removing: .title)
         }
         // A conversation that left the list, or another place chosen:
         // nothing is open any more.
-        .onChange(of: model.selectedThreadID) { _, id in if id == nil { model.conversationOpen = false } }
+        .onChange(of: model.pageSelection) { _, selected in
+            if selected == nil {
+                model.conversationOpen = false
+            } else if !model.isMailPage, Self.isClick(NSApp.currentEvent) {
+                // A row chosen with the mouse opens, as in a mailbox;
+                // the arrow keys only move, and Return opens.
+                model.openConversation()
+            }
+        }
+        // Narrow: the sidebar hides (⌃⌘S or the toolbar shows it).
+        .background {
+            GeometryReader { window in
+                Color.clear.onChange(of: AppModel.hidesSidebar(width: window.size.width), initial: true) { _, hide in
+                    columnVisibility = hide ? .detailOnly : .all
+                }
+            }
+        }
         .onChange(of: model.selectedMailboxID) { model.conversationOpen = false }
         .onChange(of: model.threads.searchQuery) { model.conversationOpen = false }
         // Opened: the keyboard is the reader's, so arrows and Space scroll.
         .onChange(of: model.showsConversation) { _, open in
-            guard open else { return }
+            guard open, model.pageOpensMail else { return }
             Task {
                 try? await Task.sleep(for: .milliseconds(150))
                 if model.showsConversation { model.focus.move(to: .reader, model: model) }
@@ -201,46 +217,39 @@ struct MainWindow: View {
         }
     }
 
-    /// The one column's page: a mailbox's list with, over it, the
-    /// conversation opened from it. Pages with a list and a page of their
-    /// own (tasks, the guide, facts, contacts) still show them side by
-    /// side inside the column; they become single pages in a later step.
+    /// The one column's page: a list with, over it, what was opened from
+    /// it. A mailbox opens a conversation; tasks, the guide, facts and
+    /// contacts open their own page the same way.
     @ViewBuilder private var page: some View {
-        if model.isMailPage {
-            let open = model.showsConversation
-            ZStack {
-                VStack(spacing: 0) {
-                    PageHeader(title: listTitle, count: Self.pageCount(subtitle: listSubtitle, total: pageTotal))
-                    content
-                }
-                    .opacity(open ? 0 : 1)
-                    .allowsHitTesting(!open)
-                    .accessibilityHidden(open)
-                if open {
-                    VStack(spacing: 0) {
-                        if let place = model.place(title: listTitle) { PlaceBar(place: place) }
-                        ThreadReaderView()
-                    }
-                    .background(.background)
-                    .overlay(alignment: .bottom) { UndoNoticeView() }
-                }
-            }
-        } else {
+        let open = model.showsConversation
+        ZStack {
             VStack(spacing: 0) {
-                PageHeader(title: listTitle, count: Self.pageCount(subtitle: listSubtitle, total: nil))
-                HStack(spacing: 0) {
-                    content.frame(width: 380)
-                    PaneDivider()
+                PageHeader(title: listTitle, count: Self.pageCount(subtitle: listSubtitle, total: pageTotal))
+                content
+            }
+            .opacity(open ? 0 : 1)
+            .allowsHitTesting(!open)
+            .accessibilityHidden(open)
+            if open {
+                VStack(spacing: 0) {
+                    if let place = model.place(title: listTitle) { PlaceBar(place: place, reading: model.pageOpensMail) }
                     detail.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .background(.background)
+                .overlay(alignment: .bottom) { UndoNoticeView() }
             }
         }
+    }
+
+    /// A row was chosen with the mouse (not with the arrow keys).
+    static func isClick(_ event: NSEvent?) -> Bool {
+        event?.type == .leftMouseDown || event?.type == .leftMouseUp
     }
 
     /// How many conversations the mailbox holds, where it is known: not
     /// for a search or a filtered list, whose rows come a page at a time.
     private var pageTotal: Int? {
-        guard model.threads.searchQuery == nil, model.listFilters.isEmpty else { return nil }
+        guard model.isMailPage, model.threads.searchQuery == nil, model.listFilters.isEmpty else { return nil }
         if model.selectedMailboxID == "INBOX", let tab = model.activeInboxCategory,
            let counts = model.inboxCategoryTabs.first(where: { $0.id == tab }) {
             return Int(counts.totalCount)

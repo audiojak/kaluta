@@ -48,6 +48,35 @@ struct OneWindowTests {
         #expect(MainWindow.escape(sheetOpen: false, conversationOpen: false, workflows: true, typing: false) == .dashboard)
     }
 
+    /// Every page is a page in the column: what is selected opens in the
+    /// list's place, and Esc goes back.
+    @Test func otherPagesOpenInPlaceToo() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "kaluta-tests-\(UUID().uuidString)"))
+        defaults.set(true, forKey: AppModel.oneWindowKey)
+        let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()), defaults: defaults)
+        await model.start(openDemo: true)
+        model.selectedMailboxID = AppModel.guideMailboxID
+        #expect(model.isGuide && model.pageSelection == model.guide.selectedCategory && !model.showsConversation)
+        model.openConversation()
+        #expect(model.showsConversation && !model.pageOpensMail)
+        let place = try #require(model.place(title: "Writing Guide"))
+        #expect(place.back == "Writing Guide" && place.position == nil && place.next == nil)
+        let before = model.selectedThreadID
+        model.stepConversation(by: 1)
+        #expect(model.selectedThreadID == before, "J and K are mail's")
+        model.closeConversation()
+        #expect(!model.showsConversation)
+        // What Kaluta Knows has nothing of its own to open.
+        model.selectedMailboxID = AppModel.knowsMailboxID
+        model.openConversation()
+        #expect(model.pageSelection == nil && !model.showsConversation)
+    }
+
+    @Test func theSidebarHidesWhenTheWindowIsNarrow() {
+        #expect(AppModel.hidesSidebar(width: 820) && AppModel.hidesSidebar(width: 900))
+        #expect(!AppModel.hidesSidebar(width: 901) && !AppModel.hidesSidebar(width: 1200))
+    }
+
     /// Step B5: one line where the column has the width, two where it is
     /// narrow, and the card as it was in three columns.
     @Test func theRowTakesTheLayoutThatFits() {

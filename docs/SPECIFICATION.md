@@ -3452,10 +3452,18 @@ with its title and count in place of the window's title: "Inbox ·
 Primary · 94 unread", and for a mailbox that says nothing of unread
 mail, how many conversations it holds.
 
-Not yet in the preview: Tasks, the Writing Guide, Facts, What Kaluta
-Knows and Contacts still show their list beside their page inside the
-column; the sidebar does not yet hide at narrow widths. With the
-setting off nothing changes.
+**Amended 2026-12-14 (step B4, second part).** Every page in the
+column works the same way. Tasks, the Writing Guide, Facts and Contacts
+show their list across the column; Return, or choosing a row with the
+mouse, opens what is selected in the list's place (a task's
+conversation, a category's entries, a fact, a contact) under the bar
+"Esc Facts", and Esc goes back. The arrow keys only move. J, K and the
+single mail keys belong to mailboxes; on other pages the open page
+keeps its own keys. What Kaluta Knows is a list only: its rows open in
+Facts and the Writing Guide as before. At 900 points wide and narrower
+the sidebar hides; ⌃⌘S or the toolbar button shows it beside the
+column (not over it), and the palette reaches every place in it. With
+the setting off nothing changes.
 
 ### 14.4 Message rendering **(Verified)**
 

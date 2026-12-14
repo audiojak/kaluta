@@ -879,7 +879,7 @@ final class AppModel {
 
     /// A message is shown in the reader, so it is a stop in the Tab loop.
     var readerShown: Bool {
-        if oneWindow, isMailPage { return showsConversation }
+        if oneWindow, pageOpensMail { return showsConversation }
         return selectedThreadID != nil && !isGuide && !isFacts && !isContacts
     }
 
