@@ -94,6 +94,21 @@ struct UndoModelTests {
         try await model.core!.threads(in: "INBOX", limit: 500).rows.map(\.id)
     }
 
+    /// A send that is not held says whom it went to (design review
+    /// 2026-12, J05-1 and J11-4); a held one shows Undo Send instead.
+    @Test func aSendThatIsNotHeldSaysWhomItWentTo() async throws {
+        #expect(AppModel.sentNotice(to: []) == "Sent")
+        #expect(AppModel.sentNotice(to: ["Ana"]) == "Sent to Ana")
+        #expect(AppModel.sentNotice(to: ["Ana", "Ben"]) == "Sent to Ana and Ben")
+        #expect(AppModel.sentNotice(to: ["Ana", "Ben", "Cy"]) == "Sent to Ana, Ben and 1 other")
+        #expect(AppModel.sentNotice(to: ["Ana", "Ben", "Cy", "Dee"]) == "Sent to Ana, Ben and 2 others")
+        let model = try await demo()
+        let account = try #require(model.openAccountID)
+        await model.messageSent(heldDraftID: nil, taskID: nil, finishTask: false, recipients: ["Ana", "Ben"],
+                                accountID: account)
+        #expect(model.undo.notice?.text == "Sent to Ana and Ben" && model.undo.notice?.offersUndo == false)
+    }
+
     @Test func archiveThenUndoAndRedo() async throws {
         let model = try await demo()
         let id = model.threads.rows[0].id

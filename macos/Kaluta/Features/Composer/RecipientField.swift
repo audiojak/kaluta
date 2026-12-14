@@ -105,7 +105,20 @@ struct RecipientField: NSViewRepresentable {
 
         func tokenField(_ tokenField: NSTokenField, displayStringForRepresentedObject representedObject: Any) -> String? {
             guard let token = representedObject as? Token else { return representedObject as? String }
-            return token.address.name.flatMap { $0.isEmpty ? nil : $0 } ?? token.address.email
+            let name = token.address.name ?? ""
+            return Self.chip(token.address, known: name.isEmpty ? [] : parent.suggest(name))
+        }
+
+        /// What a recipient's chip says: the name, else the address; and
+        /// both when someone else the user writes to has the same name, so
+        /// the two can be told apart (design review 2026-12, J11-6).
+        static func chip(_ address: AddressInfo, known: [AddressInfo]) -> String {
+            guard let name = address.name, !name.isEmpty else { return address.email }
+            let shared = known.contains {
+                $0.name?.caseInsensitiveCompare(name) == .orderedSame
+                    && $0.email.caseInsensitiveCompare(address.email) != .orderedSame
+            }
+            return shared ? "\(name) <\(address.email)>" : name
         }
 
         func tokenField(_ tokenField: NSTokenField, editingStringForRepresentedObject representedObject: Any) -> String? {

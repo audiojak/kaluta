@@ -11,8 +11,14 @@ import SwiftUI
 @Observable
 final class SelectionRewriter {
     enum State: Equatable {
-        case idle, working, failed(String)
+        /// `rewritten`: Kaluta's words stand in place of the user's, and
+        /// the composer says so with a way back, until the next request
+        /// (design review 2026-12, J05-2: the change was unmarked).
+        case idle, working, failed(String), rewritten
     }
+
+    /// What the composer says once the selection is rewritten.
+    static let rewrittenLine = "Kaluta rewrote the selected text. Undo (⌘Z) puts your words back."
 
     /// What can be asked, in the popover's order.
     static let requests = ["Improve the writing", "Fix spelling and grammar", "Make it shorter", "Make it longer"]
@@ -24,6 +30,8 @@ final class SelectionRewriter {
     @ObservationIgnored private var range = NSRange()
     @ObservationIgnored private var original = ""
     @ObservationIgnored private var request = ""
+    /// The message as it stood once rewritten.
+    @ObservationIgnored private var rewritten = ""
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private weak var store: ComposerStore?
 
@@ -124,8 +132,24 @@ final class SelectionRewriter {
             ?? [.font: ComposerHTML.bodyFont, .foregroundColor: NSColor.textColor]
         textView.insertText(NSAttributedString(string: text, attributes: attributes), replacementRange: range)
         textView.setSelectedRange(NSRange(location: range.location, length: (text as NSString).length))
-        state = .idle
+        state = .rewritten
+        rewritten = textView.string
         record(textView.string)
+    }
+
+    /// Put the user's words back (the status line's Undo; ⌘Z does the
+    /// same while the text has the keyboard).
+    func restore() {
+        guard state == .rewritten else { return }
+        // Only while the message is as Kaluta left it: after more typing
+        // the text's own undo would take back something else.
+        if let textView, textView.string == rewritten { textView.undoManager?.undo() }
+        state = .idle
+    }
+
+    /// The status line's close button: the rewrite stays.
+    func acknowledge() {
+        if state == .rewritten { state = .idle }
     }
 
     /// Kept as writing help (spec §14.10, ADR 0013): the message as Kaluta

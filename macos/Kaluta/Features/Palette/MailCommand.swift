@@ -51,6 +51,13 @@ extension AppModel {
             MailCommand(id: "task", title: "New Task from Email…", keys: "T", listKey: "t", unavailable: none) {
                 Task { await self.openTaskDialog() }
             },
+            // While the notice asks why a conversation came back to the
+            // Inbox: W puts the cursor in its field, so the reason is never
+            // typed at the list (design review 2026-12, J09-1).
+            MailCommand(id: "why", title: "Tell Kaluta Why", keys: "W", listKey: "w",
+                        unavailable: reasonRequest == nil ? "Nothing is asking why just now" : nil) {
+                self.reasonAsked += 1
+            },
             MailCommand(id: "contact", title: "Show Contact", unavailable: taskTarget == nil ? "Select a conversation first" : nil) {
                 self.showContactOfSelection()
             },

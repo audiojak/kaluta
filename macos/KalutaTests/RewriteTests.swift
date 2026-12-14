@@ -49,9 +49,11 @@ struct RewriteTests {
         #expect(rewriter.state == .working)
         await rewriter.ingest([.textDelta(text: "Short."), .turnCompleted(inputTokens: nil, outputTokens: nil, costUsd: nil)])
         #expect(textView.string == "Hi Sam,\nShort.\nBest")
-        #expect(rewriter.state == .idle)
-        textView.undoManager?.undo()
+        // The composer says Kaluta rewrote it; its Undo puts the words back.
+        #expect(rewriter.state == .rewritten)
+        rewriter.restore()
         #expect(textView.string == "Hi Sam,\nLong passage.\nBest")
+        #expect(rewriter.state == .idle)
 
         // Typed over while Kaluta wrote: nothing is replaced.
         await rewriter.rewrite(range, in: textView, request: "Make it shorter", store: store, model: model)

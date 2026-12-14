@@ -299,7 +299,10 @@ enum Snapshot {
                 switch prompt {
                 case "banner": model.guideBannerAccount = model.openAccountID
                 case "invite": model.guidePrompt = .firstRun
-                default: model.guidePrompt = .finished(decisions: 12)
+                default:
+                    if let account = model.openAccountID {
+                        model.undo.show(AppModel.guideReadyNotice(decisions: 12), accountID: account, offersUndo: false)
+                    }
                 }
                 try? await Task.sleep(for: .milliseconds(800))
                 if prompt != "banner", let sheet = NSApp.windows.first(where: { $0.isSheet && $0.isVisible }) {
