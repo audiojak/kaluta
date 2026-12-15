@@ -14,6 +14,7 @@
 #   hclick X Y [right]             a real click (reaches tables and the sidebar)
 #   hscroll X Y DX DY [steps]      a trackpad scroll at that point (a swipe when sideways)
 #   hdrag X1 Y1 X2 Y2 [ms]         press, move, release; hdragbg does not wait for it
+#   hswipe X Y left|right [points] a row swipe on a table (left: trailing actions)
 #   screen NAME                    the whole screen (for menus)
 #   shot NAME                      the front window, to NAME-<appearance>.png
 #   shotall NAME                   every window, to NAME-<n>-<appearance>.png
@@ -89,6 +90,7 @@ for AP in $APPEARANCES; do
       hdrag) "$K" hdrag "$PID" "$@" </dev/null || echo "walk: hdrag $* failed"; sleep 0.6 ;;
       # The drag goes on while the next steps run (a picture mid-resize).
       hdragbg) "$K" hdrag "$PID" "$@" </dev/null & ;;
+      hswipe) "$K" hswipe "$PID" "$@" </dev/null || echo "walk: hswipe $* failed"; sleep 1 ;;
       hscrollbg) "$K" hscroll "$PID" "$@" </dev/null & ;;
       # The whole screen: menus are windows no window picture holds.
       screen) screencapture -x "$OUT/$1-$AP.png" </dev/null || echo "FAILED $1-$AP" ;;
