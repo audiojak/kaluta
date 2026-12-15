@@ -15,6 +15,8 @@
 //                                 system (a click posted to the process
 //                                 does not reach a table or the sidebar);
 //                                 refused unless PID's app is in front
+//   kdrive hscroll PID X Y DX DY [steps]   a trackpad scroll, with phases
+//   kdrive hdrag PID X1 Y1 X2 Y2 [ms]      press, move, release
 import AppKit
 import ApplicationServices
 
@@ -137,6 +139,50 @@ case "hclick":
     for type in right ? [CGEventType.rightMouseDown, .rightMouseUp] : [CGEventType.leftMouseDown, .leftMouseUp] {
         CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: right ? .right : .left)?.post(tap: .cghidEventTap)
         usleep(60_000)
+    }
+case "hscroll", "hdrag":
+    // hscroll PID X Y DX DY [steps]: a two-finger scroll of that many
+    // points in all, with a trackpad's phases (a table's row swipe and
+    // its rubber band read them). hdrag PID X1 Y1 X2 Y2 [ms]: press, move
+    // and release, over that long (a live resize from the window's edge).
+    guard args.count >= 7, let x = Double(args[3]), let y = Double(args[4]),
+          let a = Double(args[5]), let b = Double(args[6]), let front = windows().first else { exit(2) }
+    NSRunningApplication(processIdentifier: pid)?.activate()
+    usleep(400_000)
+    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+        FileHandle.standardError.write(Data("kdrive: the app is not in front\n".utf8)); exit(1)
+    }
+    let source = CGEventSource(stateID: .hidSystemState)
+    let start = CGPoint(x: front.bounds.minX + x, y: front.bounds.minY + y)
+    CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: start, mouseButton: .left)?.post(tap: .cghidEventTap)
+    usleep(200_000)
+    if args[1] == "hscroll" {
+        let steps = args.count > 7 ? max(Int(args[7]) ?? 20, 2) : 20
+        for step in 0...steps {
+            // Began, changed …, ended (NSEvent.Phase raw values 1, 2, 4).
+            let phase: Int64 = step == 0 ? 1 : step == steps ? 4 : 2
+            let dx = step == 0 || step == steps ? 0 : Int32((a / Double(steps - 1)).rounded())
+            let dy = step == 0 || step == steps ? 0 : Int32((b / Double(steps - 1)).rounded())
+            guard let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else { continue }
+            event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            event.location = start
+            event.post(tap: .cghidEventTap)
+            usleep(20_000)
+        }
+    } else {
+        let end = CGPoint(x: front.bounds.minX + a, y: front.bounds.minY + b)
+        let total = args.count > 7 ? Double(args[7]) ?? 600 : 600
+        let steps = 40
+        CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: start, mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(100_000)
+        for step in 1...steps {
+            let t = Double(step) / Double(steps)
+            let point = CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)
+            CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+            usleep(useconds_t(total * 1000 / Double(steps)))
+        }
+        CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: end, mouseButton: .left)?.post(tap: .cghidEventTap)
     }
 default:
     exit(2)

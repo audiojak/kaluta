@@ -12,6 +12,9 @@
 #   click X Y                      points from the front window's top left
 #   hkey SPEC                      a real key press (reaches a popover or a second window)
 #   hclick X Y [right]             a real click (reaches tables and the sidebar)
+#   hscroll X Y DX DY [steps]      a trackpad scroll at that point (a swipe when sideways)
+#   hdrag X1 Y1 X2 Y2 [ms]         press, move, release; hdragbg does not wait for it
+#   screen NAME                    the whole screen (for menus)
 #   shot NAME                      the front window, to NAME-<appearance>.png
 #   shotall NAME                   every window, to NAME-<n>-<appearance>.png
 #   quit
@@ -82,6 +85,13 @@ for AP in $APPEARANCES; do
       click) "$K" click "$PID" "$1" "$2" </dev/null; sleep 0.6 ;;
       hkey) "$K" hkey "$PID" "$1" </dev/null || echo "walk: hkey $1 failed"; sleep 0.6 ;;
       hclick) "$K" hclick "$PID" "$@" </dev/null || echo "walk: hclick $* failed"; sleep 0.6 ;;
+      hscroll) "$K" hscroll "$PID" "$@" </dev/null || echo "walk: hscroll $* failed"; sleep 0.8 ;;
+      hdrag) "$K" hdrag "$PID" "$@" </dev/null || echo "walk: hdrag $* failed"; sleep 0.6 ;;
+      # The drag goes on while the next steps run (a picture mid-resize).
+      hdragbg) "$K" hdrag "$PID" "$@" </dev/null & ;;
+      hscrollbg) "$K" hscroll "$PID" "$@" </dev/null & ;;
+      # The whole screen: menus are windows no window picture holds.
+      screen) screencapture -x "$OUT/$1-$AP.png" </dev/null || echo "FAILED $1-$AP" ;;
       shot)
         kill -0 "$PID" 2>/dev/null || { echo "walk: the app is gone before shot $1" >&2; exit 5; }
         screencapture -x -o -l "$(front)" "$OUT/$1-$AP.png" </dev/null || echo "FAILED $1-$AP" ;;
