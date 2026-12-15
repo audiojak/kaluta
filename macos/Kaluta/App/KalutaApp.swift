@@ -31,6 +31,9 @@ struct KalutaApp: App {
         .defaultLaunchBehavior(.presented)
         .commands {
             MailCommands(model: model)
+            // View › Show/Hide Sidebar (⌃⌘S): without it the shortcut the
+            // narrow window relies on did nothing (oagc-0y3a.15).
+            SidebarCommands()
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates() }
                     .disabled(!updater.canCheckForUpdates)

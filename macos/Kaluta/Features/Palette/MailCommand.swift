@@ -75,6 +75,10 @@ extension AppModel {
             MailCommand(id: "agent", title: agent.isPresented ? "Hide Agent" : "Show Agent", keys: "⌥⌘I") {
                 self.agent.isPresented.toggle()
             },
+            // As View › Show/Hide Sidebar: the split view answers it.
+            MailCommand(id: "sidebar", title: "Show or Hide the Sidebar", keys: "⌃⌘S") {
+                NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+            },
         ]
         if groupingOffered {
             commands.append(MailCommand(id: "group", title: isGrouped ? "Show the List by Date" : "Group the List by What Is Needed",

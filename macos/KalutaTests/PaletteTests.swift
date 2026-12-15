@@ -50,6 +50,8 @@ struct PaletteTests {
             #expect(model.listCommand(for: key) != nil, "\(key) runs a command")
         }
         #expect(model.listCommand(for: "l") == nil && model.listCommand(for: "b") == nil, "pickers stay with the list")
+        // The sidebar's shortcut is a command too (it once did nothing).
+        #expect(commands.first { $0.id == "sidebar" }?.keys == "⌃⌘S")
         // W answers only while a notice asks why; then it asks for the field.
         let why = try #require(model.listCommand(for: "w"))
         #expect(why.unavailable != nil && why.title == "Tell Kaluta Why")
