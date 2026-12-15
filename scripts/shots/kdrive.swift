@@ -106,15 +106,26 @@ case "key", "hkey":
         event?.flags = flags
         if system { event?.post(tap: .cghidEventTap); usleep(40_000) } else { post(event) }
     }
-case "type":
+case "type", "htype":
+    // htype: through the system, so the text reaches whichever window
+    // has the keyboard (a panel such as the palette), as hkey does.
     guard args.count == 4 else { exit(2) }
+    let system = args[1] == "htype"
+    if system, NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
+        FileHandle.standardError.write(Data("kdrive: the app is not in front\n".utf8)); exit(1)
+    }
     let source = CGEventSource(stateID: .hidSystemState)
     for scalar in args[3].utf16 {
+        // htype sends the key's own code where it has one: a SwiftUI
+        // field in a sheet takes no text from an event without it.
+        let char = String(utf16CodeUnits: [scalar], count: 1)
+        let code = system ? keyCodes[char == " " ? "space" : char.lowercased()] : nil
         for down in [true, false] {
-            let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
+            let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code ?? 0), keyDown: down)
             var unit = scalar
-            event?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit)
-            post(event)
+            if code == nil { event?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit) }
+            // No modifiers: one held for the step before (⌘K) is not this key's.
+            if system { event?.flags = []; event?.post(tap: .cghidEventTap); usleep(40_000) } else { post(event) }
         }
     }
 case "click":

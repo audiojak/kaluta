@@ -1211,7 +1211,7 @@ struct WorkflowEndView: View {
                         model.continueAfter(session)
                     }
                 }
-                WorkflowButton(title: "Back to the Dashboard", key: "Esc", style: .quiet, kind: session.kind) {
+                WorkflowButton(title: "Back to Today", key: "Esc", style: .quiet, kind: session.kind) {
                     model.leaveWorkflow()
                 }
             }

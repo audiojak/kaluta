@@ -42,17 +42,16 @@ struct OneWindowTests {
     }
 
     @Test func escClosesTheConversationBeforeLeavingTheList() {
-        #expect(MainWindow.escape(sheetOpen: true, conversationOpen: true, workflows: true, typing: false) == .closeSheet)
-        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: true, workflows: true, typing: false) == .closeConversation)
-        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: true, workflows: true, typing: true) == .nothing)
-        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: false, workflows: true, typing: false) == .dashboard)
+        #expect(MainWindow.escape(sheetOpen: true, conversationOpen: true, typing: false) == .closeSheet)
+        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: true, typing: false) == .closeConversation)
+        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: true, typing: true) == .nothing)
+        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: false, typing: false) == .nothing, "it never moves between places")
     }
 
     /// Every page is a page in the column: what is selected opens in the
     /// list's place, and Esc goes back.
     @Test func otherPagesOpenInPlaceToo() async throws {
         let defaults = try #require(UserDefaults(suiteName: "kaluta-tests-\(UUID().uuidString)"))
-        defaults.set(true, forKey: AppModel.oneWindowKey)
         let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()), defaults: defaults)
         await model.start(openDemo: true)
         model.selectedMailboxID = AppModel.guideMailboxID
@@ -79,16 +78,11 @@ struct OneWindowTests {
         defaults.set(true, forKey: AppModel.workflowsEnabledKey)
         let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()), defaults: defaults)
         await model.start(openDemo: true)
-        // Three columns: the Dashboard takes the window, as before.
-        #expect(model.showsWorkflows && !model.showsToday)
-        model.showMail()
-        #expect(!model.showsWorkflows)
-
-        defaults.set(true, forKey: AppModel.oneWindowKey)
-        model.restoreOneWindow()
-        #expect(!model.showsToday, "Mail was showing")
-        model.openOnToday()
         #expect(model.showsToday && !model.showsWorkflows, "the window opens on Today, in the column")
+        model.showMail()
+        #expect(!model.showsToday, "Mail is showing")
+        model.openOnToday()
+        #expect(model.showsToday && !model.showsWorkflows)
         // Choosing the mailbox that was selected before still leaves Today.
         #expect(model.selectedMailboxID == "INBOX")
         model.chooseMailbox("INBOX")
@@ -99,9 +93,8 @@ struct OneWindowTests {
         model.showInbox()
         #expect(!model.showsToday && model.selectedMailboxID == "INBOX", "M goes to the Inbox")
         // Esc from a list does nothing; it still closes what was opened.
-        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: false, workflows: model.workflowsEnabled && !model.oneWindow,
-                                  typing: false) == .nothing)
-        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: true, workflows: false, typing: false) == .closeConversation)
+        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: false, typing: false) == .nothing)
+        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: true, typing: false) == .closeConversation)
     }
 
     /// Step B7: groups come only from suggestions that exist.
@@ -134,7 +127,6 @@ struct OneWindowTests {
     /// does nothing and says why.
     @Test func groupingIsKeptPerMailboxAndRefusedWithoutSuggestions() async throws {
         let defaults = try #require(UserDefaults(suiteName: "kaluta-tests-\(UUID().uuidString)"))
-        defaults.set(true, forKey: AppModel.oneWindowKey)
         let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()), defaults: defaults)
         await model.start(openDemo: true)
         let rows = model.threads.rows
@@ -173,13 +165,12 @@ struct OneWindowTests {
     }
 
     /// Step B5: one line where the column has the width, two where it is
-    /// narrow, and the card as it was in three columns.
+    /// narrow.
     @Test func theRowTakesTheLayoutThatFits() {
         typealias Style = ThreadRowView.Style
-        #expect(Style.fitting(oneColumn: false, width: 2000) == .card, "three columns keep the card")
-        #expect(Style.fitting(oneColumn: true, width: 984) == .line, "a 1200-point window's column")
-        #expect(Style.fitting(oneColumn: true, width: 600) == .twoLine, "an 820-point window's column")
-        #expect(Style.card.height == 88 && Style.line.height < Style.twoLine.height && Style.twoLine.height < 88)
+        #expect(Style.fitting(width: 984) == .line, "a 1200-point window's column")
+        #expect(Style.fitting(width: 600) == .twoLine, "an 820-point window's column")
+        #expect(Style.line.height < Style.twoLine.height && Style.twoLine.height < 88)
         // About fifteen rows in a 1200 by 760 window's list (some 590 points).
         #expect(Int(590 / Style.line.height) >= 15)
         // A row lays out in each without losing its text.
@@ -188,7 +179,7 @@ struct OneWindowTests {
                               lastMessageAt: 1_790_000_000_000, messageCount: 3, unreadCount: 1, hasAttachments: true,
                               isStarred: false, participants: [AddressInfo(name: "Drew Kim", email: "drew@example.com")],
                               labelIds: ["INBOX"], replied: true)
-        for style in [Style.line, .twoLine, .card] {
+        for style in [Style.line, .twoLine] {
             row.frame.size.height = style.height
             row.configure(with: model, style: style)
             row.layoutSubtreeIfNeeded()
@@ -206,10 +197,10 @@ struct OneWindowTests {
         #expect(MainWindow.pageCount(subtitle: "3 facts", total: nil) == "3 facts", "other pages say their own")
     }
 
-    /// Off, Return opens a window as before; on, the selection opens in
-    /// place, J moves on, archiving goes on to the next, and Esc returns
-    /// with the selection where it was left.
-    @Test func aConversationOpensInTheListsPlaceOnlyWithTheSettingOn() async throws {
+    /// Return opens the selection in place, not in a window; J moves on,
+    /// archiving goes on to the next, and Esc returns with the selection
+    /// where it was left.
+    @Test func aConversationOpensInTheListsPlace() async throws {
         let defaults = try #require(UserDefaults(suiteName: "kaluta-tests-\(UUID().uuidString)"))
         let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()), defaults: defaults)
         await model.start(openDemo: true)
@@ -218,15 +209,9 @@ struct OneWindowTests {
         let rows = model.threads.rows
         try #require(rows.count > 3)
         model.selectedThreadID = rows[0].id
-        #expect(!model.oneWindow, "off by default")
+        #expect(!model.showsConversation && !model.readerShown)
         model.openThreads()
-        #expect(windows == 1 && !model.showsConversation, "off: a window, as before")
-
-        defaults.set(true, forKey: AppModel.oneWindowKey)
-        model.restoreOneWindow()
-        #expect(model.oneWindow && !model.showsConversation && !model.readerShown)
-        model.openThreads()
-        #expect(windows == 1 && model.showsConversation && model.readerShown, "on: in place, no window")
+        #expect(windows == 0 && model.showsConversation && model.readerShown, "in place, no window")
         #expect(model.place(title: "Inbox")?.position == "1 of \(rows.count)")
         model.stepConversation(by: 1)
         #expect(model.selectedThreadID == rows[1].id && model.showsConversation)
@@ -242,11 +227,5 @@ struct OneWindowTests {
         model.selectedThreadIDs = [rows[2].id, rows[3].id]
         model.openConversation()
         #expect(!model.showsConversation)
-        // Turned off: nothing stays open.
-        model.selectedThreadIDs = []
-        model.openConversation()
-        defaults.set(false, forKey: AppModel.oneWindowKey)
-        model.restoreOneWindow()
-        #expect(!model.oneWindow && !model.showsConversation)
     }
 }

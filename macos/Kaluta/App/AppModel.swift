@@ -590,7 +590,6 @@ final class AppModel {
     func start(openDemo: Bool? = nil) async {
         let openDemo = openDemo ?? (defaults.bool(forKey: "KalutaDemo") || CoreClient.demoWorkflows)
         restoreHome()
-        restoreOneWindow()
         theme = Theme.current
         restoreGrouping()
         openOnToday()
@@ -882,8 +881,7 @@ final class AppModel {
 
     /// A message is shown in the reader, so it is a stop in the Tab loop.
     var readerShown: Bool {
-        if oneWindow, pageOpensMail { return showsConversation }
-        return selectedThreadID != nil && !isGuide && !isFacts && !isContacts
+        pageOpensMail && showsConversation
     }
 
     /// Bumped when routines change, so their views reload.
@@ -894,8 +892,6 @@ final class AppModel {
     private(set) var workflowsRevision = 0
     /// Settings › General › Workflows, kept here so views follow it.
     var workflowsPreference = false
-    /// Settings › General › Window: a sidebar and one column (ADR 0028).
-    var oneWindowPreference = false
     /// Settings › General › Window: the look. Views read it so a change
     /// in Settings redraws them; tokens read `Theme.current`.
     var theme = Theme.standard
@@ -1499,9 +1495,10 @@ final class AppModel {
         guard let account = openAccountID else { return }
         let chosen = ids ?? (selectedThreadIDs.isEmpty ? selectedThreadID.map { [$0] } ?? [] : Array(selectedThreadIDs))
         let drafts = Set(threads.rows.filter { $0.labelIds.contains("DRAFT") }.map(\.id))
-        // One window (ADR 0028): one conversation opens in the list's
-        // place, not in a window of its own.
-        if oneWindow, isMailPage, chosen.count == 1, !drafts.contains(chosen[0]), selectedMailboxID != "DRAFT" {
+        // One conversation opens in the list's place (ADR 0028), not in
+        // a window of its own. Not from a workflow, which has the
+        // window: there the list is not on screen.
+        if workflowSession == nil, isMailPage, chosen.count == 1, !drafts.contains(chosen[0]), selectedMailboxID != "DRAFT" {
             selectedThreadIDs = []
             selectedThreadID = chosen[0]
             openConversation()

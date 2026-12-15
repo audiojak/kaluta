@@ -69,7 +69,6 @@ private struct GeneralSettings: View {
     @AppStorage(Theme.key, store: CoreClient.appDefaults()) private var theme = Theme.standard.rawValue
     @AppStorage(AppModel.workflowsEnabledKey, store: CoreClient.appDefaults()) private var workflows = false
     @AppStorage(WorkflowSound.playSoundsKey, store: CoreClient.appDefaults()) private var sounds = true
-    @AppStorage(AppModel.oneWindowKey, store: CoreClient.appDefaults()) private var oneWindow = false
     @AppStorage(AppModel.triageByPriorityKey, store: CoreClient.appDefaults()) private var triageByPriority = true
     /// Per account, in its store (spec §14.13).
     @State private var waitingDays = 3
@@ -91,18 +90,15 @@ private struct GeneralSettings: View {
                     .foregroundStyle(.secondary)
             }
             Section("Window") {
-                Toggle("One column (preview)", isOn: $oneWindow)
-                    .hoverHelp("A sidebar and one column: a conversation opens in the list's place, Esc goes back, J and K move to the next and the one before")
-                    .onChange(of: oneWindow) { model.restoreOneWindow() }
                 Picker("Look", selection: $theme) {
                     ForEach(Theme.allCases) { Text($0.title).tag($0.rawValue) }
                 }
-                .hoverHelp("Paper is a warm ground, hairlines and a serif for what is read; it shows in full in the one-column window")
+                .hoverHelp("Paper is a warm ground, hairlines and a serif for what is read")
                 .onChange(of: theme) { model.theme = Theme.current }
             }
             Section("Workflows") {
-                Toggle("Open on the Dashboard (preview)", isOn: $workflows)
-                    .hoverHelp("Open Kaluta on the Dashboard, with the daily workflows; Mail is one key (Esc or M) away")
+                Toggle("Open on Today (preview)", isOn: $workflows)
+                    .hoverHelp("Open Kaluta on Today, with the daily workflows; the Inbox is one key (M) away")
                     .onChange(of: workflows) { model.workflowsSettingChanged() }
                 Stepper(value: $waitingDays, in: 1...30) {
                     Text("Waiting on others after \(waitingDays) day\(waitingDays == 1 ? "" : "s") without an answer")

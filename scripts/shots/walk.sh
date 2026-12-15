@@ -11,6 +11,7 @@
 #   type TEXT                      the rest of the line
 #   click X Y                      points from the front window's top left
 #   hkey SPEC                      a real key press (reaches a popover or a second window)
+#   htype TEXT                     text typed the same way (reaches a panel such as the palette)
 #   hclick X Y [right]             a real click (reaches tables and the sidebar)
 #   hscroll X Y DX DY [steps]      a trackpad scroll at that point (a swipe when sideways)
 #   hdrag X1 Y1 X2 Y2 [ms]         press, move, release; hdragbg does not wait for it
@@ -84,6 +85,7 @@ for AP in $APPEARANCES; do
       key) "$K" key "$PID" "$1" </dev/null || echo "walk: key $1 failed"; sleep 0.6 ;;
       type) "$K" type "$PID" "$*" </dev/null; sleep 0.4 ;;
       click) "$K" click "$PID" "$1" "$2" </dev/null; sleep 0.6 ;;
+      htype) "$K" htype "$PID" "$*" </dev/null || echo "walk: htype failed"; sleep 0.4 ;;
       hkey) "$K" hkey "$PID" "$1" </dev/null || echo "walk: hkey $1 failed"; sleep 0.6 ;;
       hclick) "$K" hclick "$PID" "$@" </dev/null || echo "walk: hclick $* failed"; sleep 0.6 ;;
       hscroll) "$K" hscroll "$PID" "$@" </dev/null || echo "walk: hscroll $* failed"; sleep 0.8 ;;

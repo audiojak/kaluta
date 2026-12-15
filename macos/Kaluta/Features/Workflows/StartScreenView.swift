@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The start screen, the *Dashboard* (spec §14.13): the day in one line, the
-/// next workflow as a large card (Return), the others on 1–8, Done today,
-/// and the mail view on Esc or M.
+/// Today, the start screen (spec §14.13; a page in the column, ADR 0028):
+/// the day in one line, the next workflow as a large card (Return), the
+/// others on 1–8, Done today, and the Inbox on M.
 struct StartScreenView: View {
     @Environment(AppModel.self) private var model
     @FocusState private var focused: Bool
@@ -74,13 +74,9 @@ struct StartScreenView: View {
                 start(next)
                 return .handled
             }
-            if press.key == .escape {
-                // One window: Esc closes what was opened and never moves
-                // between places (ADR 0028 line 4).
-                guard !model.oneWindow else { return .ignored }
-                model.showMail()
-                return .handled
-            }
+            // Esc closes what was opened and never moves between places
+            // (ADR 0028 line 4): here it does nothing.
+            if press.key == .escape { return .ignored }
             switch press.characters.lowercased() {
             case "m":
                 model.showInbox()
@@ -139,13 +135,13 @@ struct StartScreenView: View {
             Text("Return starts · 1–\(overview.workflows.count) chooses").foregroundStyle(.secondary)
             Button("Open Mail", systemImage: "tray") { model.showMail() }
                 .buttonStyle(.link)
-                .hoverHelp("Open the mailboxes (Esc or M)")
+                .hoverHelp("Open the mailboxes (M goes to the Inbox)")
         }
         .font(TypeRole.workflowContext)
     }
 
     static func headline(_ overview: WorkflowOverview?) -> String {
-        guard let overview else { return "Dashboard" }
+        guard let overview else { return "Today" }
         let minutes = (Int(overview.estimateSecs) + 30) / 60
         if overview.next == nil { return "You're all caught up." }
         return minutes < 1 ? "A minute or two of mail today." : "About \(minutes) minutes of mail today."

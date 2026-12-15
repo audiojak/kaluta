@@ -88,9 +88,8 @@ import os
 ///                                       its text showing;
 ///                                       -KalutaSnapshotFeedbackPicture <path>
 ///                                       also writes the picture as it would be sent
-///   -KalutaOneWindow YES                the window as a sidebar and one column
-///                                       (ADR 0028); -KalutaSnapshotOpen YES
-///                                       opens the selection in place
+///   -KalutaSnapshotOpen YES             opens the selection in the list's
+///                                       place (ADR 0028)
 ///   -KalutaSnapshotMode pdf            draw through AppKit's PDF (print) path
 ///   -KalutaSnapshotMode report         capture as Report a Bug… does (the
 ///                                       window server's picture of this window)
@@ -160,7 +159,7 @@ enum Snapshot {
                 model.toggleGrouping()
                 try? await Task.sleep(for: .milliseconds(300))
             }
-            // One window (`-KalutaOneWindow YES`): the selection, open in place.
+            // The selection, open in the list's place.
             if defaults.bool(forKey: "KalutaSnapshotOpen") {
                 delegate.model?.openConversation()
                 try? await Task.sleep(for: .milliseconds(300))

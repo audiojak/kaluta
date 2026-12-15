@@ -434,14 +434,13 @@ struct FocusCycleTests {
         #expect(FocusCycle.next(from: .search, backwards: true, readerShown: false) == .list)
     }
 
-    /// Esc closes Kaluta's answer sheet and nothing else; with no sheet
-    /// it goes to the Dashboard, unless a field has the keyboard.
+    /// Esc closes Kaluta's answer sheet before anything else, also from
+    /// a field; with nothing open it does nothing.
     @Test func escClosesTheAnswerSheetBeforeAnythingElse() {
-        #expect(MainWindow.escape(sheetOpen: true, workflows: true, typing: false) == .closeSheet)
-        #expect(MainWindow.escape(sheetOpen: true, workflows: true, typing: true) == .closeSheet)
-        #expect(MainWindow.escape(sheetOpen: false, workflows: true, typing: false) == .dashboard)
-        #expect(MainWindow.escape(sheetOpen: false, workflows: true, typing: true) == .nothing)
-        #expect(MainWindow.escape(sheetOpen: false, workflows: false, typing: false) == .nothing)
+        #expect(MainWindow.escape(sheetOpen: true, conversationOpen: false, typing: false) == .closeSheet)
+        #expect(MainWindow.escape(sheetOpen: true, conversationOpen: true, typing: true) == .closeSheet)
+        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: false, typing: false) == .nothing)
+        #expect(MainWindow.escape(sheetOpen: false, conversationOpen: false, typing: true) == .nothing)
         #expect(MainWindow.readerMinWidth >= 480)
     }
 

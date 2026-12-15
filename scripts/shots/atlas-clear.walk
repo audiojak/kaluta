@@ -1,4 +1,4 @@
-# The Dashboard and each workflow with the launch dialog dismissed.
+# Today and each workflow with the launch dialog dismissed.
 launch
 wait 4
 key esc

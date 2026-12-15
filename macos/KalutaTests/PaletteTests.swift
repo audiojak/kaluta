@@ -65,6 +65,14 @@ struct PaletteTests {
         #expect(model.reasonAsked == asked + 1)
         model.reasonRequest = nil
         #expect(commands.contains { $0.title == "Go to Inbox" })
+        // Every place in the sidebar is in the palette (ADR 0028 line 9).
+        for place in ["Tasks", "Writing Guide", "Facts", "What Kaluta Knows", "Contacts"] {
+            #expect(commands.contains { $0.title == "Go to \(place)" }, "\(place)")
+        }
+        #expect(!commands.contains { $0.title == "Go to Today" }, "no Today while workflows are off")
+        try #require(commands.first { $0.title == "Go to Facts" }).run()
+        #expect(model.isFacts)
+        model.chooseMailbox("INBOX")
         // Workflows are listed only while they are on, and starting one
         // from the mail view shows it (the window was left on mail).
         #expect(!commands.contains { $0.title == "Start Triage" })
@@ -73,8 +81,8 @@ struct PaletteTests {
         #expect(!model.showsWorkflows)
         let start = try #require(model.mailCommands.first { $0.title == "Start Triage" })
         start.run()
-        #expect(model.showsWorkflows, "the Dashboard's side, where a workflow shows")
         for _ in 0..<200 where model.workflowSession == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.showsWorkflows, "the workflow has the window")
         #expect(model.workflowSession?.kind == .triage)
         model.leaveWorkflow()
         model.showMail()

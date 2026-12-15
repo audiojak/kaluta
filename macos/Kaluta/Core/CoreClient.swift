@@ -76,12 +76,6 @@ final class CoreClient: Sendable {
         isScratchRun && UserDefaults.standard.bool(forKey: "KalutaDemoWorkflows")
     }
 
-    /// `-KalutaOneWindow YES`: the window as a sidebar and one column (ADR
-    /// 0028), for a snapshot. Only on a scratch data directory.
-    static var demoOneWindow: Bool {
-        isScratchRun && UserDefaults.standard.bool(forKey: "KalutaOneWindow")
-    }
-
     /// The look chosen in Settings › General › Window (`Theme.key`), or
     /// asked for by a snapshot on a scratch data directory
     /// (`-KalutaTheme paper`). Anything else is the standard look.

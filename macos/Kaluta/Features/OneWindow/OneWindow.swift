@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// One window (ADR 0028; design review 2026-12, step B4): behind a
-/// setting, off by default, the mail window is a sidebar and one column.
+/// One window (ADR 0028; design review 2026-12, steps B4 to B9): the
+/// mail window is a sidebar and one column.
 /// A conversation opens in the list's place; Esc returns to the list with
 /// the selection and scroll as they were (the list stays where it is,
 /// under the conversation); J and K move to the next and previous
@@ -11,22 +11,10 @@ import SwiftUI
 /// The open conversation is the list's selection, so every mail command
 /// acts on it as it does on a selected row.
 extension AppModel {
-    static let oneWindowKey = "oneWindow"
-
-    /// The window is a sidebar and one column.
-    var oneWindow: Bool { oneWindowPreference }
-
-    /// Settings › General › Window, read at launch and when it changes.
-    /// `-KalutaOneWindow YES` turns it on for a snapshot (scratch data only).
-    func restoreOneWindow() {
-        oneWindowPreference = defaults.bool(forKey: Self.oneWindowKey) || CoreClient.demoOneWindow
-        if !oneWindowPreference { conversationOpen = false }
-    }
-
-    /// One window opens on Today (ADR 0028 line 5), whichever of Today
+    /// The window opens on Today (ADR 0028 line 5), whichever of Today
     /// and Mail showed last.
     func openOnToday() {
-        if oneWindow { home = .start }
+        home = .start
     }
 
     /// A place chosen in the sidebar: Today gives way to it, also when it
@@ -39,7 +27,7 @@ extension AppModel {
 
     /// M: the Inbox, from Today or anywhere.
     func showInbox() {
-        if oneWindow { selectedMailboxID = "INBOX" }
+        selectedMailboxID = "INBOX"
         showMail()
     }
 
@@ -65,11 +53,11 @@ extension AppModel {
 
     /// What is selected is open in the list's place: a conversation, or
     /// on another page its own (a category's entries, a fact, a contact).
-    var showsConversation: Bool { oneWindow && conversationOpen && pageSelection != nil && !showsToday }
+    var showsConversation: Bool { conversationOpen && pageSelection != nil && !showsToday }
 
     /// Return, or a click: what is selected takes the list's place.
     func openConversation() {
-        guard oneWindow, pageSelection != nil, !isMailPage || selectedThreadIDs.isEmpty else { return }
+        guard pageSelection != nil, !isMailPage || selectedThreadIDs.isEmpty else { return }
         conversationOpen = true
     }
 
@@ -206,11 +194,11 @@ extension FocusCycle {
 }
 
 extension FocusCycle {
-    /// One window, a page that is not a mailbox (tasks, the guide, facts,
+    /// A page that is not a mailbox (tasks, the guide, facts,
     /// contacts): Return opens what is selected in the list's place. A
     /// mailbox's own table does this for mail.
     func opensPageItem(_ event: NSEvent, model: AppModel) -> Bool {
-        guard model.oneWindow, !model.isMailPage, !model.conversationOpen, model.pageSelection != nil,
+        guard !model.isMailPage, !model.conversationOpen, model.pageSelection != nil,
               event.keyCode == 36 || event.keyCode == 76,
               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
               let window = event.window, window.attachedSheet == nil,

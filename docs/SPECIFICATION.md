@@ -50,7 +50,7 @@ The short version. Everything below elaborates on these.
 | Workflows | *(Amendment 2026-10-11, ADR 0018.)* The window opens on a start screen (the *Dashboard*; *What's next* until 2026-11-04); seven full-window workflows (Triage, Replies, Tasks, Waiting on others, Weekly reading, Agents, Teach Kaluta; an eighth, Follow-ups, with Granola connected, §14.14), one item at a time, one command layer for keys, buttons and voice; the mail app is one key away (§14.13) |
 | Forwarding rules | *(Amendment 2026-11-14, ADR 0021; built 2026-11-14.)* Kaluta proposes a rule when mail from one sender with one subject prefix is always forwarded to one address; an accepted rule forwards new matches automatically or asks each time, as the user chose when accepting it; matching is code in the core, never an agent (§14.15) |
 | Contact facts | *(Amendment 2026-11-25, ADR 0026; built 2026-11-25.)* Facts, open topics, commitments and tags (from a list the user keeps) about each person the user corresponds with, learned from the mail between them (received mail included) by a daily job, off until the user turns it on when first opening Contacts, and by a deep dive the user starts for one contact; high-risk items are held for the user by rules in code the agent cannot lower; used in drafting only when that contact is a recipient; the contact's page also shows the user's waits on them and tasks from their mail, by query (§14.16) |
-| One window | *(Amendment 2026-12-14, ADR 0028; decided, not built.)* The main window is a sidebar and one column; a conversation opens in the list's place; Today is the first page; Esc only closes (§14.3) |
+| One window | *(Amendment 2026-12-14, ADR 0028; built 2026-12-14.)* The main window is a sidebar and one column; a conversation opens in the list's place; Today is the first page; Esc only closes (§14.3) |
 | Campaigns | *(Amendment 2026-12-14, ADR 0027; decided, not built.)* One ask to many people from the user's own mailbox, each person in one state, sent through one paced queue and followed to an aim by a daily round (§14.17) |
 | Figures over time | *(Amendment 2026-12-14, ADR 0029; decided, not built.)* One row of counts and durations per account per day, compared in words with the week before; never a score (§14.13) |
 | Issue tracking | beads (`bd`) in the repo |
@@ -3221,7 +3221,7 @@ Every target in §1.3 traces to one of these rules.
   `CoreEvent` stream and re-queries only what its hint says changed.
 - **CoreClient** is a `Sendable` wrapper around the UniFFI `Core` object
   and is the *only* file that imports `KalutaCore`.
-- Windows: main window (`NavigationSplitView` three-column), composer
+- Windows: main window (`NavigationSplitView`: a sidebar and one column), composer
   windows (`WindowGroup` keyed by draft id), Settings (`Settings` scene).
 
 ### 14.3 Main window
@@ -3230,8 +3230,10 @@ Every target in §1.3 traces to one of these rules.
 the *Dashboard* (§14.13); everything below is the mail view, one key (Esc or M)
 away, unchanged except where §14.13 says.)*
 
-*(Amended 2026-12-14, ADR 0028; decided, not built. Until it is built the
-window is as described below.)* The main window becomes a sidebar and one
+*(Amended 2026-12-14, ADR 0028; built 2026-12-14, see the last
+amendment of this section. Where an older paragraph below describes a
+list beside a reader, or Esc moving between the Dashboard and Mail, this
+one stands.)* The main window becomes a sidebar and one
 column. Every place (Today, a mailbox, search results, tasks, a campaign,
 a knowledge page) is a page in that column. A conversation opens in the
 list's place; Esc returns to the list with its selection and scroll as
@@ -3501,6 +3503,20 @@ mail yet", or that no agent is ready), G does nothing, and the list
 stays by date. Not yet built: a *Waiting on others* group, moving a
 conversation to another group as a correction, and the Dashboard's
 *Next* opening the Inbox grouped.
+
+**Amended 2026-12-14 (step B9, `oagc-0y3a.9`).** The one window is
+the window. *Settings › General › Window › One column* is gone, and
+with it the list beside the reader, the four-line row and the separate
+start screen; "the one-column preview" in the amendments above now
+means the app. The Dashboard is named **Today** everywhere: the sidebar,
+*View › Today* (⌘0), a workflow's header (*‹ Today*) and its end (*Back
+to Today*). Esc never goes from a list to Today or from Today to Mail;
+M goes to the Inbox. With the workflows off there is no Today and the
+window opens on the Inbox. ⌘K opens the palette on every page of the
+column, Today included, and it lists every place in the sidebar (*Go to
+Today*, *Tasks*, *Writing Guide*, *Facts*, *What Kaluta Knows*,
+*Contacts* and each mailbox); choosing one leaves Today. A link in a
+workflow still opens its conversation in a window of its own.
 
 **Amended 2026-12-14 (step B8, `oagc-0y3a.8`).** Dark is checked page
 by page, not derived. Text keeps at least 4.5:1 on its ground in light
@@ -5049,8 +5065,10 @@ there is something to offer.
 
 ### 14.13 Workflows **(Amendment 2026-10-11)**
 
-*(Amended 2026-12-14; decided, not built.)* ADR 0028: the Dashboard
-becomes *Today*, the first page of the one window (§14.3). ADR 0029: the
+*(Amended 2026-12-14.)* ADR 0028 (built 2026-12-14): the Dashboard
+is *Today*, the first page of the one window (§14.3); where this
+section says Dashboard, or Esc between it and Mail, §14.3 stands.
+ADR 0029 (decided, not built): the
 app writes one row per account per day (`daily_figures`), once, for the
 day before, at the first launch of a day: the estimate as it stood,
 minutes spent, new, cleared, carried, replies owed and the age of the

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The three-column main window: mailboxes, threads, message (spec §14.3).
+/// The main window: a sidebar and one column (spec §14.3, ADR 0028).
 struct MainWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -21,34 +21,24 @@ struct MainWindow: View {
                 // until Done; the split view comes back as it was.
                 if let mode = model.reviewMode {
                     ReviewModeView(mode: mode)
-                } else if model.showsWorkflows {
-                    // The start screen is home (spec §14.13); a workflow
-                    // takes the whole window, as Review mode does.
-                    Group {
-                        if let session = model.workflowSession {
-                            WorkflowHostView(session: session)
-                                .transition(.opacity)
-                        } else {
-                            StartScreenView()
-                                .transition(.opacity)
-                        }
-                    }
-                    .environment(\.workflowMorph, workflowSpace)
+                } else if model.showsWorkflows, let session = model.workflowSession {
+                    // A workflow takes the whole window (spec §14.13), as
+                    // Review mode does; Today is a page in the column.
+                    WorkflowHostView(session: session)
+                        .transition(.opacity)
+                        .environment(\.workflowMorph, workflowSpace)
                 } else {
                     mailWindow
-                        // Esc closes Kaluta's answer sheet when it is open,
-                        // and nothing else (ADR 0028, step B3). Otherwise
-                        // it goes to the start screen, as Esc there comes
-                        // back here; not while typing (the search, Ask
-                        // Claude), where Esc is the field's.
+                        // Esc closes what was opened last and never moves
+                        // between places (ADR 0028 line 4); not while
+                        // typing (the search, Ask Claude), where Esc is
+                        // the field's.
                         .onExitCommand {
                             if let key = NSApp.keyWindow, FocusCycle.popoverShown(over: key) { return }
                             switch Self.escape(sheetOpen: model.agent.isPresented, conversationOpen: model.showsConversation,
-                                               workflows: model.workflowsEnabled && !model.oneWindow,
                                                typing: WorkflowHostView.isEditingText) {
                             case .closeSheet: model.agent.isPresented = false
                             case .closeConversation: model.closeConversation()
-                            case .dashboard: model.showStart()
                             case .nothing: break
                             }
                         }
@@ -131,7 +121,7 @@ struct MainWindow: View {
         }
     }
 
-    /// The three-column mail view, with its own toolbar, is on screen.
+    /// The mail view, with its own toolbar, is on screen.
     private var showsMailToolbar: Bool {
         switch model.accountState {
         case .noAccount, .signingIn: false
@@ -139,26 +129,22 @@ struct MainWindow: View {
         }
     }
 
-    /// The narrowest the reader gets. Nothing sits beside it any more
-    /// (Kaluta's answers open over it), so the list and the sidebar give
-    /// way first (design review 2026-12, step B3).
+    /// The narrowest the column gets: the sidebar gives way first
+    /// (design review 2026-12, step B3).
     static let readerMinWidth: CGFloat = 480
 
     /// What Esc does in the mail window.
-    enum Escape: Equatable { case closeSheet, closeConversation, dashboard, nothing }
+    enum Escape: Equatable { case closeSheet, closeConversation, nothing }
 
     /// Esc closes what was opened last: Kaluta's sheet, then a
-    /// conversation open in place (one window); only then, and not from a
-    /// field, does it go to the Dashboard.
-    static func escape(sheetOpen: Bool, conversationOpen: Bool = false, workflows: Bool, typing: Bool) -> Escape {
+    /// conversation open in place. It never moves between places.
+    static func escape(sheetOpen: Bool, conversationOpen: Bool, typing: Bool) -> Escape {
         if sheetOpen { return .closeSheet }
         if typing { return .nothing }
-        if conversationOpen { return .closeConversation }
-        return workflows ? .dashboard : .nothing
+        return conversationOpen ? .closeConversation : .nothing
     }
 
-    /// One window (ADR 0028, behind Settings › General › Window): a
-    /// sidebar and one column. The list stays where it is under an open
+    /// One window (ADR 0028): a sidebar and one column. The list stays where it is under an open
     /// conversation, so Esc finds its selection and scroll as they were.
     private var oneColumnWindow: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -182,6 +168,9 @@ struct MainWindow: View {
             }
             .frame(minWidth: Self.readerMinWidth)
             .themeGround(model.theme)
+            // On every page of the column, Today included: with the
+            // sidebar hidden the palette is how places are reached.
+            .background { PaletteHost() }
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.agent.isPresented)
             .toolbar {
                 if model.showsToday {
@@ -301,9 +290,7 @@ struct MainWindow: View {
     }
 
     private var mailWindow: some View {
-        Group {
-            if model.oneWindow { oneColumnWindow } else { threeColumnWindow }
-        }
+        oneColumnWindow
         .navigationTitle(listTitle)
         .navigationSubtitle(listSubtitle)
         // macOS 26: no toolbar background or separator line; content runs
@@ -319,51 +306,11 @@ struct MainWindow: View {
         .onChange(of: model.searchFocusRequests) { searchFocused = true }
     }
 
-    private var threeColumnWindow: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            SidebarView()
-                .navigationSplitViewColumnWidth(min: 180, ideal: 220)
-        } content: {
-            content
-                .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 560)
-                .toolbar { ListToolbar() }
-        } detail: {
-            // No second content column (ADR 0028 line 7): Kaluta's answer
-            // opens over the lower part of this one as a sheet, and the
-            // reader is never narrowed. The prompt keeps its strip under
-            // the reader, so a thread ends above it instead of scrolling
-            // beneath it (the reader's web view does not take a safe-area
-            // inset, so a floating capsule covered the messages), and a
-            // follow-up is typed just under the answer.
-            VStack(spacing: 0) {
-                detail
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .overlay(alignment: .bottom) {
-                        if model.agent.isPresented {
-                            AnswerSheet()
-                                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                        }
-                    }
-                    .clipped()
-                AgentPromptBar()
-                    .frame(maxWidth: Measure.reading)
-                    .padding(.horizontal, Space.xl)
-                    .padding(.vertical, Space.l)
-            }
-            // The reader is where mail is read: it keeps a readable
-            // width, so the list and the sidebar give way before it
-            // (UX review 2026-11, F1).
-            .frame(minWidth: Self.readerMinWidth)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.agent.isPresented)
-            .toolbar { MessageToolbar() }
-        }
-    }
-
     private var selectedMailbox: MailboxInfo? {
         model.mailboxes.mailboxes.first { $0.id == model.selectedMailboxID }
     }
 
-    /// The list column's title, as Mail shows it: the mailbox's name.
+    /// The page's title: the mailbox's name.
     private var listTitle: String {
         if model.showsToday { return "Today" }
         if model.threads.searchQuery != nil { return "Search Results" }
@@ -504,7 +451,6 @@ struct MainWindow: View {
             // is empty (it floated to the middle with a short VStack).
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .overlay(alignment: .bottom) { UndoNoticeView() }
-            .background { PaletteHost() }
             // No drawn rule under the header: the column runs beneath the
             // floating sidebar, and a full-width rule showed through its
             // glass (oagc-0cw). The bar sits in the column's safe area.

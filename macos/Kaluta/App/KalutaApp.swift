@@ -233,7 +233,7 @@ struct MailCommands: Commands {
         CommandGroup(before: .sidebar) {
             if model.workflowsEnabled {
                 // The Dashboard and the mail view (spec §14.13).
-                Button(model.oneWindow ? "Today" : "Dashboard") { model.workflowSession = nil; model.showStart() }
+                Button("Today") { model.workflowSession = nil; model.showStart() }
                     .keyboardShortcut("0")
                     .disabled(!mailKey || model.showsToday || model.showsWorkflows && model.workflowSession == nil)
                 Button("Mail") { model.showMail() }

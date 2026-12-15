@@ -94,8 +94,21 @@ extension AppModel {
             }
         }
         commands += snippetCommands(paletteSnippets)
+        // Every place in the sidebar (ADR 0028 line 9: it hides when the
+        // window is narrow). Choosing one leaves Today, as a click does.
+        if workflowsEnabled {
+            commands.append(MailCommand(id: "go-today", title: "Go to Today", keys: "⌘0") {
+                self.workflowSession = nil
+                self.showStart()
+            })
+        }
+        let pages = [(Self.tasksMailboxID, "Tasks"), (Self.guideMailboxID, "Writing Guide"), (Self.factsMailboxID, "Facts"),
+                     (Self.knowsMailboxID, "What Kaluta Knows")]
+        commands += pages.map { id, name in
+            MailCommand(id: "go-\(id)", title: "Go to \(name)") { self.chooseMailbox(id) }
+        }
         commands += (mailboxes.systemMailboxes + mailboxes.labels).map { mailbox in
-            MailCommand(id: "go-\(mailbox.id)", title: "Go to \(mailbox.name)") { self.selectedMailboxID = mailbox.id }
+            MailCommand(id: "go-\(mailbox.id)", title: "Go to \(mailbox.name)") { self.chooseMailbox(mailbox.id) }
         }
         return commands
     }

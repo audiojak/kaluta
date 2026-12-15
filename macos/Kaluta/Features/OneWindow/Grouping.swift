@@ -63,7 +63,7 @@ extension AppModel {
     static let groupedMailboxesKey = "groupedMailboxes"
 
     /// The mailbox on the page can be grouped at all: mail, in one window.
-    var groupingOffered: Bool { oneWindow && isMailPage && threads.searchQuery == nil && !showsToday }
+    var groupingOffered: Bool { isMailPage && threads.searchQuery == nil && !showsToday }
 
     /// Why G does nothing here now; nil when it groups.
     var groupingUnavailable: String? {

@@ -20,7 +20,7 @@ struct ThreadListView: NSViewRepresentable {
         // Headings scroll with their rows: a floating one is see-through
         // and the row under it reads through it (oagc-0y3a.12).
         table.floatsGroupRows = false
-        table.rowHeight = ThreadRowView.height
+        table.rowHeight = ThreadRowView.Style.line.height
         table.usesAutomaticRowHeights = false
         table.intercellSpacing = NSSize(width: 0, height: 0)
         table.allowsMultipleSelection = true
@@ -54,7 +54,7 @@ struct ThreadListView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let store = model.threads
-        context.coordinator.restyle(oneColumn: model.oneWindow)
+        context.coordinator.restyle()
         context.coordinator.retheme(model.theme)
         context.coordinator.update(rows: model.displayRows, sections: model.groupSections, generation: store.generation,
                                    selected: model.selectedThreadIDs.union(model.selectedThreadID.map { [$0] } ?? []))
@@ -83,11 +83,8 @@ struct ThreadListView: NSViewRepresentable {
         private var applyingSelection = false
         weak var table: NSTableView?
         var focusRequests: Int
-        private var oneColumn = false
-        private(set) var style = ThreadRowView.Style.card
+        private(set) var style = ThreadRowView.Style.line
 
-        /// The setting or the column's width changed: rows take the layout
-        /// that fits, keeping the selection.
         private var theme = Theme.current
 
         /// The look changed in Settings: rows take their fonts and rules
@@ -98,11 +95,12 @@ struct ThreadListView: NSViewRepresentable {
             table?.reloadData()
         }
 
-        func restyle(oneColumn: Bool? = nil) {
-            if let oneColumn { self.oneColumn = oneColumn }
+        /// The column's width changed: rows take the layout that fits,
+        /// keeping the selection.
+        func restyle() {
             guard let table else { return }
             let width = table.enclosingScrollView?.contentView.bounds.width ?? table.bounds.width
-            let fitting = ThreadRowView.Style.fitting(oneColumn: self.oneColumn, width: width)
+            let fitting = ThreadRowView.Style.fitting(width: width)
             guard fitting != style else { return }
             style = fitting
             let selected = table.selectedRowIndexes
@@ -190,10 +188,10 @@ struct ThreadListView: NSViewRepresentable {
             applyingSelection = false
         }
 
-        /// A double-click opens the thread in its own window, or a draft in
-        /// a composer.
+        /// A plain click on a row opens it in the list's place (a draft in
+        /// a composer).
         @objc func clicked(_ sender: NSTableView) {
-            guard model.oneWindow, let row = index(at: sender.clickedRow), sender.selectedRowIndexes.count == 1,
+            guard let row = index(at: sender.clickedRow), sender.selectedRowIndexes.count == 1,
                   NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .control]).isEmpty ?? true else { return }
             model.openThreads([rows[row].id])
         }
@@ -367,7 +365,7 @@ final class ThreadTableView: NSTableView {
     private func takeIdleKeyboard() {
         guard let window, window.attachedSheet == nil else { return }
         let responder = window.firstResponder
-        let strayed = model.map { $0.oneWindow && $0.searchText.isEmpty && $0.focus.region(of: responder) == .search } ?? false
+        let strayed = model.map { $0.searchText.isEmpty && $0.focus.region(of: responder) == .search } ?? false
         if Self.isIdle(responder, in: window) || strayed { window.makeFirstResponder(self) }
     }
 
