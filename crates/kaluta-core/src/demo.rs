@@ -33,6 +33,9 @@ impl Core {
             let stats = tokio::task::spawn_blocking(move || -> mail_store::StoreResult<u32> {
                 let bulk = mail_store::demo::generate(&db, &spec)?;
                 let written = mail_store::demo_workflows::generate(&db, now)?;
+                // What Kaluta knows about the demo's people, so Contacts
+                // is not an empty page.
+                mail_store::demo_contacts::generate(&db, now)?;
                 db.write_blocking(|tx| mail_store::read::set_sync_state(tx, "account_email", mail_store::demo::ME))?;
                 Ok(bulk.messages + written.messages)
             })
