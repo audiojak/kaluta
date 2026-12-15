@@ -161,8 +161,10 @@ case "hscroll", "hdrag":
         for step in 0...steps {
             // Began, changed …, ended (NSEvent.Phase raw values 1, 2, 4).
             let phase: Int64 = step == 0 ? 1 : step == steps ? 4 : 2
-            let dx = step == 0 || step == steps ? 0 : Int32((a / Double(steps - 1)).rounded())
-            let dy = step == 0 || step == steps ? 0 : Int32((b / Double(steps - 1)).rounded())
+            // The first event carries movement: a table reads the swipe's
+            // direction from it.
+            let dx = step == steps ? 0 : Int32((a / Double(steps)).rounded())
+            let dy = step == steps ? 0 : Int32((b / Double(steps)).rounded())
             guard let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else { continue }
             event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
             event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
