@@ -9,6 +9,8 @@
 #   NOTARY_PROFILE            a `xcrun notarytool store-credentials` profile
 # Without them it still builds, signs ad hoc and makes the DMG, and says so:
 # useful to check the pipeline, not to ship.
+# For a copy to install on this Mac, signed for development:
+#   DEVELOPER_ID_APPLICATION="Apple Development" DEVELOPMENT_TEAM=<team> scripts/release.sh <version>
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -29,6 +31,7 @@ xcodebuild -project macos/Kaluta.xcodeproj -scheme Kaluta -configuration Release
   -derivedDataPath "$app_build" -destination 'platform=macOS,arch=arm64' \
   MARKETING_VERSION="$version" \
   CODE_SIGN_IDENTITY="${identity:--}" \
+  ${DEVELOPMENT_TEAM:+DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM"} \
   OTHER_CODE_SIGN_FLAGS="--timestamp --options runtime" \
   build > "$out/xcodebuild.log" 2>&1 || { grep -E "error:" "$out/xcodebuild.log" | head -20; exit 1; }
 
