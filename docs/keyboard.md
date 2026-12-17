@@ -33,6 +33,7 @@ this list under **Help › Keyboard Shortcuts** (⇧⌘/). It is generated from
 | Keys | Action |
 |---|---|
 | `↑ ↓  or  j k` | Previous or next thread |
+| `n p` | Next or previous message in the open conversation |
 | `e` | Archive |
 | `#  or  ⌫` | Move to Trash |
 | `u` | Mark as read or unread |

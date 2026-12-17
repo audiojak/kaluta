@@ -43,6 +43,7 @@ enum KeyboardShortcutGuide {
         ]),
         Group(title: "In the thread list", shortcuts: [
             .init(keys: "↑ ↓  or  j k", action: "Previous or next thread", inThreadList: true),
+            .init(keys: "n p", action: "Next or previous message in the open conversation", inThreadList: true),
             .init(keys: "e", action: "Archive", inThreadList: true),
             .init(keys: "#  or  ⌫", action: "Move to Trash", inThreadList: true),
             .init(keys: "!", action: "Mark as junk or not junk", inThreadList: true),

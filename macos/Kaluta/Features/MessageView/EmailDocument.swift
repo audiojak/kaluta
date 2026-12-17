@@ -99,9 +99,20 @@ enum EmailDocument {
         // Until another is clicked, the keys answer the latest message.
         let latest = actions ? messages.last { !$0.isDraft }?.id : nil
         let answered = messages.contains { $0.id == answering } ? answering : messages.last?.id
+        let open = messages.enumerated().map { index, message in
+            onlyLatestOpen ? message.id == answered : isExpanded(message, index: index, count: messages.count)
+        }
+        let folded = folds(open: open)
+        let lastOpen = open.lastIndex(of: true) ?? messages.count
         for (index, message) in messages.enumerated() {
-            let expanded = onlyLatestOpen ? message.id == answered
-                : isExpanded(message, index: index, count: messages.count)
+            let expanded = open[index]
+            if let fold = folded.first(where: { $0.lowerBound == index }) {
+                // A long run of rows is one row until it is clicked; the
+                // messages are inside it, so opening it needs no script.
+                let label = "\(fold.count) \(fold.upperBound <= lastOpen ? "earlier" : "more") messages"
+                out += "<details class=\"fold\" id=\"fold-\(escape(message.id))\"><summary>"
+                out += "<span class=\"shut\">\(label)</span><span class=\"shown\">Hide \(label)</span></summary>"
+            }
             let classes = "msg" + (message.isDraft ? " draft" : "") + (message.id == latest ? " current" : "")
             out += "<details class=\"\(classes)\"\(expanded ? " open" : "") id=\"m-\(escape(message.id))\"><summary>"
             out += "<div class=\"avatar\" style=\"background:\(avatarColor(message.fromEmail))\" aria-hidden=\"true\">"
@@ -150,8 +161,31 @@ enum EmailDocument {
                 out += "</div>"
             }
             out += "</details>"
+            if folded.contains(where: { $0.upperBound == index + 1 }) { out += "</details>" }
         }
         out += "</body></html>"
+        return out
+    }
+
+    /// More rows than this in a run are folded.
+    static let foldOver = 4
+
+    /// The rows folded into one ("9 earlier messages"), given which
+    /// messages start open. A run of more than `foldOver` collapsed
+    /// messages keeps its first and its last as rows and folds the rest,
+    /// so a long conversation opens on the message it is opened for, not
+    /// on a window of rows. By count, so it is the same at every size.
+    static func folds(open: [Bool]) -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        var start: Int?
+        for index in 0...open.count {
+            if index < open.count, !open[index] {
+                if start == nil { start = index }
+            } else if let from = start {
+                if index - from > foldOver { out.append((from + 1)..<(index - 1)) }
+                start = nil
+            }
+        }
         return out
     }
 
@@ -272,26 +306,31 @@ enum EmailDocument {
     html, body { margin: 0; background: Canvas; color: CanvasText; overflow-x: hidden; }
     body { font: 14px/1.45 -apple-system, system-ui, sans-serif; padding: 8px 20px 24px; overflow-wrap: anywhere; }
     .msg { max-width: \(px(Measure.reading)); margin: 0 auto; padding: \(px(Space.l)) 0; }
-    .msg + .msg { border-top: 1px solid var(--rule); }
+    .msg + .msg, .msg + .fold, .fold + .msg, .fold > .msg { border-top: 1px solid var(--rule); }
+    .fold { max-width: \(px(Measure.reading)); margin: 0 auto; }
+    .fold > summary { display: block; padding: \(px(Space.m)) 0 \(px(Space.m)) \(px(26 + Space.m)); cursor: pointer; \
+    font-size: 12px; font-weight: 600; color: var(--second); }
+    .fold > summary:hover { color: CanvasText; }
+    .fold[open] > summary .shut, .fold:not([open]) > summary .shown { display: none; }
     summary { list-style: none; cursor: default; display: flex; gap: \(px(Space.m)); align-items: flex-start; }
     summary::-webkit-details-marker { display: none; }
     .avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; color: #fff; font: 600 12px/32px -apple-system, system-ui; \
     text-align: center; letter-spacing: 0.3px; }
-    details:not([open]) .avatar { width: 26px; height: 26px; line-height: 26px; font-size: 11px; }
+    .msg:not([open]) .avatar { width: 26px; height: 26px; line-height: 26px; font-size: 11px; }
     .meta { flex: 1; min-width: 0; }
     .hdr { display: flex; gap: 8px; align-items: baseline; }
     .from { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .addr, .to, .date, .snippet { color: var(--second); }
     .addr, .to { font-size: 12px; }
     .addr { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    details:not([open]) .addr, details:not([open]) .to { display: none; }
+    .msg:not([open]) .addr, .msg:not([open]) .to { display: none; }
     .date { margin-left: auto; font-size: 12px; white-space: nowrap; }
     .to { margin-top: \(px(Space.hair)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .snippet { margin-top: \(px(Space.hair)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    details[open] .snippet { display: none; }
+    .msg[open] .snippet { display: none; }
     .clip { margin-top: \(px(Space.hair)); font-size: 12px; color: var(--second); white-space: nowrap; overflow: hidden; \
     text-overflow: ellipsis; }
-    details[open] .clip { display: none; }
+    .msg[open] .clip { display: none; }
     .files { display: flex; flex-wrap: wrap; gap: \(px(Space.s)); margin: \(px(Space.m)) 0 0 \(px(32 + Space.m)); }
     .file { display: inline-flex; gap: \(px(Space.s)); align-items: baseline; padding: \(px(Space.xs)) \(px(Space.m)); \
     border-radius: \(px(Radius.control)); \

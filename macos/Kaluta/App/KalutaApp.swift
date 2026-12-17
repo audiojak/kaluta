@@ -273,6 +273,15 @@ struct MailCommands: Commands {
                 .disabled(noReplyTarget || model.isArchive)
                 .hoverHelp(model.isArchive ? AppModel.cannotSendReason : "")
             Divider() // menu
+            // N and P in an open conversation (single keys are the
+            // list's, so the menu shows none: they would take typing).
+            Button("Next Message in the Conversation") { model.reader.stepMessage(by: 1) }
+                .disabled(!model.showsConversation)
+                .hoverHelp(model.showsConversation ? "Open the message after the one being read (N)" : "Open a conversation first")
+            Button("Previous Message in the Conversation") { model.reader.stepMessage(by: -1) }
+                .disabled(!model.showsConversation)
+                .hoverHelp(model.showsConversation ? "Open the message before the one being read (P)" : "Open a conversation first")
+            Divider() // menu
             Button("Archive") { model.archiveSelection() }
                 .keyboardShortcut("a", modifiers: [.command, .control])
                 .disabled(noTargets)

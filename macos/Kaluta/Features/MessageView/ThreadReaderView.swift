@@ -76,7 +76,9 @@ struct ThreadReaderView: View {
                     },
                     // A click makes a message the one ⌘R, ⇧⌘R and ⇧⌘F answer.
                     currentMessageID: reader.currentMessageID,
-                    onCurrentMessage: { id in reader.currentMessageID = id })
+                    onCurrentMessage: { id in reader.currentMessageID = id },
+                    threadKey: detail.thread.id,
+                    step: reader.messageStep)
                     .quickLookPreview($previewURL)
             } else {
                 Color.clear

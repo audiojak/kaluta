@@ -3296,7 +3296,16 @@ direction *Paper* is an optional theme, never the default.
   a SwiftUI header (subject, message count, remote-images banner) above it.
   *(Amended in M1: the plan was a SwiftUI header plus a web view per
   message; one document avoids measuring each web view's height and costs
-  one load per selection.)* Attachments strip with Quick Look
+  one load per selection.)*
+  *(Amendment 2026-12-17: a long conversation opens on the message it
+  is opened for. A run of more than four collapsed messages keeps its
+  first and last as rows and folds the rest into one row, "9 earlier
+  messages", a `<details>` around them that a click opens. The reader
+  starts at the first open message, the oldest unread or else the
+  latest, scrolled only as far as shows it, and when the page is built
+  again as bodies arrive it keeps its place and what was opened. `n` and
+  `p` open the next and the previous message and make it the one Reply
+  answers.)* Attachments strip with Quick Look
   (`QLPreviewPanel`) and drag-out.
 - Agent prompt: "Ask Claude…"/"Ask Codex…" with the provider switcher. The
   field is never disabled, so ⌘K always lands in it and words can be typed

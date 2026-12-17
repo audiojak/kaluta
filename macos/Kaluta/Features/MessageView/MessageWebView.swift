@@ -33,6 +33,13 @@ struct MessageWebView: NSViewRepresentable {
     /// the email itself still runs no script.
     var currentMessageID: String?
     var onCurrentMessage: ((String) -> Void)?
+    /// The reader's conversation. Given, the page opens on its first open
+    /// message (the oldest unread, else the latest) when that would be
+    /// off the window, and keeps its place and what was opened or shut
+    /// when the page is built again (a body or an image arrived).
+    var threadKey: String?
+    /// N and P: the message after or before the one being read.
+    var step: MessageStep?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -51,6 +58,15 @@ struct MessageWebView: NSViewRepresentable {
             controller.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient,
                            name: Self.clickHandler)
         }
+        if threadKey != nil {
+            let controller = config.userContentController
+            controller.addUserScript(WKUserScript(source: Self.placeScript, injectionTime: .atDocumentEnd,
+                                                  forMainFrameOnly: true, in: .defaultClient))
+            controller.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient,
+                           name: Self.placeHandler)
+        }
+        // A step asked of the last conversation is not this view's.
+        context.coordinator.stepSerial = step?.serial
         if onContentHeight != nil {
             // Sized to its content: told when that changes (a quote opened).
             let controller = config.userContentController
@@ -96,6 +112,14 @@ struct MessageWebView: NSViewRepresentable {
             coordinator.currentMessageID = currentMessageID
             coordinator.markCurrent(webView)
         }
+        if coordinator.threadKey != threadKey {
+            coordinator.threadKey = threadKey
+            coordinator.place = nil
+        }
+        if let step, step.serial != coordinator.stepSerial {
+            coordinator.stepSerial = step.serial
+            coordinator.stepMessage(webView, by: step.delta)
+        }
         let remoteChanged = coordinator.remoteImages.allowRemote != allowRemoteImages
         coordinator.remoteImages.allowRemote = allowRemoteImages
         let images = inlineImages
@@ -106,6 +130,7 @@ struct MessageWebView: NSViewRepresentable {
         coordinator.scrollToLatest = scrollToLatest
         coordinator.scrollToMessageID = scrollToMessageID
         coordinator.loadedHTML = html
+        coordinator.settled = false
         coordinator.suspiciousLinks = LinkSafety.mismatchedLinks(in: html)
         // A fixed, opaque base URL: nothing in the document can resolve
         // relative to a real origin.
@@ -127,6 +152,66 @@ struct MessageWebView: NSViewRepresentable {
         var onMessageAction: ((EmailDocument.MessageAction, String) -> Void)?
         var onCurrentMessage: ((String) -> Void)?
         var currentMessageID: String?
+        var threadKey: String?
+        var stepSerial: Int?
+        /// Where the page was scrolled to and which messages and folds
+        /// were open, as the page last reported them.
+        var place: Place?
+        /// The page has been put where it starts; its reports count.
+        var settled = false
+
+        struct Place: Equatable {
+            var y: Double
+            var open: [String: Bool]
+        }
+
+        /// Open the message `delta` on from the one being read (the one
+        /// clicked, else the first open one), out of its fold if it is in
+        /// one, bring it to the top and make it the current one.
+        func stepMessage(_ webView: WKWebView, by delta: Int) {
+            webView.evaluateJavaScript("""
+                var m = Array.prototype.slice.call(document.querySelectorAll('details.msg'));
+                var i = m.findIndex(function (x) { return x.classList.contains('clicked'); });
+                if (i < 0) { i = m.findIndex(function (x) { return x.open; }); }
+                var t = m[Math.max(i, 0) + (\(delta))];
+                if (t) {
+                  if (t.parentElement.classList.contains('fold')) { t.parentElement.open = true; }
+                  t.open = true;
+                  if (!t.classList.contains('draft')) {
+                    m.forEach(function (x) { x.classList.remove('current', 'clicked'); });
+                    t.classList.add('current', 'clicked');
+                    window.webkit.messageHandlers.\(MessageWebView.clickHandler).postMessage(t.id.slice(2));
+                  }
+                  t.scrollIntoView(true);
+                }
+                """, in: nil, in: .defaultClient)
+        }
+
+        /// A new conversation starts at its first open message, moved
+        /// only as far as shows it; the same one built again goes back to
+        /// where it was, with what was opened still open.
+        func settle(_ webView: WKWebView) {
+            var script = """
+                var e = document.querySelector('details.msg[open]');
+                if (e) {
+                  var r = e.getBoundingClientRect(), top = r.top + window.scrollY, end = r.bottom + window.scrollY;
+                  if (r.bottom > window.innerHeight) { window.scrollTo(0, Math.min(top, end + 24 - window.innerHeight)); }
+                }
+                """
+            if let place, let data = try? JSONSerialization.data(withJSONObject: ["y": place.y, "open": place.open]),
+               let json = String(data: data, encoding: .utf8) {
+                script = """
+                    var p = \(json);
+                    document.querySelectorAll('details.msg, details.fold').forEach(function (d) {
+                      if (p.open.hasOwnProperty(d.id)) { d.open = p.open[d.id]; }
+                    });
+                    window.scrollTo(0, p.y);
+                    """
+            }
+            webView.evaluateJavaScript(script, in: nil, in: .defaultClient) { [weak self] _ in
+                Task { @MainActor in self?.settled = true }
+            }
+        }
 
         /// The clicked message, outlined and carrying the key hints; the
         /// page is rebuilt as bodies arrive, so this runs after each load.
@@ -146,6 +231,14 @@ struct MessageWebView: NSViewRepresentable {
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == MessageWebView.resizeHandler {
                 if let height = message.body as? Double { onContentHeight?(CGFloat(height)) }
+                return
+            }
+            if message.name == MessageWebView.placeHandler {
+                // Before the page is put where it starts, it is at the top
+                // with everything as built: not where the reader was.
+                guard settled, let body = message.body as? [String: Any], let y = body["y"] as? Double,
+                      let open = body["open"] as? [String: Bool] else { return }
+                place = Place(y: y, open: open)
                 return
             }
             guard let id = message.body as? String, !id.isEmpty else { return }
@@ -169,6 +262,7 @@ struct MessageWebView: NSViewRepresentable {
             // Measured by the app (the page runs no script), now and as its
             // images arrive.
             measure(webView, after: [0.0, 0.3, 1.0, 2.5, 5.0])
+            if threadKey != nil { settle(webView) }
             // Each load (bodies and images arriving reload the page) starts
             // at the top again.
             guard scrollToLatest else { return }
@@ -181,6 +275,7 @@ struct MessageWebView: NSViewRepresentable {
             webView.evaluateJavaScript("""
                 var m = document.querySelectorAll('details.msg'), id = \(target)[0];
                 var e = (id && document.getElementById(id)) || m[m.length - 1];
+                if (e && e.parentElement.classList.contains('fold')) { e.parentElement.open = true; }
                 if (e) { e.scrollIntoView(e !== m[m.length - 1] || e.offsetHeight + 24 > window.innerHeight); }
                 """)
         }
@@ -225,6 +320,13 @@ struct MessageWebView: NSViewRepresentable {
     }
 }
 
+/// N or P in an open conversation: `delta` messages on. `serial` tells one
+/// press from the next.
+struct MessageStep: Equatable {
+    var delta: Int
+    var serial: Int
+}
+
 /// A web view that is as tall as its page: the scroll wheel goes to the
 /// scroll view it sits in.
 final class FittedWebView: WKWebView {
@@ -258,6 +360,25 @@ final class FittedWebView: WKWebView {
 extension MessageWebView {
     static let clickHandler = "kalutaCurrent"
     static let resizeHandler = "kalutaResized"
+    static let placeHandler = "kalutaPlace"
+
+    /// Where the page is scrolled to and which messages and folds are
+    /// open, a moment after either changes: the app puts them back when it
+    /// builds the page again. The app's own script; the email runs none.
+    static let placeScript = """
+    (function () {
+      var timer = null;
+      var post = function () {
+        timer = null;
+        var open = {};
+        document.querySelectorAll('details.msg, details.fold').forEach(function (d) { open[d.id] = d.open; });
+        window.webkit.messageHandlers.\(placeHandler).postMessage({ y: window.scrollY, open: open });
+      };
+      var soon = function () { if (!timer) { timer = setTimeout(post, 120); } };
+      window.addEventListener('scroll', soon, true);
+      document.addEventListener('toggle', soon, true);
+    })();
+    """
 
     /// The page's height, each time it changes: a quote (•••) opened, an
     /// image arrived. The page runs no script of its own; this is the app's.

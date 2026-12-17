@@ -23,6 +23,39 @@ struct EmailDocumentTests {
         #expect(html.contains(#"<details class="msg" open id="m-d""#))
     }
 
+    @Test func aLongRunOfRowsIsFoldedIntoOne() throws {
+        // Thirteen read messages: the first, ten folded, the last row, the latest open.
+        let long = (1...13).map { message("\($0)") }
+        let html = EmailDocument.thread(long, isDark: false)
+        #expect(html.contains(#"<details class="fold" id="fold-2"><summary><span class="shut">10 earlier messages</span>"#))
+        #expect(html.contains("Hide 10 earlier messages"))
+        let fold = try #require(html.range(of: #"<details class="fold""#))
+        let first = try #require(html.range(of: #"id="m-1""#)), second = try #require(html.range(of: #"id="m-2""#))
+        let eleventh = try #require(html.range(of: #"id="m-11""#)), twelfth = try #require(html.range(of: #"id="m-12""#))
+        #expect(first.lowerBound < fold.lowerBound && fold.lowerBound < second.lowerBound, "the first message stays a row")
+        #expect(html[eleventh.upperBound..<twelfth.lowerBound].contains("</details></details>"),
+                "the fold ends after the eleventh; the twelfth is a row again")
+        #expect(html.contains(#"<details class="msg" open id="m-13""#))
+        #expect(html.components(separatedBy: "<details class=\"msg\"").count - 1 == 13, "every message is still there")
+
+        // Four rows or fewer are left as they are.
+        #expect(!EmailDocument.thread((1...5).map { message("\($0)") }, isDark: false).contains("class=\"fold\""))
+        #expect(EmailDocument.folds(open: [false, false, false, false, true]).isEmpty)
+        #expect(EmailDocument.folds(open: [false, false, false, false, false, true]) == [1..<4])
+        // An unread message mid-thread is never folded: each run on its own.
+        let open = [false, false, false, false, false, false, true, false, false, true]
+        #expect(EmailDocument.folds(open: open) == [1..<5])
+        let after = [true] + Array(repeating: false, count: 6)
+        #expect(EmailDocument.folds(open: after) == [2..<6])
+        #expect(EmailDocument.folds(open: []).isEmpty)
+        // In the composer's view, rows after the message answered are "more".
+        let answered = EmailDocument.thread((1...8).map { message("\($0)") }, isDark: false, onlyLatestOpen: true, answering: "1")
+        #expect(answered.contains("5 more messages"))
+        // An open fold's rows still show their one line (the rule is the message's, not any details').
+        #expect(EmailDocument.stylesheet.contains(".msg[open] .snippet { display: none; }"))
+        #expect(!EmailDocument.stylesheet.contains("details[open] .snippet"))
+    }
+
     @Test func theComposersViewOpensOnlyTheLatestAndLeavesOutDrafts() {
         var draft = message("e")
         draft.isDraft = true
@@ -58,7 +91,7 @@ struct EmailDocumentTests {
         let css = EmailDocument.stylesheet
         #expect(Measure.reading == 720)
         #expect(css.contains(".msg { max-width: \(Int(Measure.reading))px; margin: 0 auto;"))
-        #expect(css.contains(".msg + .msg { border-top: 1px solid var(--rule); }"))
+        #expect(css.contains(".msg + .msg, .msg + .fold, .fold + .msg, .fold > .msg { border-top: 1px solid var(--rule); }"))
         #expect(!css.contains("--card"), "no card ground behind a message")
         #expect(css.contains(".body.paper { background: #ffffff;"))
     }

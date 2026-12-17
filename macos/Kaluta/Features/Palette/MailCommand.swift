@@ -58,6 +58,16 @@ extension AppModel {
                         unavailable: reasonRequest == nil ? "Nothing is asking why just now" : nil) {
                 self.reasonAsked += 1
             },
+            // In a long conversation: on to the next message, or back,
+            // opening it (out of its fold if it is in one).
+            MailCommand(id: "next-message", title: "Next Message in the Conversation", keys: "N", listKey: "n",
+                        unavailable: showsConversation ? nil : "Open a conversation first") {
+                self.reader.stepMessage(by: 1)
+            },
+            MailCommand(id: "previous-message", title: "Previous Message in the Conversation", keys: "P", listKey: "p",
+                        unavailable: showsConversation ? nil : "Open a conversation first") {
+                self.reader.stepMessage(by: -1)
+            },
             MailCommand(id: "contact", title: "Show Contact", unavailable: taskTarget == nil ? "Select a conversation first" : nil) {
                 self.showContactOfSelection()
             },
