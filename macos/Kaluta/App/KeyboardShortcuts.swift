@@ -37,6 +37,8 @@ enum KeyboardShortcutGuide {
         Group(title: "Finding mail", shortcuts: [
             .init(keys: "⌘F", action: "Search mail", inThreadList: false),
             .init(keys: "⌘1 – ⌘6", action: "Inbox, Starred, Sent, Drafts, Archive, Trash", inThreadList: false),
+            .init(keys: "⌘7  ⌘8  ⌘9", action: "Tasks, Writing Guide, Facts", inThreadList: false),
+            .init(keys: "⌃⌘C  ⌃⌘K", action: "Contacts, What Kaluta Knows", inThreadList: false),
             .init(keys: "hold ⌘", action: "Show these shortcuts beside the sidebar's items", inThreadList: false),
             .init(keys: "⌃1 – ⌃9", action: "Switch account", inThreadList: false),
             .init(keys: "⇥", action: "From the sidebar to the list of messages; in a message you write, to writing help",

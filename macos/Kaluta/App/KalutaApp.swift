@@ -249,6 +249,14 @@ struct MailCommands: Commands {
                     .disabled(!mailShown || model.taskDraft != nil)
             }
             Divider() // menu
+            // The sidebar's other places, in its order.
+            ForEach(Self.pageShortcuts, id: \.id) { page in
+                Button(page.title) { model.chooseMailbox(page.id) }
+                    .keyboardShortcut(page.key, modifiers: page.modifiers)
+                    .disabled(!mailKey)
+                    .hoverHelp("Go to \(page.title) (\(page.keys))")
+            }
+            Divider() // menu
             Button("Check for New Mail") { model.core?.syncNow() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(!mailKey)
@@ -345,6 +353,32 @@ struct MailCommands: Commands {
         ("Inbox", "INBOX"), ("Starred", "STARRED"), ("Sent", "SENT"),
         ("Drafts", "DRAFT"), ("Archive", "@archive"), ("Trash", "TRASH"),
     ]
+
+    /// A sidebar place that is not a mailbox, and the keys that go to it.
+    struct PageShortcut {
+        let title: String
+        let id: String
+        let key: KeyEquivalent
+        let modifiers: EventModifiers
+        /// As the menu and the sidebar show it.
+        let keys: String
+    }
+
+    /// The digits left after the mailboxes, in sidebar order; then a
+    /// letter with ⌃⌘ for the two that the digits do not reach.
+    static let pageShortcuts: [PageShortcut] = [
+        .init(title: "Tasks", id: AppModel.tasksMailboxID, key: "7", modifiers: .command, keys: "⌘7"),
+        .init(title: "Writing Guide", id: AppModel.guideMailboxID, key: "8", modifiers: .command, keys: "⌘8"),
+        .init(title: "Facts", id: AppModel.factsMailboxID, key: "9", modifiers: .command, keys: "⌘9"),
+        .init(title: "Contacts", id: AppModel.contactsMailboxID, key: "c", modifiers: [.control, .command], keys: "⌃⌘C"),
+        .init(title: "What Kaluta Knows", id: AppModel.knowsMailboxID, key: "k", modifiers: [.control, .command], keys: "⌃⌘K"),
+    ]
+
+    /// The keys that go to a sidebar place, mailbox or page; nil without.
+    static func shortcut(for id: String) -> String? {
+        if let index = mailboxShortcuts.firstIndex(where: { $0.id == id }) { return "⌘\(index + 1)" }
+        return pageShortcuts.first { $0.id == id }?.keys
+    }
 }
 
 extension FocusedValues {

@@ -251,6 +251,12 @@ struct OneWindowTests {
         #expect(SidebarView.shortcut(for: "INBOX") == "⌘1")
         #expect(SidebarView.shortcut(for: "TRASH") == "⌘6")
         #expect(SidebarView.shortcut(for: "Label_7") == nil)
+        // Every page of the sidebar has keys, and no two places share them.
+        let pages = [AppModel.tasksMailboxID, AppModel.guideMailboxID, AppModel.factsMailboxID,
+                     AppModel.contactsMailboxID, AppModel.knowsMailboxID]
+        #expect(pages.map(SidebarView.shortcut) == ["⌘7", "⌘8", "⌘9", "⌃⌘C", "⌃⌘K"])
+        let all = MailCommands.mailboxShortcuts.map(\.id) + pages
+        #expect(Set(all.compactMap(SidebarView.shortcut)).count == all.count)
         #expect(ShortcutHints.commandAlone([.command, .capsLock]))
         #expect(!ShortcutHints.commandAlone([.command, .shift]))
         let hints = ShortcutHints()

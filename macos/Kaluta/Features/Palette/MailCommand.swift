@@ -112,13 +112,13 @@ extension AppModel {
                 self.showStart()
             })
         }
-        let pages = [(Self.tasksMailboxID, "Tasks"), (Self.guideMailboxID, "Writing Guide"), (Self.factsMailboxID, "Facts"),
-                     (Self.knowsMailboxID, "What Kaluta Knows")]
-        commands += pages.map { id, name in
-            MailCommand(id: "go-\(id)", title: "Go to \(name)") { self.chooseMailbox(id) }
+        // One list with the View menu (ADR 0025): the same places, the same keys.
+        commands += MailCommands.pageShortcuts.map { page in
+            MailCommand(id: "go-\(page.id)", title: "Go to \(page.title)", keys: page.keys) { self.chooseMailbox(page.id) }
         }
         commands += (mailboxes.systemMailboxes + mailboxes.labels).map { mailbox in
-            MailCommand(id: "go-\(mailbox.id)", title: "Go to \(mailbox.name)") { self.chooseMailbox(mailbox.id) }
+            MailCommand(id: "go-\(mailbox.id)", title: "Go to \(mailbox.name)",
+                        keys: MailCommands.shortcut(for: mailbox.id)) { self.chooseMailbox(mailbox.id) }
         }
         return commands
     }

@@ -10,6 +10,7 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var model = model
+        let hints = model.shortcutHints.shown
         // Laid out like Mail: Favorites, then the account's own mailboxes
         // with its labels under them, then Routines; sync status at the
         // foot. The account switcher sits in the sidebar's title bar.
@@ -56,7 +57,7 @@ struct SidebarView: View {
                 // Tasks made from email (spec §14.8); the badge counts those
                 // due today or overdue.
                 Label("Tasks", systemImage: "checklist")
-                    .badge(model.tasks.dueCount)
+                    .badge(Self.badge(AppModel.tasksMailboxID, count: model.tasks.dueCount, hints: hints))
                     .tag(AppModel.tasksMailboxID)
                     .hoverHelp("Tasks you made from email, by when they are due")
                 // The writing guide AI drafts follow (spec §14.9): the badge
@@ -69,7 +70,7 @@ struct SidebarView: View {
                 } icon: {
                     Image(systemName: "text.book.closed")
                 }
-                .badge(model.analysis.rulesWaiting)
+                .badge(Self.badge(AppModel.guideMailboxID, count: model.analysis.rulesWaiting, hints: hints))
                 .tag(AppModel.guideMailboxID)
                 .hoverHelp("The rules and style your AI drafts follow, and the rules proposed for it")
                 // Facts AI drafts may use (spec §14.11), with those proposed.
@@ -81,17 +82,18 @@ struct SidebarView: View {
                 } icon: {
                     Image(systemName: "person.text.rectangle")
                 }
-                .badge(model.analysis.factProposals.count)
+                .badge(Self.badge(AppModel.factsMailboxID, count: model.analysis.factProposals.count, hints: hints))
                 .tag(AppModel.factsMailboxID)
                 .hoverHelp("Facts about you that AI drafts may use, and the facts proposed from your mail")
                 // The people the user corresponds with (spec §14.16); the
                 // badge counts what is held for review.
                 Label("Contacts", systemImage: "person.2")
-                    .badge(model.contacts.held)
+                    .badge(Self.badge(AppModel.contactsMailboxID, count: model.contacts.held, hints: hints))
                     .tag(AppModel.contactsMailboxID)
                     .hoverHelp("What you know about the people you write to: what is open between you, who owes whom what, and their tags")
                 // Facts and guide entries in one list (spec §14.11 amendment 2026-11-18).
                 Label("What Kaluta Knows", systemImage: "brain")
+                    .badge(Self.badge(AppModel.knowsMailboxID, count: 0, hints: hints))
                     .tag(AppModel.knowsMailboxID)
                     .hoverHelp("Everything AI drafts rely on, facts and writing guide together, and whom each is for")
             }
@@ -151,8 +153,12 @@ struct SidebarView: View {
     /// "Tasks · 2 of 3 · a reply unfinished": the set left part done, if any.
     /// The shortcut that goes to a mailbox, as the View menu has it
     /// (⌘1 Inbox … ⌘6 Trash); nil for a place without one.
-    static func shortcut(for mailboxID: String) -> String? {
-        MailCommands.mailboxShortcuts.firstIndex { $0.id == mailboxID }.map { "⌘\($0 + 1)" }
+    static func shortcut(for mailboxID: String) -> String? { MailCommands.shortcut(for: mailboxID) }
+
+    /// A row's badge: its count; while ⌘ is held, its shortcut instead.
+    static func badge(_ id: String, count: Int, hints: Bool) -> Text? {
+        if hints, let keys = shortcut(for: id) { return Text(keys) }
+        return count > 0 ? Text(count, format: .number) : nil
     }
 
     static func openWorkflow(_ session: WorkflowSession?) -> String? {
@@ -258,10 +264,7 @@ private struct MailboxRow: View {
 
     /// The count; while ⌘ is held, the mailbox's shortcut in its place.
     private var badge: Text? {
-        if model.shortcutHints.shown, title == nil, let keys = SidebarView.shortcut(for: mailbox.id) {
-            return Text(keys)
-        }
-        return badgeCount > 0 ? Text(badgeCount, format: .number) : nil
+        SidebarView.badge(mailbox.id, count: badgeCount, hints: model.shortcutHints.shown && title == nil)
     }
 
     /// Unread for most mailboxes; Drafts shows its total like Mail does.
