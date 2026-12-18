@@ -160,6 +160,31 @@ extension FocusCycle {
             || NSApp.keyWindow.map { $0 !== window && isPopover($0) } == true
     }
 
+    /// The list's keys that act on the page, not on a selected
+    /// conversation: G groups it, C writes a message, / searches. They
+    /// work from the sidebar too, where a click on a mailbox leaves the
+    /// keyboard. E, #, R and the rest stay the list's own: they act on
+    /// the selection, which the sidebar does not show as the keyboard's.
+    static func isPageKey(_ characters: String?) -> Bool {
+        guard let characters, characters.count == 1 else { return false }
+        return "gc/".contains(characters)
+    }
+
+    /// A page key pressed with the keyboard in the sidebar. True when
+    /// `event` was one and the list has been given it.
+    func pageKeyFromSidebar(_ event: NSEvent, model: AppModel) -> Bool {
+        guard model.isMailPage, !model.showsConversation, !model.showsToday,
+              let window = event.window, window.attachedSheet == nil,
+              window === (listView?.window ?? sidebarView?.window), !Self.popoverShown(over: window),
+              event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+              Self.isPageKey(event.charactersIgnoringModifiers),
+              // Not while a label is being renamed there.
+              !(window.firstResponder is NSText), region(of: window.firstResponder) == .sidebar,
+              let listView else { return false }
+        listView.keyDown(with: event)
+        return true
+    }
+
     /// One window: the keys of an open conversation. True when `event`
     /// was one of them and has been dealt with.
     func conversationKey(_ event: NSEvent, model: AppModel) -> Bool {

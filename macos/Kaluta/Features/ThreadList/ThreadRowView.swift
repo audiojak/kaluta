@@ -100,6 +100,9 @@ final class ThreadRowView: NSTableCellView {
         /// A routine's bucket: shown before other labels (spec §11.5
         /// amendment 2026-11-18).
         var routine = false
+        /// What Kaluta read the conversation as needing (Answer, Decide,
+        /// Read): not a label of the user's.
+        var need = false
     }
 
     /// The mark on a Drafts row whose draft Kaluta wrote and the user has

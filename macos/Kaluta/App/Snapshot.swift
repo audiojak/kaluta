@@ -96,6 +96,9 @@ import os
 ///   -KalutaSnapshotReader <path>       also write the reader's page (its web
 ///                                       view's own picture) and print where it
 ///                                       is scrolled to and what is open
+///   -KalutaSnapshotNeeds YES           wait for the demo's triage suggestions,
+///                                       so rows carry their Answer, Decide and
+///                                       Read tags
 ///   -KalutaSnapshotMode pdf            draw through AppKit's PDF (print) path
 ///   -KalutaSnapshotMode report         capture as Report a Bug… does (the
 ///                                       window server's picture of this window)
@@ -151,6 +154,17 @@ enum Snapshot {
                 } else if defaults.bool(forKey: "KalutaSnapshotSelectFirst") {
                     delegate.model?.selectedThreadID = rows[0].id
                 }
+            }
+            // The rows' tags for what they need: wait for the demo's triage
+            // job to have written its suggestions.
+            if defaults.bool(forKey: "KalutaSnapshotNeeds"), let model = delegate.model {
+                for _ in 0..<80 {
+                    model.suggestionsRead = []
+                    await model.loadTriageSuggestions()
+                    if model.groupingUnavailable == nil { break }
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+                try? await Task.sleep(for: .milliseconds(300))
             }
             // One window: the mailbox grouped by what is needed.
             if defaults.bool(forKey: "KalutaSnapshotGrouped"), let model = delegate.model {

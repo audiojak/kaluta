@@ -3503,6 +3503,14 @@ the store; nothing is asked of an agent and nothing is guessed:
 - **Read when you can**: mail Kaluta suggests archiving.
 - **Not looked at yet**: no suggestion exists.
 
+*(Amendment 2026-12-18: before a mailbox is grouped, each row with a
+suggestion carries its group as a tag before its labels: Answer,
+Decide, Read; a row with no suggestion carries none. Grouped, the
+header's control reads "Grouped by what is needed" on a tint, and the
+headings are in ink and bold. G, C and / also work while the keyboard
+is in the sidebar; the keys that act on the selected conversation do
+not.)*
+
 Each group is a heading with its count; empty groups are not shown;
 within a group the order is the mailbox's. J and K, the place bar
 ("Inbox · Answer · 2 of 150") and what is selected after an archive

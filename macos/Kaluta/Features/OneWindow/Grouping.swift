@@ -26,6 +26,28 @@ enum ListGroup: Int, CaseIterable, Equatable {
         }
     }
 
+    /// The word on a row for what it needs, before the list is grouped:
+    /// the group it would be in. Nothing for mail not looked at.
+    var tag: String? {
+        switch self {
+        case .answer: "Answer"
+        case .decide: "Decide"
+        case .read: "Read"
+        case .unlooked: nil
+        }
+    }
+
+    /// The tag as a row's chip, in the group's colour.
+    var chip: ThreadRowView.Chip? {
+        guard let tag else { return nil }
+        let color = switch self {
+        case .answer: Tone.needAnswerHex
+        case .decide: Tone.needDecideHex
+        default: Tone.needReadHex
+        }
+        return ThreadRowView.Chip(path: tag, color: color, need: true)
+    }
+
     /// The group a suggestion puts its conversation in. Needing a reply
     /// wins over the kind: a long answer is a task and still an answer.
     static func of(_ suggestion: TriageSuggestion?) -> ListGroup {
@@ -83,6 +105,17 @@ extension AppModel {
         return ListGroup.arrange(threads.rows) { ListGroup.of(suggestions[$0.id]) }
     }
 
+    /// What each row shown needs, as Kaluta read it, for the tag on its
+    /// line. Empty when grouped: the headings say it then.
+    var rowNeeds: [String: ListGroup] {
+        guard groupingOffered, !isGrouped else { return [:] }
+        var out: [String: ListGroup] = [:]
+        for row in threads.rows {
+            if let suggestion = triageSuggestions[row.id] { out[row.id] = ListGroup.of(suggestion) }
+        }
+        return out
+    }
+
     /// The list's rows in the order shown: by group when grouped, else as
     /// the mailbox has them. J and K, the place bar and what is selected
     /// after an archive all follow this order.
@@ -118,12 +151,13 @@ extension AppModel {
             suggestionsRevision = workflowsRevision
             suggestionsRead = []
         }
+        // Set together, so the list is drawn again once, not per row.
+        var found: [String: TriageSuggestion] = [:]
         for row in threads.rows where !suggestionsRead.contains(row.id) {
             suggestionsRead.insert(row.id)
-            if let suggestion = try? await core.triageSuggestion(row.id) {
-                triageSuggestions[row.id] = suggestion
-            }
+            if let suggestion = try? await core.triageSuggestion(row.id) { found[row.id] = suggestion }
         }
+        if !found.isEmpty { triageSuggestions.merge(found) { _, new in new } }
     }
 
 }
@@ -137,13 +171,18 @@ struct GroupingButton: View {
         let grouped = model.isGrouped
         Button { model.toggleGrouping() } label: {
             HStack(spacing: Space.s) {
-                Text(grouped ? "By Date" : "Group")
+                // The state, not the next step: "Grouped" stays lit while it is on.
+                if grouped { Image(systemName: "checkmark").accessibilityHidden(true) }
+                Text(grouped ? "Grouped by what is needed" : "Group")
                 Keycap(key: "G")
             }
+            .padding(.horizontal, grouped ? Space.m : 0)
+            .padding(.vertical, grouped ? Space.xs : 0)
+            .background(grouped ? Color.accentColor.opacity(Tone.chipFillOpacity) : .clear, in: Capsule())
         }
         .buttonStyle(.plain)
         .font(TypeRole.meta)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(grouped ? .primary : .secondary)
         .disabled(reason != nil)
         .hoverHelp(reason.map { "\($0), so the list stays by date" }
             ?? (grouped ? "Show the list by date again (G)" : "Group the list by what is needed: answer, decide, read (G)"))

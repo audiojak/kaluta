@@ -123,6 +123,24 @@ struct OneWindowTests {
         #expect(ListGroup.unavailable(agentReady: false, suggestions: 0)?.contains("No agent is ready") == true)
     }
 
+    /// Before the list is grouped, each row says what G would sort it
+    /// under; mail Kaluta has not looked at says nothing.
+    @Test func aRowsTagIsTheGroupItWouldBeIn() {
+        #expect(ListGroup.answer.chip == ThreadRowView.Chip(path: "Answer", color: Tone.needAnswerHex, need: true))
+        #expect(ListGroup.decide.chip?.path == "Decide" && ListGroup.read.chip?.path == "Read")
+        #expect(ListGroup.unlooked.chip == nil, "never guessed")
+        #expect(Set(ListGroup.allCases.compactMap(\.chip?.color)).count == 3, "a colour each")
+    }
+
+    /// A click on a mailbox leaves the keyboard in the sidebar: the keys
+    /// that act on the page work from there, the ones that act on the
+    /// selected conversation do not.
+    @Test func thePagesKeysWorkFromTheSidebar() {
+        for key in ["g", "c", "/"] { #expect(FocusCycle.isPageKey(key), "\(key)") }
+        for key in ["e", "#", "r", "u", "j", "", "gg"] { #expect(!FocusCycle.isPageKey(key), "\(key)") }
+        #expect(!FocusCycle.isPageKey(nil))
+    }
+
     /// G groups and ungroups, kept per mailbox; with no suggestions it
     /// does nothing and says why.
     @Test func groupingIsKeptPerMailboxAndRefusedWithoutSuggestions() async throws {

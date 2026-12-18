@@ -101,6 +101,8 @@ final class FocusCycle {
             let taken = MainActor.assumeIsolated {
                 // One window: an open conversation's keys (Esc, J, K, E …).
                 if let self, let model, self.conversationKey(pressed, model: model) { return true }
+                // G, C and / from the sidebar, where a click leaves the keyboard.
+                if let self, let model, self.pageKeyFromSidebar(pressed, model: model) { return true }
                 // While tags are offered under the field, the keys are theirs.
                 if let self, let model, self.leavesSearch(pressed),
                    TagCompletion.groups(for: model.searchText, tags: model.contacts.tags).isEmpty {

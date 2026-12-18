@@ -138,6 +138,12 @@ enum Tone {
     /// A chosen chip, where chips are picked (the task dialog).
     static let chipSelectedOpacity: CGFloat = 0.55
 
+    /// What a conversation needs, on its row before the list is grouped
+    /// and on its group's heading after: answer, decide, read.
+    static let needAnswerHex = "#007AFF"
+    static let needDecideHex = "#AF52DE"
+    static let needReadHex = "#8E8E93"
+
     /// A label chip's fill for a Gmail `#rrggbb` colour.
     static func chipFill(hex: String?) -> NSColor {
         (hex.flatMap(NSColor.init(hex:)) ?? chipDefaultNS).withAlphaComponent(chipFillOpacity)

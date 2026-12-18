@@ -56,7 +56,8 @@ struct ThreadListView: NSViewRepresentable {
         let store = model.threads
         context.coordinator.restyle()
         context.coordinator.retheme(model.theme)
-        context.coordinator.update(rows: model.displayRows, sections: model.groupSections, generation: store.generation,
+        context.coordinator.update(rows: model.displayRows, sections: model.groupSections, needs: model.rowNeeds,
+                                   generation: store.generation,
                                    selected: model.selectedThreadIDs.union(model.selectedThreadID.map { [$0] } ?? []))
         // Tab from the sidebar: the keyboard comes here, on the first
         // message when none is selected (as clicking it would; it is shown
@@ -79,6 +80,7 @@ struct ThreadListView: NSViewRepresentable {
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         private let model: AppModel
         private var rows: [ThreadRow] = []
+        private var needs: [String: ListGroup] = [:]
         private var generation = -1
         private var applyingSelection = false
         weak var table: NSTableView?
@@ -151,9 +153,16 @@ struct ThreadListView: NSViewRepresentable {
             return out
         }
 
-        func update(rows newRows: [ThreadRow], sections newSections: [ListGroup.Section] = [], generation newGeneration: Int,
-                    selected: Set<String>) {
+        func update(rows newRows: [ThreadRow], sections newSections: [ListGroup.Section] = [],
+                    needs newNeeds: [String: ListGroup] = [:], generation newGeneration: Int, selected: Set<String>) {
             guard let table else { return }
+            // Kaluta's reading of the rows arrived or changed: their tags.
+            if newNeeds != needs {
+                needs = newNeeds
+                if newSections == sections, newSections.isEmpty, newGeneration == generation, newRows == rows {
+                    table.reloadData()
+                }
+            }
             if newSections != sections || !newSections.isEmpty {
                 // Grouped, or just ungrouped: no incremental inserts.
                 let changed = newSections != sections || newRows != rows || newGeneration != generation
@@ -232,8 +241,10 @@ struct ThreadListView: NSViewRepresentable {
             let written = model.threads.mailboxID == "DRAFT" && model.kalutaWritten.contains(rows[row].id)
             let chips = ThreadRowView.chips(for: rows[row], labels: model.chipLabels, excluding: model.threads.mailboxID)
             let related = model.threads.related.contains(rows[row].id)
+            // What it needs comes first: it says what G would sort it under.
+            let need = needs[rows[row].id]?.chip.map { [$0] } ?? []
             view.configure(with: rows[row],
-                           chips: (written ? [ThreadRowView.kalutaWrote] : []) + (related ? [ThreadRowView.related] : []) + chips,
+                           chips: need + (written ? [ThreadRowView.kalutaWrote] : []) + (related ? [ThreadRowView.related] : []) + chips,
                            me: model.ownAddresses,
                            markImportant: !(model.threads.mailboxID ?? "").split(separator: "+").contains("IMPORTANT"),
                            style: style)
@@ -304,7 +315,7 @@ struct ThreadListView: NSViewRepresentable {
 }
 
 /// A group's heading in a grouped list: its name and how many it holds.
-/// The heading carries the group's only colour; label chips keep theirs.
+/// The name is in ink and bold, so a grouped list reads as grouped.
 final class GroupHeadingView: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("GroupHeading")
     static let height: CGFloat = 30
@@ -313,8 +324,6 @@ final class GroupHeadingView: NSTableCellView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         identifier = Self.identifier
-        title.font = TypeRole.chip
-        title.textColor = .secondaryLabelColor
         addSubview(title)
     }
 
@@ -322,14 +331,22 @@ final class GroupHeadingView: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func configure(_ section: ListGroup.Section) {
-        title.stringValue = "\(section.group.title) · \(section.count)"
+        // The name in ink and bold, so a grouped list reads as grouped;
+        // the count after it in grey.
+        let text = NSMutableAttributedString(string: section.group.title, attributes: [
+            .font: TypeRole.rowSender(unread: true), .foregroundColor: NSColor.labelColor,
+        ])
+        text.append(NSAttributedString(string: "  \(section.count)", attributes: [
+            .font: TypeRole.rowSecondary, .foregroundColor: NSColor.secondaryLabelColor,
+        ]))
+        title.attributedStringValue = text
         setAccessibilityLabel("\(section.group.title), \(section.count)")
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
-        title.frame = NSRect(x: 26, y: 5, width: max(0, bounds.width - 38), height: 16)
+        title.frame = NSRect(x: 26, y: 4, width: max(0, bounds.width - 38), height: 18)
     }
 }
 
