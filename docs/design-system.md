@@ -681,6 +681,52 @@ when Reduce Motion is on.
    snapshots in both appearances (`scripts/snapshot.sh out.png
    -KalutaSnapshotAppearance dark`).
 
+7. **A gap is a token, never a space character.** Between two things on
+   a line (a chip and text, an icon and a title), the distance is a
+   `Space` value: a frame offset, a stack's spacing, or in attributed
+   text `ThreadRowView.gap(_:)`. A space's width is the font's, so it
+   drifts from the scale (a chip once sat 3 points from the preview's
+   text). The lint flags strings that are only spaces, and thin or
+   no-break spaces, in view code.
+
+## Reviewing a picture
+
+A visual change is not done when its picture shows the new thing; it is
+done when the picture has been read against this list, at twice its
+size, in light and in dark. Each item is answered, not assumed.
+
+1. **Gaps between neighbours.** For each pair of things side by side or
+   stacked: is the gap a step of the scale (2, 4, 6, 8, 12, 16, 20), and
+   the same as the gap between like pairs on the same row or page? A
+   filled shape (a chip, a button, an avatar) needs at least `Space.s`
+   from text beside it and `Space.m` from text that is not its own.
+2. **Alignment.** Left edges that should line up do, across rows and
+   between a heading and what it heads. Text baselines on a line agree;
+   a shape in a line of text is centred on the text, not on its baseline.
+3. **Truncation.** The longest plausible name, subject and label: what is
+   cut, and is it the least important thing on the line?
+4. **Contrast and weight.** Text on a fill passes 4.5:1. The eye lands
+   first on what matters most on the row; nothing new outshouts the
+   sender and subject unless that is the point.
+5. **Consistency.** The same kind of thing looks the same everywhere it
+   appears in the picture (two kinds of chip, two heading styles).
+6. **States.** Selected, unread, hover where it can be pictured, empty,
+   and the narrowest window the page allows.
+7. **What moved.** Compared with the picture before: anything that
+   shifted, grew or was pushed off that the change did not mean to touch.
+
+Findings are fixed or written down with the reason they stay.
+
+### A second reader
+
+Whoever made a change reads its picture knowing what they meant to
+build, and sees that. A change to the mail list, the reader, the
+composer or Today is also read by someone who has not seen the code: a
+fresh agent given only the before and after pictures and
+`docs/design-review/reviewer-brief.md`. Its findings are answered like
+any review's: fixed, or kept with a reason, in the change's entry in the
+plan.
+
 ## Snapshots
 
 Self-snapshots cannot capture glass (the sidebar, the toolbar's glass

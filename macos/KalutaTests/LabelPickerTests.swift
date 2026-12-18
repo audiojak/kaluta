@@ -63,14 +63,29 @@ struct LabelPickerTests {
         // Each chip is a pill with its leaf name, then the snippet.
         #expect(chips.map(ThreadRowView.chipTitle) == ["Acme", "1-Daily"], "leaf names only")
         let line = ThreadRowView.snippetLine("hello", chips: chips)
-        var pills = 0
+        // Pill, gap, pill, gap, text: the gaps are measured, and wider
+        // before the text than between pills. No space character stands in
+        // for one (its width is the font's: it left 3 points here once).
+        var widths: [CGFloat] = []
         line.enumerateAttribute(.attachment, in: NSRange(location: 0, length: line.length)) { value, _, _ in
-            if value != nil { pills += 1 }
+            if let part = value as? NSTextAttachment { widths.append(part.bounds.width) }
         }
-        #expect(pills == 2)
-        #expect(line.string.hasSuffix("hello"))
+        #expect(widths.count == 4)
+        #expect(widths[1] == ThreadRowView.chipGap && widths[3] == ThreadRowView.chipToText)
+        #expect(ThreadRowView.chipToText >= Space.m && ThreadRowView.chipGap >= Space.s)
+        #expect(line.string == String(repeating: "\u{FFFC}", count: 4) + "hello")
+        #expect(ThreadRowView.gap(Space.m).string == "\u{FFFC}")
         let need = ThreadRowView.chipImage(.init(path: "Answer", color: Tone.needAnswerHex, need: true))
         #expect(need.size.height == 16 && need.size.width > 30)
+        // White on a need's colour reads: 4.5:1 or better.
+        for hex in [Tone.needAnswerHex, Tone.needDecideHex, Tone.needReadHex] {
+            let c = NSColor(hex: hex)!.usingColorSpace(.sRGB)!
+            let lin = [c.redComponent, c.greenComponent, c.blueComponent].map {
+                $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4)
+            }
+            let luminance = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+            #expect(1.05 / (luminance + 0.05) >= 4.5, "\(hex)")
+        }
         #expect(ThreadRowView.chips(for: r, labels: chipLabels, excluding: nil, limit: 1).count == 1)
     }
 

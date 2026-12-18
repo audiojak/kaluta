@@ -144,9 +144,10 @@ enum Tone {
 
     /// What a conversation needs, on its row before the list is grouped
     /// and on its group's heading after: answer, decide, read.
-    static let needAnswerHex = "#007AFF"
-    static let needDecideHex = "#AF52DE"
-    static let needReadHex = "#8E8E93"
+    /// White text sits on these, so each is dark enough for 4.5:1.
+    static let needAnswerHex = "#0969DA"
+    static let needDecideHex = "#9A40C8"
+    static let needReadHex = "#6E6E73"
 
     /// A label chip's fill for a Gmail `#rrggbb` colour.
     static func chipFill(hex: String?) -> NSColor {

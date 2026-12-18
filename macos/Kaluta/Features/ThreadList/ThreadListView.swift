@@ -342,7 +342,8 @@ final class GroupHeadingView: NSTableCellView {
         let text = NSMutableAttributedString(string: "\(section.count)", attributes: [
             .font: TypeRole.rowSender(unread: true), .foregroundColor: NSColor.labelColor,
         ])
-        text.append(NSAttributedString(string: "   \(group.meaning)", attributes: [
+        text.append(ThreadRowView.gap(Space.l))
+        text.append(NSAttributedString(string: group.meaning, attributes: [
             .font: TypeRole.rowSecondary, .foregroundColor: NSColor.secondaryLabelColor,
         ]))
         title.attributedStringValue = text
@@ -353,9 +354,11 @@ final class GroupHeadingView: NSTableCellView {
     override func layout() {
         super.layout()
         let size = pill.image?.size ?? .zero
-        pill.frame = NSRect(x: 12, y: 6, width: size.width, height: size.height)
-        let x = 12 + size.width + 10
-        title.frame = NSRect(x: x, y: 8, width: max(0, bounds.width - x - 12), height: 18)
+        // The pill starts where the senders it heads start.
+        let left = ThreadRowView.textInset
+        pill.frame = NSRect(x: left, y: Space.s, width: size.width, height: size.height)
+        let x = left + size.width + Space.l
+        title.frame = NSRect(x: x, y: Space.m, width: max(0, bounds.width - x - Space.l), height: 18)
     }
 }
 

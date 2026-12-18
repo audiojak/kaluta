@@ -48,6 +48,8 @@ final class ThreadRowView: NSTableCellView {
 
     private static let padding: CGFloat = 12
     private static let dotSize: CGFloat = 8
+    /// Where a row's sender starts: a group's heading starts there too.
+    static let textInset = padding + dotSize + 6
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -149,19 +151,33 @@ final class ThreadRowView: NSTableCellView {
         }
     }
 
+    /// Between one chip and the next, and between the last and the
+    /// preview's text: the same gaps the row uses between its columns.
+    static let chipGap = Space.s
+    static let chipToText = Space.m
+
+    /// A measured gap inside a line of text: an empty attachment as wide
+    /// as a spacing token. A space character is never the gap, because its
+    /// width is the font's, not the design's (docs/design-system.md).
+    static func gap(_ width: CGFloat) -> NSAttributedString {
+        let spacer = NSTextAttachment()
+        spacer.image = NSImage(size: NSSize(width: width, height: 1))
+        spacer.bounds = NSRect(x: 0, y: 0, width: width, height: 1)
+        return NSAttributedString(attachment: spacer)
+    }
+
     /// Chips as pills, then the snippet. Kept in the snippet line so rows
     /// keep their fixed height.
     static func snippetLine(_ snippet: String, chips: [Chip]) -> NSAttributedString {
         let out = NSMutableAttributedString()
-        let font = TypeRole.chip
-        for chip in chips {
+        for (index, chip) in chips.enumerated() {
             let pill = NSTextAttachment()
             let image = chipImage(chip)
             pill.image = image
             // Centred on the snippet's line, not sitting on its baseline.
             pill.bounds = NSRect(x: 0, y: -4, width: image.size.width, height: image.size.height)
             out.append(NSAttributedString(attachment: pill))
-            out.append(NSAttributedString(string: " ", attributes: [.font: font]))
+            out.append(gap(index == chips.count - 1 ? chipToText : chipGap))
         }
         out.append(NSAttributedString(string: snippet, attributes: [
             .font: TypeRole.rowSecondary,
@@ -230,7 +246,7 @@ final class ThreadRowView: NSTableCellView {
         let w = bounds.width
         let lineHeight: CGFloat = 17
         let y = floor((bounds.height - lineHeight) / 2)
-        let textX = p + Self.dotSize + 6
+        let textX = Self.textInset
         unreadDot.frame = NSRect(x: p, y: y + 5, width: Self.dotSize, height: Self.dotSize)
         repliedMark.frame = NSRect(x: p - 2, y: y + 2, width: Self.dotSize + 4, height: Self.dotSize + 4)
         let dateWidth = max(52, min(90, Self.textWidth(date) + 6))
@@ -253,7 +269,7 @@ final class ThreadRowView: NSTableCellView {
         let p = Self.padding
         let w = bounds.width
         let lineHeight: CGFloat = 17
-        let textX = p + Self.dotSize + 6
+        let textX = Self.textInset
         let top = bounds.height - 9
         let second = top - 2 * lineHeight - 2
         unreadDot.frame = NSRect(x: p, y: top - lineHeight + 5, width: Self.dotSize, height: Self.dotSize)
@@ -332,7 +348,7 @@ final class ThreadRowView: NSTableCellView {
             attachment.image = marker
             attachment.bounds = NSRect(x: 0, y: -1, width: marker.size.width, height: marker.size.height)
             out.append(NSAttributedString(attachment: attachment))
-            out.append(NSAttributedString(string: " "))
+            out.append(gap(Space.xs))
         }
         out.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor]))
         return out

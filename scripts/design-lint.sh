@@ -7,6 +7,8 @@
 # answers Escape; a Cancel that is not a dialog's is marked `// inline`.
 # Type comes from TypeRole (no raw .font(.callout) or systemFont(ofSize:)),
 # dates from Design/DateStyle.swift, and tap-only rows carry a button trait.
+# A gap is a spacing token, never a space character: a string that is
+# only spaces (or a thin or no-break space) is not laid out by the design.
 # Usage: scripts/design-lint.sh [--strict]   (--strict exits 1 on findings)
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,6 +27,9 @@ findings=$(grep -rnE \
   -e 'systemFont\(ofSize:' \
   -e '(DateFormatter|RelativeDateTimeFormatter)\(\)' \
   -e '(^|[^A-Za-z])Divider\(\)' \
+  -e 'string: *" +"' \
+  -e 'Text\(" +"\)' \
+  -e '\\u\{(200[0-9aA]|00[aA]0)\}' \
   --include='*.swift' . \
   | grep -v '^\./Design/' \
   | grep -v '// menu' \
