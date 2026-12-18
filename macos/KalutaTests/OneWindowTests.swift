@@ -92,6 +92,12 @@ struct OneWindowTests {
         #expect(model.showsToday && !model.showsConversation)
         model.showInbox()
         #expect(!model.showsToday && model.selectedMailboxID == "INBOX", "M goes to the Inbox")
+        // ⌘3 on Today goes to Sent: the sidebar's shortcuts work wherever
+        // its rows can be clicked (they did nothing on Today once).
+        model.showStart()
+        #expect(model.showsToday && model.placeKeysWork)
+        model.chooseMailbox("SENT")
+        #expect(!model.showsToday && model.selectedMailboxID == "SENT")
         // Esc from a list does nothing; it still closes what was opened.
         #expect(MainWindow.escape(sheetOpen: false, conversationOpen: false, typing: false) == .nothing)
         #expect(MainWindow.escape(sheetOpen: false, conversationOpen: true, typing: false) == .closeConversation)

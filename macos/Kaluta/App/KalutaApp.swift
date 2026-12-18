@@ -241,19 +241,21 @@ struct MailCommands: Commands {
                     .disabled(!mailKey || !(model.showsWorkflows || model.showsToday))
                 Divider() // menu
             }
-            // Only where the mail list shows; on a task form ⌘1–⌘3 add the
-            // email to a task it may belong to (spec §14.8).
+            // From Today too, which they leave as a click on the row does;
+            // on a task form ⌘1–⌘3 add the email to a task it may belong
+            // to (spec §14.8).
             ForEach(Array(Self.mailboxShortcuts.enumerated()), id: \.offset) { index, item in
-                Button(item.title) { model.selectedMailboxID = item.id }
+                Button(item.title) { model.chooseMailbox(item.id) }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
-                    .disabled(!mailShown || model.taskDraft != nil)
+                    .disabled(!mailKey || !model.placeKeysWork)
+                    .hoverHelp("Go to \(item.title) (⌘\(index + 1))")
             }
             Divider() // menu
             // The sidebar's other places, in its order.
             ForEach(Self.pageShortcuts, id: \.id) { page in
                 Button(page.title) { model.chooseMailbox(page.id) }
                     .keyboardShortcut(page.key, modifiers: page.modifiers)
-                    .disabled(!mailKey)
+                    .disabled(!mailKey || !model.placeKeysWork)
                     .hoverHelp("Go to \(page.title) (\(page.keys))")
             }
             Divider() // menu

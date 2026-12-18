@@ -10,7 +10,8 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var model = model
-        let hints = model.shortcutHints.shown
+        // Only where the shortcuts would do something.
+        let hints = model.shortcutHints.shown && model.placeKeysWork
         // Laid out like Mail: Favorites, then the account's own mailboxes
         // with its labels under them, then Routines; sync status at the
         // foot. The account switcher sits in the sidebar's title bar.
@@ -264,7 +265,7 @@ private struct MailboxRow: View {
 
     /// The count; while ⌘ is held, the mailbox's shortcut in its place.
     private var badge: Text? {
-        SidebarView.badge(mailbox.id, count: badgeCount, hints: model.shortcutHints.shown && title == nil)
+        SidebarView.badge(mailbox.id, count: badgeCount, hints: model.shortcutHints.shown && model.placeKeysWork && title == nil)
     }
 
     /// Unread for most mailboxes; Drafts shows its total like Mail does.

@@ -25,6 +25,12 @@ extension AppModel {
         if showsToday { showMail() }
     }
 
+    /// The sidebar's shortcuts (⌘1 Inbox … ⌃⌘K) work wherever its rows
+    /// can be clicked: on Today too, which they leave as a click does.
+    /// They stand down inside a workflow set and in review, which have
+    /// their own keys, and on a task form, where ⌘1–⌘3 pick a task.
+    var placeKeysWork: Bool { !showsWorkflows && reviewMode == nil && taskDraft == nil }
+
     /// M: the Inbox, from Today or anywhere.
     func showInbox() {
         selectedMailboxID = "INBOX"
