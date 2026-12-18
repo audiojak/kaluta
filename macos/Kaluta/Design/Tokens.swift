@@ -49,6 +49,38 @@ enum Radius {
 
 /// Type roles. SwiftUI views use the `Font` values; the AppKit thread row
 /// uses the `NSFont` ones so both columns read at the same sizes.
+/// The size of the mail list's and the reader's text, as View › Make
+/// Text Bigger and Smaller (⌘+ and ⌘−) set it: a step of the list below.
+/// The list's fonts, row heights and pills all follow it.
+@MainActor
+enum TextScale {
+    static let steps: [CGFloat] = [0.85, 1, 1.15, 1.3, 1.5, 1.75]
+    static let key = "textScale"
+    /// What the list is drawn at now. `AppModel.textScale` sets it.
+    static var current: CGFloat = 1
+
+    /// The step nearest a stored value: 1 for nothing or nonsense.
+    static func step(nearest value: Double) -> CGFloat {
+        guard value > 0 else { return 1 }
+        return steps.min { abs($0 - value) < abs($1 - value) } ?? 1
+    }
+
+    /// One step up (or down) from `scale`, or nil at the end.
+    static func step(from scale: CGFloat, bigger: Bool) -> CGFloat? {
+        guard let index = steps.firstIndex(of: step(nearest: scale)) else { return nil }
+        let next = index + (bigger ? 1 : -1)
+        return steps.indices.contains(next) ? steps[next] : nil
+    }
+
+    /// A length at the current scale, on whole points.
+    static func scaled(_ length: CGFloat) -> CGFloat { (length * current).rounded() }
+
+    /// A font at the current scale.
+    static func scaled(_ font: NSFont) -> NSFont {
+        current == 1 ? font : (NSFont(descriptor: font.fontDescriptor, size: font.pointSize * current) ?? font)
+    }
+}
+
 enum TypeRole {
     /// A column's or sheet's title.
     static var title: Font { title() }
@@ -87,7 +119,11 @@ enum TypeRole {
     /// What a row needs (Answer, Decide, Read): heavier than a label's chip.
     static var chipStrong: NSFont { .systemFont(ofSize: 11, weight: .semibold) }
     /// A group's name on its heading in a grouped list.
-    static var groupPill: NSFont { .systemFont(ofSize: 13, weight: .semibold) }
+    static var groupPill: NSFont { .systemFont(ofSize: 17, weight: .semibold) }
+    /// How many a group holds, beside its name.
+    static var groupCount: NSFont { .systemFont(ofSize: 17, weight: .semibold) }
+    /// What a group means, after its count: larger than a row's text.
+    static var groupMeaning: NSFont { .systemFont(ofSize: 15) }
     /// Plain text at body size (Settings rows, detail values).
     static let body = Font.body
     /// Code, ids and logs: body size, monospaced.

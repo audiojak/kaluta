@@ -591,6 +591,7 @@ final class AppModel {
         let openDemo = openDemo ?? (defaults.bool(forKey: "KalutaDemo") || CoreClient.demoWorkflows)
         restoreHome()
         theme = Theme.current
+        textScale = TextScale.step(nearest: defaults.double(forKey: TextScale.key))
         restoreGrouping()
         openOnToday()
         guard let core else {
@@ -897,6 +898,13 @@ final class AppModel {
     /// Settings › General › Window: the look. Views read it so a change
     /// in Settings redraws them; tokens read `Theme.current`.
     var theme = Theme.standard
+    /// The mail list's and reader's text size (⌘+ and ⌘−), kept.
+    var textScale: CGFloat = 1 {
+        didSet {
+            TextScale.current = textScale
+            if textScale != oldValue { defaults.set(Double(textScale), forKey: TextScale.key) }
+        }
+    }
     /// One window: a conversation is open in the list's place.
     var conversationOpen = false
     /// Mailboxes shown grouped by what is needed (ADR 0028 line 6).

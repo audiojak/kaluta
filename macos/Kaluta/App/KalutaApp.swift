@@ -259,6 +259,19 @@ struct MailCommands: Commands {
                     .hoverHelp("Go to \(page.title) (\(page.keys))")
             }
             Divider() // menu
+            // The list's and the reader's text, as in a browser.
+            Button("Make Text Bigger") { model.stepText(bigger: true) }
+                .keyboardShortcut("+")
+                .disabled(!mailKey || model.textStep(bigger: true) == nil)
+                .hoverHelp("Make the mail list's and the message's text bigger (⌘+)")
+            Button("Make Text Smaller") { model.stepText(bigger: false) }
+                .keyboardShortcut("-")
+                .disabled(!mailKey || model.textStep(bigger: false) == nil)
+                .hoverHelp("Make the mail list's and the message's text smaller (⌘−)")
+            Button("Actual Text Size") { model.textScale = 1 }
+                .disabled(!mailKey || model.textScale == 1)
+                .hoverHelp("Put the mail list's and the message's text back to its usual size")
+            Divider() // menu
             Button("Check for New Mail") { model.core?.syncNow() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(!mailKey)

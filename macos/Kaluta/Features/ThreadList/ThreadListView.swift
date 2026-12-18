@@ -56,6 +56,7 @@ struct ThreadListView: NSViewRepresentable {
         let store = model.threads
         context.coordinator.restyle()
         context.coordinator.retheme(model.theme)
+        context.coordinator.rescale(model.textScale)
         context.coordinator.update(rows: model.displayRows, sections: model.groupSections, needs: model.rowNeeds,
                                    generation: store.generation,
                                    selected: model.selectedThreadIDs.union(model.selectedThreadID.map { [$0] } ?? []))
@@ -88,9 +89,26 @@ struct ThreadListView: NSViewRepresentable {
         private(set) var style = ThreadRowView.Style.line
 
         private var theme = Theme.current
+        private var scale = TextScale.current
 
         /// The look changed in Settings: rows take their fonts and rules
         /// from the tokens when they are made, so they are made again.
+        /// ⌘+ or ⌘−: rows and headings are redrawn at the new size,
+        /// keeping the selection.
+        func rescale(_ new: CGFloat) {
+            guard new != scale, let table else { return }
+            scale = new
+            let width = table.enclosingScrollView?.contentView.bounds.width ?? table.bounds.width
+            style = ThreadRowView.Style.fitting(width: width)
+            let selected = table.selectedRowIndexes
+            applyingSelection = true
+            table.rowHeight = style.height
+            table.reloadData()
+            table.selectRowIndexes(selected, byExtendingSelection: false)
+            applyingSelection = false
+            if let first = selected.first { table.scrollRowToVisible(first) }
+        }
+
         func retheme(_ new: Theme) {
             guard new != theme else { return }
             theme = new
@@ -318,7 +336,8 @@ struct ThreadListView: NSViewRepresentable {
 /// carried before grouping, how many it holds, and what the group means.
 final class GroupHeadingView: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("GroupHeading")
-    static let height: CGFloat = 44
+    /// Taller than a row: the heading is the largest text in the list.
+    static var height: CGFloat { TextScale.scaled(60) }
     private let pill = NSImageView()
     private let title = NSTextField(labelWithString: "")
 
@@ -338,13 +357,13 @@ final class GroupHeadingView: NSTableCellView {
         // The group's own name on the pill ("Read when you can"), larger
         // than a row's tag.
         pill.image = ThreadRowView.chipImage(ThreadRowView.Chip(path: group.title, color: chip.color, need: group.chip != nil),
-                                             font: TypeRole.groupPill, height: 22)
+                                             font: TypeRole.groupPill, height: 28)
         let text = NSMutableAttributedString(string: "\(section.count)", attributes: [
-            .font: TypeRole.rowSender(unread: true), .foregroundColor: NSColor.labelColor,
+            .font: TextScale.scaled(TypeRole.groupCount), .foregroundColor: NSColor.labelColor,
         ])
-        text.append(ThreadRowView.gap(Space.l))
+        text.append(ThreadRowView.gap(TextScale.scaled(Space.l)))
         text.append(NSAttributedString(string: group.meaning, attributes: [
-            .font: TypeRole.rowSecondary, .foregroundColor: NSColor.secondaryLabelColor,
+            .font: TextScale.scaled(TypeRole.groupMeaning), .foregroundColor: NSColor.secondaryLabelColor,
         ]))
         title.attributedStringValue = text
         setAccessibilityLabel("\(group.title), \(section.count). \(group.meaning)")
@@ -355,10 +374,14 @@ final class GroupHeadingView: NSTableCellView {
         super.layout()
         let size = pill.image?.size ?? .zero
         // The pill starts where the senders it heads start.
-        let left = ThreadRowView.textInset
-        pill.frame = NSRect(x: left, y: Space.s, width: size.width, height: size.height)
-        let x = left + size.width + Space.l
-        title.frame = NSRect(x: x, y: Space.m, width: max(0, bounds.width - x - Space.l), height: 18)
+        // A label's text starts a hair inside its frame; the pill's edge
+        // meets the text, not the frame.
+        let left = ThreadRowView.textInset + Space.hair
+        pill.frame = NSRect(x: left, y: Space.m, width: size.width, height: size.height)
+        let x = left + size.width + TextScale.scaled(Space.l)
+        // The count and the meaning share the pill's centre line.
+        let line = ceil(title.attributedStringValue.size().height)
+        title.frame = NSRect(x: x, y: Space.m + floor((size.height - line) / 2), width: max(0, bounds.width - x - Space.l), height: line)
     }
 }
 

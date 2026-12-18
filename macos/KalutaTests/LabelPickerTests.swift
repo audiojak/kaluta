@@ -72,6 +72,15 @@ struct LabelPickerTests {
         }
         #expect(widths.count == 4)
         #expect(widths[1] == ThreadRowView.chipGap && widths[3] == ThreadRowView.chipToText)
+        // The gaps grow with the text.
+        TextScale.current = 1.5
+        var bigger: [CGFloat] = []
+        let big = ThreadRowView.snippetLine("hello", chips: chips)
+        TextScale.current = 1
+        big.enumerateAttribute(.attachment, in: NSRange(location: 0, length: big.length)) { value, _, _ in
+            if let part = value as? NSTextAttachment { bigger.append(part.bounds.width) }
+        }
+        #expect(bigger[1] == 9 && bigger[3] == 12)
         #expect(ThreadRowView.chipToText >= Space.m && ThreadRowView.chipGap >= Space.s)
         #expect(line.string == String(repeating: "\u{FFFC}", count: 4) + "hello")
         #expect(ThreadRowView.gap(Space.m).string == "\u{FFFC}")

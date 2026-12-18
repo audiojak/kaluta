@@ -99,6 +99,7 @@ final class FocusCycle {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak model] event in
             nonisolated(unsafe) let pressed = event
             let taken = MainActor.assumeIsolated {
+                if let self, let model, self.textSizeKey(pressed, model: model) { return true }
                 // One window: an open conversation's keys (Esc, J, K, E …).
                 if let self, let model, self.conversationKey(pressed, model: model) { return true }
                 // G, C and / from the sidebar, where a click leaves the keyboard.

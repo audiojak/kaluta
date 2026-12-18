@@ -112,6 +112,14 @@ extension AppModel {
                 self.showStart()
             })
         }
+        commands += [
+            MailCommand(id: "text-bigger", title: "Make Text Bigger", keys: "⌘+",
+                        unavailable: textStep(bigger: true) == nil ? "The text is at its largest" : nil) { self.stepText(bigger: true) },
+            MailCommand(id: "text-smaller", title: "Make Text Smaller", keys: "⌘−",
+                        unavailable: textStep(bigger: false) == nil ? "The text is at its smallest" : nil) { self.stepText(bigger: false) },
+            MailCommand(id: "text-actual", title: "Actual Text Size",
+                        unavailable: textScale == 1 ? "The text is at its actual size" : nil) { self.textScale = 1 },
+        ]
         // One list with the View menu (ADR 0025): the same places, the same keys.
         commands += MailCommands.pageShortcuts.map { page in
             MailCommand(id: "go-\(page.id)", title: "Go to \(page.title)", keys: page.keys) { self.chooseMailbox(page.id) }

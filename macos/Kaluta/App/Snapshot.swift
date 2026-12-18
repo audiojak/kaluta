@@ -93,6 +93,9 @@ import os
 ///                                       place (ADR 0028)
 ///   -KalutaSnapshotMessageKeys ppn     with -KalutaSnapshotOpen: press N and P
 ///                                       in the open conversation, in that order
+///   -KalutaSnapshotTextSteps 2         ⌘+ pressed twice before the picture
+///                                       ("m1": ⌘− once)
+///   -KalutaSnapshotCommandHeld YES     the sidebar as it is while ⌘ is held
 ///   -KalutaSnapshotReader <path>       also write the reader's page (its web
 ///                                       view's own picture) and print where it
 ///                                       is scrolled to and what is open
@@ -165,6 +168,13 @@ enum Snapshot {
                     try? await Task.sleep(for: .milliseconds(500))
                 }
                 try? await Task.sleep(for: .milliseconds(300))
+            }
+            // ⌘+ pressed this many times ("2"), or ⌘− ("m1": a value may
+            // not start with a minus).
+            if let model = delegate.model, let steps = defaults.string(forKey: "KalutaSnapshotTextSteps") {
+                model.textScale = 1
+                let smaller = steps.hasPrefix("m")
+                for _ in 0..<(Int(steps.drop { $0 == "m" }) ?? 0) { model.stepText(bigger: !smaller) }
             }
             // The sidebar as it is while ⌘ is held.
             if defaults.bool(forKey: "KalutaSnapshotCommandHeld") { delegate.model?.shortcutHints.showNow() }

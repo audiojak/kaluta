@@ -31,6 +31,14 @@ extension AppModel {
     /// their own keys, and on a task form, where ⌘1–⌘3 pick a task.
     var placeKeysWork: Bool { !showsWorkflows && reviewMode == nil && taskDraft == nil }
 
+    /// ⌘+ and ⌘−: the list's and reader's text one step bigger or
+    /// smaller; nil when it is already at that end.
+    func textStep(bigger: Bool) -> CGFloat? { TextScale.step(from: textScale, bigger: bigger) }
+
+    func stepText(bigger: Bool) {
+        if let next = textStep(bigger: bigger) { textScale = next }
+    }
+
     /// M: the Inbox, from Today or anywhere.
     func showInbox() {
         selectedMailboxID = "INBOX"
@@ -200,6 +208,16 @@ extension FocusCycle {
               window === (listView?.window ?? sidebarView?.window), !Self.popoverShown(over: window),
               !(window.firstResponder is NSText), region(of: window.firstResponder) != .search else { return false }
         model.showInbox()
+        return true
+    }
+
+    /// ⌘+ (and ⌘=, the same key without Shift) and ⌘− in the mail
+    /// window, as in a browser.
+    func textSizeKey(_ event: NSEvent, model: AppModel) -> Bool {
+        guard event.modifierFlags.intersection([.command, .control, .option]) == .command,
+              let key = event.charactersIgnoringModifiers, ["+", "=", "-"].contains(key),
+              let window = event.window, window === (listView?.window ?? sidebarView?.window) else { return false }
+        model.stepText(bigger: key != "-")
         return true
     }
 

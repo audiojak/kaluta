@@ -58,6 +58,7 @@ struct ThreadReaderView: View {
                     html: EmailDocument.thread(reader.documentMessages, isDark: colorScheme == .dark,
                                                actions: !model.isArchive, theme: model.theme),
                     allowRemoteImages: reader.allowsRemoteImages,
+                    textScale: model.textScale,
                     // The main window's reader is a stop in its Tab loop.
                     onCreated: store == nil ? { [focus = model.focus] in focus.register($0, as: .reader) } : nil,
                     inlineImages: reader.inlineImages,

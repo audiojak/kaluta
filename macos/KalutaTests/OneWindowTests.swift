@@ -281,4 +281,28 @@ struct OneWindowTests {
         hints.flagsChanged([])
         #expect(!hints.shown)
     }
+
+    /// ⌘+ and ⌘−: the list's text moves a step at a time, stops at the
+    /// ends, is kept, and rows and headings grow with it.
+    @Test @MainActor func textGrowsAndShrinksByStepsAndIsKept() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "kaluta-tests-\(UUID().uuidString)"))
+        let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()), defaults: defaults)
+        defer { TextScale.current = 1 }
+        #expect(model.textScale == 1)
+        let row = ThreadRowView.Style.line.height, heading = GroupHeadingView.height
+        #expect(heading > row, "a group's heading is taller than a row")
+        #expect(TypeRole.groupPill.pointSize > TypeRole.rowSender(unread: true).pointSize + 3)
+        #expect(TypeRole.groupMeaning.pointSize > TypeRole.rowSecondary.pointSize + 2)
+        model.stepText(bigger: true)
+        #expect(model.textScale == 1.15 && TextScale.current == 1.15)
+        #expect(ThreadRowView.Style.line.height > row && GroupHeadingView.height > heading)
+        #expect(TextScale.scaled(TypeRole.rowSecondary).pointSize > TypeRole.rowSecondary.pointSize)
+        #expect(defaults.double(forKey: TextScale.key) == 1.15)
+        for _ in 0..<10 { model.stepText(bigger: true) }
+        #expect(model.textScale == TextScale.steps.last && model.textStep(bigger: true) == nil)
+        for _ in 0..<10 { model.stepText(bigger: false) }
+        #expect(model.textScale == TextScale.steps.first && model.textStep(bigger: false) == nil)
+        #expect(TextScale.step(nearest: 0) == 1 && TextScale.step(nearest: 1.31) == 1.3 && TextScale.step(nearest: 9) == 1.75)
+        model.textScale = 1
+    }
 }

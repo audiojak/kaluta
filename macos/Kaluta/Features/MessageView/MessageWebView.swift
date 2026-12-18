@@ -9,6 +9,8 @@ import WebKit
 struct MessageWebView: NSViewRepresentable {
     let html: String
     let allowRemoteImages: Bool
+    /// ⌘+ and ⌘−: the page's zoom.
+    var textScale: CGFloat = 1
     /// The web view once made; the main window's Tab loop registers it.
     var onCreated: ((WKWebView) -> Void)?
     /// Inline images by content id; the page reloads when more arrive.
@@ -104,6 +106,7 @@ struct MessageWebView: NSViewRepresentable {
 
     func updateNSView(_ webView: WKWebView, context: Context) {
         let coordinator = context.coordinator
+        if webView.pageZoom != textScale { webView.pageZoom = textScale }
         coordinator.onContentHeight = onContentHeight
         coordinator.onAttachment = onAttachment
         coordinator.onMessageAction = onMessageAction
