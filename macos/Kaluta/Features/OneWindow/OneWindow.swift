@@ -185,6 +185,18 @@ extension FocusCycle {
         return true
     }
 
+    /// M on Today goes to the Inbox wherever the keyboard is (the
+    /// sidebar, after a click on Today), not only when Today has it.
+    func inboxKeyFromToday(_ event: NSEvent, model: AppModel) -> Bool {
+        guard model.showsToday, event.charactersIgnoringModifiers?.lowercased() == "m",
+              event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+              let window = event.window, window.attachedSheet == nil,
+              window === (listView?.window ?? sidebarView?.window), !Self.popoverShown(over: window),
+              !(window.firstResponder is NSText), region(of: window.firstResponder) != .search else { return false }
+        model.showInbox()
+        return true
+    }
+
     /// One window: the keys of an open conversation. True when `event`
     /// was one of them and has been dealt with.
     func conversationKey(_ event: NSEvent, model: AppModel) -> Bool {

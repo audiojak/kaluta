@@ -125,17 +125,42 @@ final class ThreadRowView: NSTableCellView {
             .map { $0 }
     }
 
-    /// Chips as text: each leaf name on a tint of its label color, then the
-    /// snippet. Kept in the snippet line so rows keep their fixed height.
+    /// What a chip says: a label's leaf name, or the need's word.
+    static func chipTitle(_ chip: Chip) -> String { LabelTree.leafName(chip.path) }
+
+    /// A chip drawn as a pill. A label is ink on a tint of its colour;
+    /// what the conversation needs (Answer, Decide, Read) is white on
+    /// the colour itself, so it is the first thing read on the line.
+    static func chipImage(_ chip: Chip, font: NSFont? = nil, height: CGFloat = 16) -> NSImage {
+        let title = chipTitle(chip)
+        let face = font ?? (chip.need ? TypeRole.chipStrong : TypeRole.chip)
+        let width = ceil((title as NSString).size(withAttributes: [.font: face]).width) + height
+        return NSImage(size: NSSize(width: width, height: height), flipped: false) { rect in
+            let solid = chip.color.flatMap(NSColor.init(hex:)) ?? Tone.chipDefaultNS
+            (chip.need ? solid : Tone.chipFill(hex: chip.color)).setFill()
+            NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: face, .foregroundColor: chip.need ? NSColor.white : NSColor.labelColor,
+            ]
+            let size = (title as NSString).size(withAttributes: attributes)
+            (title as NSString).draw(at: NSPoint(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2),
+                                     withAttributes: attributes)
+            return true
+        }
+    }
+
+    /// Chips as pills, then the snippet. Kept in the snippet line so rows
+    /// keep their fixed height.
     static func snippetLine(_ snippet: String, chips: [Chip]) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let font = TypeRole.chip
         for chip in chips {
-            out.append(NSAttributedString(string: "\u{2009}\(LabelTree.leafName(chip.path))\u{2009}", attributes: [
-                .font: font,
-                .foregroundColor: NSColor.labelColor,
-                .backgroundColor: Tone.chipFill(hex: chip.color),
-            ]))
+            let pill = NSTextAttachment()
+            let image = chipImage(chip)
+            pill.image = image
+            // Centred on the snippet's line, not sitting on its baseline.
+            pill.bounds = NSRect(x: 0, y: -4, width: image.size.width, height: image.size.height)
+            out.append(NSAttributedString(attachment: pill))
             out.append(NSAttributedString(string: " ", attributes: [.font: font]))
         }
         out.append(NSAttributedString(string: snippet, attributes: [

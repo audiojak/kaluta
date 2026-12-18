@@ -26,6 +26,16 @@ enum ListGroup: Int, CaseIterable, Equatable {
         }
     }
 
+    /// What the group holds, after its name on the heading.
+    var meaning: String {
+        switch self {
+        case .answer: "Someone is waiting for your reply"
+        case .decide: "Something to decide or do"
+        case .read: "Nothing is asked of you"
+        case .unlooked: "Kaluta has not read these yet"
+        }
+    }
+
     /// The word on a row for what it needs, before the list is grouped:
     /// the group it would be in. Nothing for mail not looked at.
     var tag: String? {

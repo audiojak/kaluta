@@ -60,11 +60,17 @@ struct LabelPickerTests {
         let r = row("t", labels: ["INBOX", "L1", "L2", "L3", "UNREAD"])
         let chips = ThreadRowView.chips(for: r, labels: chipLabels, excluding: "L2")
         #expect(chips.map(\.path) == ["Clients/Acme", "Marked Important/1-Daily"], "sorted, current mailbox and system labels left out")
-        let text = ThreadRowView.snippetLine("hello", chips: chips).string
-        #expect(text.contains("Acme"))
-        #expect(text.contains("1-Daily"))
-        #expect(!text.contains("Marked Important"), "leaf names only")
-        #expect(text.hasSuffix("hello"))
+        // Each chip is a pill with its leaf name, then the snippet.
+        #expect(chips.map(ThreadRowView.chipTitle) == ["Acme", "1-Daily"], "leaf names only")
+        let line = ThreadRowView.snippetLine("hello", chips: chips)
+        var pills = 0
+        line.enumerateAttribute(.attachment, in: NSRange(location: 0, length: line.length)) { value, _, _ in
+            if value != nil { pills += 1 }
+        }
+        #expect(pills == 2)
+        #expect(line.string.hasSuffix("hello"))
+        let need = ThreadRowView.chipImage(.init(path: "Answer", color: Tone.needAnswerHex, need: true))
+        #expect(need.size.height == 16 && need.size.width > 30)
         #expect(ThreadRowView.chips(for: r, labels: chipLabels, excluding: nil, limit: 1).count == 1)
     }
 

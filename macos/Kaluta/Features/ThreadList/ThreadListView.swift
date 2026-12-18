@@ -314,16 +314,18 @@ struct ThreadListView: NSViewRepresentable {
     }
 }
 
-/// A group's heading in a grouped list: its name and how many it holds.
-/// The name is in ink and bold, so a grouped list reads as grouped.
+/// A group's heading in a grouped list: its name as the pill its rows
+/// carried before grouping, how many it holds, and what the group means.
 final class GroupHeadingView: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("GroupHeading")
-    static let height: CGFloat = 30
+    static let height: CGFloat = 44
+    private let pill = NSImageView()
     private let title = NSTextField(labelWithString: "")
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         identifier = Self.identifier
+        addSubview(pill)
         addSubview(title)
     }
 
@@ -331,22 +333,29 @@ final class GroupHeadingView: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func configure(_ section: ListGroup.Section) {
-        // The name in ink and bold, so a grouped list reads as grouped;
-        // the count after it in grey.
-        let text = NSMutableAttributedString(string: section.group.title, attributes: [
+        let group = section.group
+        let chip = group.chip ?? ThreadRowView.Chip(path: group.title, color: nil)
+        // The group's own name on the pill ("Read when you can"), larger
+        // than a row's tag.
+        pill.image = ThreadRowView.chipImage(ThreadRowView.Chip(path: group.title, color: chip.color, need: group.chip != nil),
+                                             font: TypeRole.groupPill, height: 22)
+        let text = NSMutableAttributedString(string: "\(section.count)", attributes: [
             .font: TypeRole.rowSender(unread: true), .foregroundColor: NSColor.labelColor,
         ])
-        text.append(NSAttributedString(string: "  \(section.count)", attributes: [
+        text.append(NSAttributedString(string: "   \(group.meaning)", attributes: [
             .font: TypeRole.rowSecondary, .foregroundColor: NSColor.secondaryLabelColor,
         ]))
         title.attributedStringValue = text
-        setAccessibilityLabel("\(section.group.title), \(section.count)")
+        setAccessibilityLabel("\(group.title), \(section.count). \(group.meaning)")
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
-        title.frame = NSRect(x: 26, y: 4, width: max(0, bounds.width - 38), height: 18)
+        let size = pill.image?.size ?? .zero
+        pill.frame = NSRect(x: 12, y: 6, width: size.width, height: size.height)
+        let x = 12 + size.width + 10
+        title.frame = NSRect(x: x, y: 8, width: max(0, bounds.width - x - 12), height: 18)
     }
 }
 

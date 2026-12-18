@@ -84,6 +84,10 @@ enum TypeRole {
     static var rowSecondary: NSFont { .systemFont(ofSize: 12) }
     /// A label chip's text, in rows and elsewhere.
     static var chip: NSFont { .systemFont(ofSize: 11, weight: .medium) }
+    /// What a row needs (Answer, Decide, Read): heavier than a label's chip.
+    static var chipStrong: NSFont { .systemFont(ofSize: 11, weight: .semibold) }
+    /// A group's name on its heading in a grouped list.
+    static var groupPill: NSFont { .systemFont(ofSize: 13, weight: .semibold) }
     /// Plain text at body size (Settings rows, detail values).
     static let body = Font.body
     /// Code, ids and logs: body size, monospaced.
