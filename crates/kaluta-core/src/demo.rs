@@ -33,8 +33,13 @@ impl Core {
             let stats = tokio::task::spawn_blocking(move || -> mail_store::StoreResult<u32> {
                 let bulk = mail_store::demo::generate(&db, &spec)?;
                 let written = mail_store::demo_workflows::generate(&db, now)?;
+                // What Kaluta knows about the demo's people, so Contacts
+                // is not an empty page.
+                mail_store::demo_contacts::generate(&db, now)?;
+                // A conversation long enough for the reader to fold.
+                let long = mail_store::demo_long::generate(&db, now)?;
                 db.write_blocking(|tx| mail_store::read::set_sync_state(tx, "account_email", mail_store::demo::ME))?;
-                Ok(bulk.messages + written.messages)
+                Ok(bulk.messages + written.messages + long.messages)
             })
             .await
             .map_err(|e| CoreError::new(ErrorKind::Internal, e.to_string()))??;

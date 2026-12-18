@@ -17,6 +17,81 @@ struct DesignTokenTests {
     }
 }
 
+/// Stage B8: dark is checked, not derived. Text keeps 4.5:1 on its ground.
+struct ContrastTests {
+    private func luminance(_ color: NSColor) -> CGFloat {
+        let c = color.usingColorSpace(.sRGB) ?? color
+        func channel(_ v: CGFloat) -> CGFloat { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * channel(c.redComponent) + 0.7152 * channel(c.greenComponent) + 0.0722 * channel(c.blueComponent)
+    }
+
+    private func contrast(_ text: NSColor, on ground: NSColor, in name: NSAppearance.Name) -> CGFloat {
+        var ratio: CGFloat = 0
+        NSAppearance(named: name)?.performAsCurrentDrawingAppearance {
+            let a = luminance(text), b = luminance(ground)
+            ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05)
+        }
+        return ratio
+    }
+
+    @Test func aRowsCountIsReadableInLightAndDark() {
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            #expect(contrast(Tone.countNS, on: Tone.groundNS(.standard), in: name) >= 4.5, "\(name.rawValue)")
+        }
+    }
+
+    @Test func theReadersGreyTextIsMixedFromThePagesOwnColours() {
+        for css in [EmailDocument.stylesheet, EmailDocument.single("", isDark: true)] {
+            #expect(!css.contains("GrayText"), "the system's grey is 2.3:1 in dark")
+            #expect(css.contains("--second: color-mix(in srgb, CanvasText 62%, Canvas);"))
+        }
+    }
+}
+
+/// Stage B10: Paper is a second set of values for the same tokens, and
+/// never the default.
+struct ThemeTests {
+    private func ratio(_ a: String, _ b: String) throws -> CGFloat {
+        func luminance(_ hex: String) throws -> CGFloat {
+            let c = try #require(NSColor(hex: hex))
+            func channel(_ v: CGFloat) -> CGFloat { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * channel(c.redComponent) + 0.7152 * channel(c.greenComponent) + 0.0722 * channel(c.blueComponent)
+        }
+        let x = try luminance(a), y = try luminance(b)
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    @Test func theStandardLookIsTheDefaultAndUnchanged() {
+        #expect(Theme(rawValue: "") == nil)
+        #expect(Theme.current == .standard, "nothing stored means the standard look")
+        #expect(Tone.groundNS(.standard) == NSColor.textBackgroundColor)
+        #expect(Tone.ruleNS(.standard) == NSColor.separatorColor)
+        #expect(TypeRole.rowSubject(unread: false, theme: .standard) == NSFont.systemFont(ofSize: 12, weight: .regular))
+        let page = EmailDocument.thread([], isDark: false)
+        #expect(!page.contains("ui-serif") && !page.contains(Theme.Paper.groundHex.light))
+    }
+
+    @Test func paperGivesTheSameTokensItsOwnValues() throws {
+        #expect(Tone.groundNS(.paper) != Tone.groundNS(.standard))
+        #expect(Tone.ruleNS(.paper) != Tone.ruleNS(.standard))
+        let subject = TypeRole.rowSubject(unread: false, theme: .paper)
+        #expect(subject.fontDescriptor.symbolicTraits.contains(.classModernSerifs)
+            || subject.fontName != NSFont.systemFont(ofSize: 13).fontName, "the subject is set in the serif")
+        let page = EmailDocument.thread([], isDark: false, theme: .paper)
+        #expect(page.contains("background: \(Theme.Paper.groundHex.light)"))
+        #expect(page.contains("@media (prefers-color-scheme: dark)") && page.contains(Theme.Paper.groundHex.dark))
+        #expect(page.contains(".body:not(.paper) { font: 16px/1.55 ui-serif"), "styled mail keeps its own face")
+    }
+
+    @Test func papersTextKeepsItsContrastInLightAndDark() throws {
+        let p = Theme.Paper.self
+        #expect(try ratio(p.ink.light, p.groundHex.light) >= 4.5)
+        #expect(try ratio(p.second.light, p.groundHex.light) >= 4.5)
+        #expect(try ratio(p.ink.dark, p.groundHex.dark) >= 4.5)
+        #expect(try ratio(p.second.dark, p.groundHex.dark) >= 4.5)
+    }
+}
+
 @MainActor
 struct SenderLineTests {
     private func row(_ people: [(String?, String)], messages: UInt32 = 1) -> ThreadRow {

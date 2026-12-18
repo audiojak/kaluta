@@ -26,6 +26,10 @@ this list under **Help › Keyboard Shortcuts** (⇧⌘/). It is generated from
 |---|---|
 | `⌘F` | Search mail |
 | `⌘1 – ⌘6` | Inbox, Starred, Sent, Drafts, Archive, Trash |
+| `⌘7  ⌘8  ⌘9` | Tasks, Writing Guide, Facts |
+| `⌃⌘C  ⌃⌘K` | Contacts, What Kaluta Knows |
+| hold `⌘` | Show these shortcuts beside the sidebar's items |
+| `⌘+  ⌘−` | Make the mail list's and the message's text bigger or smaller |
 | `⌃1 – ⌃9` | Switch to account 1–9 (Kaluta › Accounts) |
 
 ## In the thread list
@@ -33,6 +37,7 @@ this list under **Help › Keyboard Shortcuts** (⇧⌘/). It is generated from
 | Keys | Action |
 |---|---|
 | `↑ ↓  or  j k` | Previous or next thread |
+| `n p` | Next or previous message in the open conversation |
 | `e` | Archive |
 | `#  or  ⌫` | Move to Trash |
 | `u` | Mark as read or unread |

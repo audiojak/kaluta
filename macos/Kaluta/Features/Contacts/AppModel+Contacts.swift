@@ -10,7 +10,7 @@ extension AppModel {
 
     func openContacts() {
         guidePrompt = nil
-        selectedMailboxID = Self.contactsMailboxID
+        chooseMailbox(Self.contactsMailboxID)
     }
 
     /// *Show Contact*: the page of whoever has this address.

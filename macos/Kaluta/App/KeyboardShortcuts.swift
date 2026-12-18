@@ -37,12 +37,17 @@ enum KeyboardShortcutGuide {
         Group(title: "Finding mail", shortcuts: [
             .init(keys: "⌘F", action: "Search mail", inThreadList: false),
             .init(keys: "⌘1 – ⌘6", action: "Inbox, Starred, Sent, Drafts, Archive, Trash", inThreadList: false),
+            .init(keys: "⌘7  ⌘8  ⌘9", action: "Tasks, Writing Guide, Facts", inThreadList: false),
+            .init(keys: "⌃⌘C  ⌃⌘K", action: "Contacts, What Kaluta Knows", inThreadList: false),
+            .init(keys: "⌘+  ⌘−", action: "Make the mail list's and the message's text bigger or smaller", inThreadList: false),
+            .init(keys: "hold ⌘", action: "Show these shortcuts beside the sidebar's items", inThreadList: false),
             .init(keys: "⌃1 – ⌃9", action: "Switch account", inThreadList: false),
             .init(keys: "⇥", action: "From the sidebar to the list of messages; in a message you write, to writing help",
                   inThreadList: false),
         ]),
         Group(title: "In the thread list", shortcuts: [
             .init(keys: "↑ ↓  or  j k", action: "Previous or next thread", inThreadList: true),
+            .init(keys: "n p", action: "Next or previous message in the open conversation", inThreadList: true),
             .init(keys: "e", action: "Archive", inThreadList: true),
             .init(keys: "#  or  ⌫", action: "Move to Trash", inThreadList: true),
             .init(keys: "!", action: "Mark as junk or not junk", inThreadList: true),

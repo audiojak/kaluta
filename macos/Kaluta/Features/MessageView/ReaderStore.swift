@@ -40,6 +40,14 @@ final class ReaderStore {
     /// The message clicked in the thread: what Reply, Reply All and Forward
     /// (⌘R, ⇧⌘R, ⇧⌘F) answer. Nil: the latest.
     var currentMessageID: String?
+    /// N or P was pressed: the reader's page steps to that message.
+    private(set) var messageStep: MessageStep?
+
+    /// The message after (1) or before (-1) the one being read.
+    func stepMessage(by delta: Int) {
+        guard detail != nil else { return }
+        messageStep = MessageStep(delta: delta, serial: (messageStep?.serial ?? 0) + 1)
+    }
 
     /// The message Reply and Forward act on: the one clicked, else the
     /// latest that is not a draft.

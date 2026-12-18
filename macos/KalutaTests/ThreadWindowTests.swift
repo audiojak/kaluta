@@ -4,7 +4,9 @@ import Testing
 
 @MainActor
 struct ThreadWindowTests {
-    @Test func returnOpensTheSelectedThreadsInWindowsOfTheirOwn() async throws {
+    /// One conversation opens in the list's place (ADR 0028); several
+    /// open in windows of their own.
+    @Test func returnOpensSeveralSelectedThreadsInWindowsOfTheirOwn() async throws {
         let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()))
         await model.start(openDemo: true)
         var opened: [ThreadWindowRequest] = []
@@ -13,13 +15,13 @@ struct ThreadWindowTests {
         let first = try #require(rows.first)
         model.selectedThreadID = first.id
         model.openThreads()
-        #expect(opened.map(\.threadID) == [first.id])
-        #expect(opened.first?.accountID == model.openAccountID)
+        #expect(opened.isEmpty && model.showsConversation, "one opens in place")
+        model.closeConversation()
 
-        opened = []
         model.selectedThreadIDs = Set(rows.map(\.id))
         model.openThreads()
         #expect(opened.count == min(rows.count, 10), "at most ten windows at once")
+        #expect(opened.first?.accountID == model.openAccountID)
     }
 
     @Test func aThreadWindowShowsItsOwnThreadWhateverIsSelected() async throws {

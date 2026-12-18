@@ -4,8 +4,9 @@
 mail-inbox | -KalutaSnapshotSelectFirst YES
 mail-inbox-none-selected |
 mail-inbox-third | -KalutaSnapshotSelectIndex 3
-mail-kaluta-column | -KalutaSnapshotSelectFirst YES -KalutaSnapshotAgentPanel YES
-mail-kaluta-answer | -KalutaSnapshotSelectFirst YES -KalutaSnapshotAgentPrompt What_is_Taylor_asking_for
+mail-open | -KalutaSnapshotSelectFirst YES -KalutaSnapshotOpen YES
+mail-kaluta-column | -KalutaSnapshotSelectFirst YES -KalutaSnapshotOpen YES -KalutaSnapshotAgentPanel YES
+mail-kaluta-answer | -KalutaSnapshotSelectFirst YES -KalutaSnapshotOpen YES -KalutaSnapshotAgentPrompt What_is_Taylor_asking_for
 mail-proposal | -KalutaSnapshotSelectFirst YES -KalutaSnapshotProposal Archive_12_newsletters
 mail-archive-undo | -KalutaSnapshotSelectFirst YES -KalutaSnapshotArchive YES
 mail-search | -KalutaSnapshotSearch contract
@@ -21,9 +22,9 @@ compose-forward | -KalutaSnapshotSelectFirst YES -KalutaSnapshotCompose forward
 # Tasks
 tasks | -KalutaSnapshotTaskList YES
 task-dialog | -KalutaSnapshotSelectFirst YES -KalutaSnapshotTask YES
-# Dashboard and workflows
-dashboard | -KalutaDemoWorkflows YES
-dashboard-stale | -KalutaDemoWorkflows YES -KalutaSnapshotStaleMail 30
+# Today and workflows
+today | -KalutaDemoWorkflows YES
+today-stale | -KalutaDemoWorkflows YES -KalutaSnapshotStaleMail 30
 wf-triage | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow triage
 wf-replies | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow replies
 wf-tasks | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow tasks

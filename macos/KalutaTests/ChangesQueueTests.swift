@@ -38,7 +38,7 @@ struct ChangesQueueTests {
     }
 
     @Test func theDashboardIsNamedSo() {
-        #expect(StartScreenView.headline(nil) == "Dashboard")
+        #expect(StartScreenView.headline(nil) == "Today")
     }
 
     @Test func theInboxCardCountsMessages() {

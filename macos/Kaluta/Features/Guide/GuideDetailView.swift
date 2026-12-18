@@ -79,7 +79,7 @@ private struct GuideCategoryDetail: View {
 
     /// Below this many supporting messages, a category offers to improve.
     private static let fewMessages: UInt32 = 5
-    private static let readingWidth: CGFloat = 720
+    private static let readingWidth = Measure.reading
 }
 
 /// One entry as a card: its kind, statement, scope, check and evidence.

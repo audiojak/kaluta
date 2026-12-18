@@ -317,7 +317,7 @@ struct WorkflowTests {
         #expect(TriageSuggestionLine.missing(looked: false, agentReady: true) == nil, "not looked up yet: nothing")
         #expect(TriageSuggestionLine.missing(looked: true, agentReady: true) == "Kaluta has not looked at this one yet")
         #expect(TriageSuggestionLine.missing(looked: true, agentReady: false)?.contains("no agent is ready") == true)
-        #expect(WorkflowHeader(kind: .triage, progress: "1 of 2") {}.backTitle == "Dashboard", "it goes to the Dashboard")
+        #expect(WorkflowHeader(kind: .triage, progress: "1 of 2") {}.backTitle == "Today", "it goes to Today")
     }
 
     @Test func triageNamesTheGroupOnScreenAndWhereInItItIs() {

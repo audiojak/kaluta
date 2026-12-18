@@ -17,7 +17,10 @@ struct ThreadListView: NSViewRepresentable {
         table.model = model
         table.headerView = nil
         table.style = .inset
-        table.rowHeight = ThreadRowView.height
+        // Headings scroll with their rows: a floating one is see-through
+        // and the row under it reads through it (oagc-0y3a.12).
+        table.floatsGroupRows = false
+        table.rowHeight = ThreadRowView.Style.line.height
         table.usesAutomaticRowHeights = false
         table.intercellSpacing = NSSize(width: 0, height: 0)
         table.allowsMultipleSelection = true
@@ -30,6 +33,8 @@ struct ThreadListView: NSViewRepresentable {
         table.delegate = context.coordinator
         table.target = context.coordinator
         table.doubleAction = #selector(Coordinator.openClicked(_:))
+        // One window: a plain click opens the conversation in place.
+        table.action = #selector(Coordinator.clicked(_:))
         table.setAccessibilityLabel("Threads")
         model.focus.register(table, as: .list)
 
@@ -39,12 +44,21 @@ struct ThreadListView: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         context.coordinator.table = table
+        // One window: the row follows the column's width (one line, or
+        // two when it is narrow).
+        scroll.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.widthChanged(_:)),
+                                               name: NSView.frameDidChangeNotification, object: scroll.contentView)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let store = model.threads
-        context.coordinator.update(rows: store.rows, generation: store.generation,
+        context.coordinator.restyle()
+        context.coordinator.retheme(model.theme)
+        context.coordinator.rescale(model.textScale)
+        context.coordinator.update(rows: model.displayRows, sections: model.groupSections, needs: model.rowNeeds,
+                                   generation: store.generation,
                                    selected: model.selectedThreadIDs.union(model.selectedThreadID.map { [$0] } ?? []))
         // Tab from the sidebar: the keyboard comes here, on the first
         // message when none is selected (as clicking it would; it is shown
@@ -67,19 +81,115 @@ struct ThreadListView: NSViewRepresentable {
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         private let model: AppModel
         private var rows: [ThreadRow] = []
+        private var needs: [String: ListGroup] = [:]
         private var generation = -1
         private var applyingSelection = false
         weak var table: NSTableView?
         var focusRequests: Int
+        private(set) var style = ThreadRowView.Style.line
+
+        private var theme = Theme.current
+        private var scale = TextScale.current
+
+        /// The look changed in Settings: rows take their fonts and rules
+        /// from the tokens when they are made, so they are made again.
+        /// ⌘+ or ⌘−: rows and headings are redrawn at the new size,
+        /// keeping the selection.
+        func rescale(_ new: CGFloat) {
+            guard new != scale, let table else { return }
+            scale = new
+            let width = table.enclosingScrollView?.contentView.bounds.width ?? table.bounds.width
+            style = ThreadRowView.Style.fitting(width: width)
+            let selected = table.selectedRowIndexes
+            applyingSelection = true
+            table.rowHeight = style.height
+            table.reloadData()
+            table.selectRowIndexes(selected, byExtendingSelection: false)
+            applyingSelection = false
+            if let first = selected.first { table.scrollRowToVisible(first) }
+        }
+
+        func retheme(_ new: Theme) {
+            guard new != theme else { return }
+            theme = new
+            table?.reloadData()
+        }
+
+        /// The column's width changed: rows take the layout that fits,
+        /// keeping the selection.
+        func restyle() {
+            guard let table else { return }
+            let width = table.enclosingScrollView?.contentView.bounds.width ?? table.bounds.width
+            let fitting = ThreadRowView.Style.fitting(width: width)
+            guard fitting != style else { return }
+            style = fitting
+            let selected = table.selectedRowIndexes
+            applyingSelection = true
+            table.rowHeight = fitting.height
+            table.reloadData()
+            table.selectRowIndexes(selected, byExtendingSelection: false)
+            applyingSelection = false
+            if let first = selected.first { table.scrollRowToVisible(first) }
+        }
+
+        @objc func widthChanged(_ note: Notification) { restyle() }
 
         init(model: AppModel) {
             self.model = model
             focusRequests = model.threadListFocusRequests
         }
 
-        func update(rows newRows: [ThreadRow], generation newGeneration: Int, selected: Set<String>) {
+        /// Grouped: the table's rows are headings and conversations. Each
+        /// entry is a heading (nil) or an index into `rows`.
+        private var layout: [Int?]?
+        private var sections: [ListGroup.Section] = []
+
+        /// The conversation at a table row; nil on a heading.
+        func index(at tableRow: Int) -> Int? {
+            guard let layout else { return rows.indices.contains(tableRow) ? tableRow : nil }
+            return layout.indices.contains(tableRow) ? layout[tableRow] : nil
+        }
+
+        private func tableRow(of index: Int) -> Int {
+            layout?.firstIndex(of: index) ?? index
+        }
+
+        private func heading(at tableRow: Int) -> ListGroup.Section? {
+            guard let layout, layout.indices.contains(tableRow), layout[tableRow] == nil else { return nil }
+            return sections[layout[..<tableRow].filter { $0 == nil }.count]
+        }
+
+        static func layout(for sections: [ListGroup.Section]) -> [Int?]? {
+            guard !sections.isEmpty else { return nil }
+            var out: [Int?] = []
+            var next = 0
+            for section in sections {
+                out.append(nil)
+                out += (next..<next + section.count).map { Optional($0) }
+                next += section.count
+            }
+            return out
+        }
+
+        func update(rows newRows: [ThreadRow], sections newSections: [ListGroup.Section] = [],
+                    needs newNeeds: [String: ListGroup] = [:], generation newGeneration: Int, selected: Set<String>) {
             guard let table else { return }
-            if newGeneration != generation {
+            // Kaluta's reading of the rows arrived or changed: their tags.
+            if newNeeds != needs {
+                needs = newNeeds
+                if newSections == sections, newSections.isEmpty, newGeneration == generation, newRows == rows {
+                    table.reloadData()
+                }
+            }
+            if newSections != sections || !newSections.isEmpty {
+                // Grouped, or just ungrouped: no incremental inserts.
+                let changed = newSections != sections || newRows != rows || newGeneration != generation
+                generation = newGeneration
+                rows = newRows
+                sections = newSections
+                layout = Self.layout(for: newSections)
+                if changed { table.reloadData() }
+            } else if newGeneration != generation {
                 generation = newGeneration
                 rows = newRows
                 table.reloadData()
@@ -97,7 +207,7 @@ struct ThreadListView: NSViewRepresentable {
         /// Make the table's selection match the model's, by thread id.
         private func select(_ ids: Set<String>) {
             guard let table else { return }
-            let target = IndexSet(rows.indices.filter { ids.contains(rows[$0].id) })
+            let target = IndexSet(rows.indices.filter { ids.contains(rows[$0].id) }.map(tableRow(of:)))
             guard target != table.selectedRowIndexes else { return }
             applyingSelection = true
             table.selectRowIndexes(target, byExtendingSelection: false)
@@ -105,34 +215,57 @@ struct ThreadListView: NSViewRepresentable {
             applyingSelection = false
         }
 
-        /// A double-click opens the thread in its own window, or a draft in
-        /// a composer.
+        /// A plain click on a row opens it in the list's place (a draft in
+        /// a composer).
+        @objc func clicked(_ sender: NSTableView) {
+            guard let row = index(at: sender.clickedRow), sender.selectedRowIndexes.count == 1,
+                  NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .control]).isEmpty ?? true else { return }
+            model.openThreads([rows[row].id])
+        }
+
         @objc func openClicked(_ sender: NSTableView) {
-            let row = sender.clickedRow
-            guard rows.indices.contains(row) else { return }
+            guard let row = index(at: sender.clickedRow) else { return }
             model.openThreads([rows[row].id])
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int {
-            rows.count
+            layout?.count ?? rows.count
+        }
+
+        func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { heading(at: row) != nil }
+
+        func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { index(at: row) != nil }
+
+        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+            heading(at: row) == nil ? style.height : GroupHeadingView.height
         }
 
         /// Rows drag out as thread ids, so a sidebar label can take them.
         func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
-            guard rows.indices.contains(row) else { return nil }
+            guard let row = index(at: row) else { return nil }
             return ThreadDrag.payload(for: rows[row].id) as NSString
         }
 
-        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row tableRow: Int) -> NSView? {
+            if let section = heading(at: tableRow) {
+                let view = tableView.makeView(withIdentifier: GroupHeadingView.identifier, owner: nil) as? GroupHeadingView
+                    ?? GroupHeadingView()
+                view.configure(section)
+                return view
+            }
+            guard let row = index(at: tableRow) else { return nil }
             let view = tableView.makeView(withIdentifier: ThreadRowView.identifier, owner: nil) as? ThreadRowView
                 ?? ThreadRowView()
             let written = model.threads.mailboxID == "DRAFT" && model.kalutaWritten.contains(rows[row].id)
             let chips = ThreadRowView.chips(for: rows[row], labels: model.chipLabels, excluding: model.threads.mailboxID)
             let related = model.threads.related.contains(rows[row].id)
+            // What it needs comes first: it says what G would sort it under.
+            let need = needs[rows[row].id]?.chip.map { [$0] } ?? []
             view.configure(with: rows[row],
-                           chips: (written ? [ThreadRowView.kalutaWrote] : []) + (related ? [ThreadRowView.related] : []) + chips,
+                           chips: need + (written ? [ThreadRowView.kalutaWrote] : []) + (related ? [ThreadRowView.related] : []) + chips,
                            me: model.ownAddresses,
-                           markImportant: !(model.threads.mailboxID ?? "").split(separator: "+").contains("IMPORTANT"))
+                           markImportant: !(model.threads.mailboxID ?? "").split(separator: "+").contains("IMPORTANT"),
+                           style: style)
             view.setAccessibilityCustomActions(accessibilityActions(for: rows[row]))
             model.threads.rowWillAppear(at: row)
             return view
@@ -161,7 +294,7 @@ struct ThreadListView: NSViewRepresentable {
 
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !applyingSelection, let table else { return }
-            let selected = table.selectedRowIndexes.filter { $0 < rows.count }
+            let selected = table.selectedRowIndexes.compactMap { index(at: $0) }
             // One thread shows in the reader; multi-select is for bulk actions.
             model.selectedThreadIDs = selected.count > 1 ? Set(selected.map { rows[$0].id }) : []
             model.selectedThreadID = selected.count == 1 ? rows[selected.first!].id : nil
@@ -170,7 +303,7 @@ struct ThreadListView: NSViewRepresentable {
         /// Swipe left to archive, right to toggle read (spec §14.3).
         func tableView(_ tableView: NSTableView, rowActionsForRow row: Int,
                        edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
-            guard row < rows.count else { return [] }
+            guard let row = index(at: row) else { return [] }
             let id = rows[row].id
             let model = self.model
             switch edge {
@@ -199,6 +332,59 @@ struct ThreadListView: NSViewRepresentable {
     }
 }
 
+/// A group's heading in a grouped list: its name as the pill its rows
+/// carried before grouping, how many it holds, and what the group means.
+final class GroupHeadingView: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("GroupHeading")
+    /// Taller than a row: the heading is the largest text in the list.
+    static var height: CGFloat { TextScale.scaled(60) }
+    private let pill = NSImageView()
+    private let title = NSTextField(labelWithString: "")
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        identifier = Self.identifier
+        addSubview(pill)
+        addSubview(title)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func configure(_ section: ListGroup.Section) {
+        let group = section.group
+        let chip = group.chip ?? ThreadRowView.Chip(path: group.title, color: nil)
+        // The group's own name on the pill ("Read when you can"), larger
+        // than a row's tag.
+        pill.image = ThreadRowView.chipImage(ThreadRowView.Chip(path: group.title, color: chip.color, need: group.chip != nil),
+                                             font: TypeRole.groupPill, height: 28)
+        let text = NSMutableAttributedString(string: "\(section.count)", attributes: [
+            .font: TextScale.scaled(TypeRole.groupCount), .foregroundColor: NSColor.labelColor,
+        ])
+        text.append(ThreadRowView.gap(TextScale.scaled(Space.l)))
+        text.append(NSAttributedString(string: group.meaning, attributes: [
+            .font: TextScale.scaled(TypeRole.groupMeaning), .foregroundColor: NSColor.secondaryLabelColor,
+        ]))
+        title.attributedStringValue = text
+        setAccessibilityLabel("\(group.title), \(section.count). \(group.meaning)")
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let size = pill.image?.size ?? .zero
+        // The pill starts where the senders it heads start.
+        // A label's text starts a hair inside its frame; the pill's edge
+        // meets the text, not the frame.
+        let left = ThreadRowView.textInset + Space.hair
+        pill.frame = NSRect(x: left, y: Space.m, width: size.width, height: size.height)
+        let x = left + size.width + TextScale.scaled(Space.l)
+        // The count and the meaning share the pill's centre line.
+        let line = ceil(title.attributedStringValue.size().height)
+        title.frame = NSRect(x: x, y: Space.m + floor((size.height - line) / 2), width: max(0, bounds.width - x - Space.l), height: line)
+    }
+}
+
 /// The thread table, with Mail-style single-key shortcuts and a context
 /// menu (spec §14.3). Keys act on the selection.
 /// Thread ids on the drag pasteboard, as prefixed strings so a stray text
@@ -221,10 +407,18 @@ final class ThreadTableView: NSTableView {
     /// selecting anything, so Esc and the list's keys work at once.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let window = self.window else { return }
-            if Self.isIdle(window.firstResponder, in: window) { window.makeFirstResponder(self) }
-        }
+        DispatchQueue.main.async { [weak self] in self?.takeIdleKeyboard() }
+        // One window: leaving Today swaps the toolbar, and the system then
+        // puts the keyboard in the search field, a moment after the list
+        // is shown (found in the real-window walk, oagc-0y3a.12).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.takeIdleKeyboard() }
+    }
+
+    private func takeIdleKeyboard() {
+        guard let window, window.attachedSheet == nil else { return }
+        let responder = window.firstResponder
+        let strayed = model.map { $0.searchText.isEmpty && $0.focus.region(of: responder) == .search } ?? false
+        if Self.isIdle(responder, in: window) || strayed { window.makeFirstResponder(self) }
     }
 
     /// Nothing that takes keys has the keyboard: the window, its root
@@ -240,7 +434,11 @@ final class ThreadTableView: NSTableView {
     private func moveSelection(by delta: Int) {
         guard numberOfRows > 0 else { return }
         let current = selectedRow < 0 ? (delta > 0 ? -1 : numberOfRows) : selectedRow
-        let next = min(max(current + delta, 0), numberOfRows - 1)
+        var next = min(max(current + delta, 0), numberOfRows - 1)
+        // Over a group's heading to the conversation beyond it.
+        let step = delta > 0 ? 1 : -1
+        while (0..<numberOfRows).contains(next), delegate?.tableView?(self, shouldSelectRow: next) == false { next += step }
+        guard (0..<numberOfRows).contains(next) else { return }
         selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
         scrollRowToVisible(next)
     }
@@ -275,7 +473,7 @@ final class ThreadTableView: NSTableView {
     /// clicked row is part of it.
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = self.row(at: convert(event.locationInWindow, from: nil))
-        guard row >= 0, let model else { return nil }
+        guard row >= 0, let model, delegate?.tableView?(self, shouldSelectRow: row) != false else { return nil }
         if !selectedRowIndexes.contains(row) {
             selectRowIndexes([row], byExtendingSelection: false)
         }

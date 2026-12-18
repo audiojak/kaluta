@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The three-column main window: mailboxes, threads, message (spec §14.3).
+/// The main window: a sidebar and one column (spec §14.3, ADR 0028).
 struct MainWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -21,26 +21,26 @@ struct MainWindow: View {
                 // until Done; the split view comes back as it was.
                 if let mode = model.reviewMode {
                     ReviewModeView(mode: mode)
-                } else if model.showsWorkflows {
-                    // The start screen is home (spec §14.13); a workflow
-                    // takes the whole window, as Review mode does.
-                    Group {
-                        if let session = model.workflowSession {
-                            WorkflowHostView(session: session)
-                                .transition(.opacity)
-                        } else {
-                            StartScreenView()
-                                .transition(.opacity)
-                        }
-                    }
-                    .environment(\.workflowMorph, workflowSpace)
+                } else if model.showsWorkflows, let session = model.workflowSession {
+                    // A workflow takes the whole window (spec §14.13), as
+                    // Review mode does; Today is a page in the column.
+                    WorkflowHostView(session: session)
+                        .transition(.opacity)
+                        .environment(\.workflowMorph, workflowSpace)
                 } else {
                     mailWindow
-                        // Esc goes to the start screen, as Esc there comes
-                        // back here; not while typing (the search, Ask
-                        // Claude), where Esc is the field's.
+                        // Esc closes what was opened last and never moves
+                        // between places (ADR 0028 line 4); not while
+                        // typing (the search, Ask Claude), where Esc is
+                        // the field's.
                         .onExitCommand {
-                            if model.workflowsEnabled, !WorkflowHostView.isEditingText { model.showStart() }
+                            if let key = NSApp.keyWindow, FocusCycle.popoverShown(over: key) { return }
+                            switch Self.escape(sheetOpen: model.agent.isPresented, conversationOpen: model.showsConversation,
+                                               typing: WorkflowHostView.isEditingText) {
+                            case .closeSheet: model.agent.isPresented = false
+                            case .closeConversation: model.closeConversation()
+                            case .nothing: break
+                            }
                         }
                 }
             }
@@ -108,6 +108,7 @@ struct MainWindow: View {
         .task { if model.accountState == .starting { await model.start() } }
         .onAppear {
             model.focus.start(model: model)
+            model.shortcutHints.start()
             model.openComposer = { openWindow(id: "compose", value: $0) }
             model.openThreadWindow = { openWindow(id: "thread", value: $0) }
             model.openRoutines = { openWindow(id: "routines") }
@@ -121,7 +122,7 @@ struct MainWindow: View {
         }
     }
 
-    /// The three-column mail view, with its own toolbar, is on screen.
+    /// The mail view, with its own toolbar, is on screen.
     private var showsMailToolbar: Bool {
         switch model.accountState {
         case .noAccount, .signingIn: false
@@ -129,60 +130,168 @@ struct MainWindow: View {
         }
     }
 
-    /// The narrowest the reader gets: about eight words a line. With the
-    /// sidebar and list at their narrowest and the agent column open, it
-    /// still fits the default 1200-point window.
-    static let readerMinWidth: CGFloat = 380
+    /// The narrowest the column gets: the sidebar gives way first
+    /// (design review 2026-12, step B3).
+    static let readerMinWidth: CGFloat = 480
 
-    private var mailWindow: some View {
+    /// What Esc does in the mail window.
+    enum Escape: Equatable { case closeSheet, closeConversation, nothing }
+
+    /// Esc closes what was opened last: Kaluta's sheet, then a
+    /// conversation open in place. It never moves between places.
+    static func escape(sheetOpen: Bool, conversationOpen: Bool, typing: Bool) -> Escape {
+        if sheetOpen { return .closeSheet }
+        if typing { return .nothing }
+        return conversationOpen ? .closeConversation : .nothing
+    }
+
+    /// One window (ADR 0028): a sidebar and one column. The list stays where it is under an open
+    /// conversation, so Esc finds its selection and scroll as they were.
+    private var oneColumnWindow: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220)
-        } content: {
-            content
-                .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 560)
-                .toolbar { ListToolbar() }
         } detail: {
-            // The agent column sits beside the reader. (SwiftUI's
-            // `.inspector` left its split item collapsed at zero width here.)
-            HStack(spacing: 0) {
-                // The agent prompt sits in a strip of its own under the
-                // reader, so a thread ends above it instead of scrolling
-                // beneath it (the reader's web view does not take a safe-area
-                // inset, so a floating capsule covered the messages).
-                VStack(spacing: 0) {
-                    detail
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    if !model.agent.isPresented {
-                        AgentPromptBar()
-                            .frame(maxWidth: 680)
-                            .padding(.horizontal, Space.xl)
-                            .padding(.vertical, Space.l)
+            VStack(spacing: 0) {
+                page
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .bottom) {
+                        if model.agent.isPresented {
+                            AnswerSheet()
+                                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                        }
                     }
-                }
-                // The reader is where mail is read: it keeps a readable
-                // width, so the list and the sidebar give way before it
-                // (UX review 2026-11, F1).
-                .frame(minWidth: Self.readerMinWidth)
-                if model.agent.isPresented {
-                    PaneDivider()
-                    // While the conversation is open the prompt sits under
-                    // it, like a chat, so a follow-up goes where the answer
-                    // is; closed, it goes back under the reader.
-                    VStack(spacing: 0) {
-                        AgentInspector()
-                            .frame(maxHeight: .infinity)
-                        AgentPromptBar()
-                            .padding(.horizontal, Space.l)
-                            .padding(.vertical, Space.l)
-                    }
-                    .frame(width: 340)
-                    .transition(.move(edge: .trailing))
+                    .clipped()
+                AgentPromptBar()
+                    .frame(maxWidth: Measure.reading)
+                    .padding(.horizontal, Space.xl)
+                    .padding(.vertical, Space.l)
+            }
+            .frame(minWidth: Self.readerMinWidth)
+            .themeGround(model.theme)
+            // On every page of the column, Today included: with the
+            // sidebar hidden the palette is how places are reached.
+            .background { PaletteHost() }
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.agent.isPresented)
+            .toolbar {
+                if model.showsToday {
+                    ToolbarItem(placement: .primaryAction) { FeedbackToolbarMenu() }
+                } else if model.showsConversation, model.pageOpensMail {
+                    MessageToolbar()
+                } else {
+                    ListToolbar()
                 }
             }
-            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.agent.isPresented)
-            .toolbar { MessageToolbar() }
+            // The page's header states the title and count.
+            .toolbar(removing: .title)
         }
+        // A conversation that left the list, or another place chosen:
+        // nothing is open any more.
+        .onChange(of: model.pageSelection) { _, selected in
+            if selected == nil {
+                model.conversationOpen = false
+            } else if !model.isMailPage, Self.isClick(NSApp.currentEvent) {
+                // A row chosen with the mouse opens, as in a mailbox;
+                // the arrow keys only move, and Return opens.
+                model.openConversation()
+            }
+        }
+        // Narrow: the sidebar hides (⌃⌘S or the toolbar shows it).
+        .background {
+            GeometryReader { window in
+                Color.clear.onChange(of: AppModel.hidesSidebar(width: window.size.width), initial: true) { _, hide in
+                    columnVisibility = hide ? .detailOnly : .all
+                }
+            }
+        }
+        .onChange(of: model.selectedMailboxID) { model.conversationOpen = false }
+        .onChange(of: model.threads.searchQuery) { model.conversationOpen = false }
+        // Opened: the keyboard is the reader's, so arrows and Space scroll.
+        .onChange(of: model.showsConversation) { _, open in
+            guard model.pageOpensMail else { return }
+            guard open else {
+                // Tasks: the arrows are the list's again (a mailbox's own
+                // table takes the keyboard itself).
+                if !model.isMailPage { model.focus.leaveReader() }
+                return
+            }
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                if model.showsConversation { model.focus.enterReader(model: model) }
+            }
+        }
+    }
+
+    /// The one column's page: a list with, over it, what was opened from
+    /// it. A mailbox opens a conversation; tasks, the guide, facts and
+    /// contacts open their own page the same way.
+    @ViewBuilder private var page: some View {
+        if model.showsToday {
+            // Today, the first page in the sidebar (ADR 0028 line 5).
+            StartScreenView()
+                .environment(\.workflowMorph, workflowSpace)
+        } else {
+            listPage
+        }
+    }
+
+    @ViewBuilder private var listPage: some View {
+        let open = model.showsConversation
+        ZStack {
+            VStack(spacing: 0) {
+                PageHeader(title: listTitle, count: Self.pageCount(subtitle: listSubtitle, total: pageTotal)) {
+                    if model.groupingOffered { GroupingButton() }
+                }
+                content
+            }
+            // What triage already wrote for these rows, for grouping.
+            .task(id: [model.threads.generation, model.threads.rows.count, model.workflowsRevision]) {
+                await model.loadTriageSuggestions()
+            }
+
+            .opacity(open ? 0 : 1)
+            .allowsHitTesting(!open)
+            .accessibilityHidden(open)
+            if open {
+                VStack(spacing: 0) {
+                    if let place = model.place(title: listTitle) { PlaceBar(place: place, reading: model.pageOpensMail) }
+                    detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .background(Tone.ground(model.theme))
+                .overlay(alignment: .bottom) { UndoNoticeView() }
+            }
+        }
+    }
+
+    /// A row was chosen with the mouse (not with the arrow keys).
+    static func isClick(_ event: NSEvent?) -> Bool {
+        event?.type == .leftMouseDown || event?.type == .leftMouseUp
+    }
+
+    /// How many conversations the mailbox holds, where it is known: not
+    /// for a search or a filtered list, whose rows come a page at a time.
+    private var pageTotal: Int? {
+        guard model.isMailPage, model.threads.searchQuery == nil, model.listFilters.isEmpty else { return nil }
+        if model.selectedMailboxID == "INBOX", let tab = model.activeInboxCategory,
+           let counts = model.inboxCategoryTabs.first(where: { $0.id == tab }) {
+            return Int(counts.totalCount)
+        }
+        if model.threads.hasMore { return selectedMailbox.map { Int($0.totalCount) } }
+        return model.threads.rows.count
+    }
+
+    /// What a page's header says beside its title: the subtitle the
+    /// window had ("Primary · 94 unread"), and for a list of mail that
+    /// says nothing of its size, how many conversations it holds, so
+    /// every list page states a count.
+    static func pageCount(subtitle: String, total: Int?) -> String {
+        guard let total, !subtitle.contains("unread") else { return subtitle }
+        let size = total == 0 ? "No conversations" : total == 1 ? "1 conversation" : "\(total.formatted()) conversations"
+        return subtitle.isEmpty ? size : "\(size) · \(subtitle)"
+    }
+
+    private var mailWindow: some View {
+        oneColumnWindow
         .navigationTitle(listTitle)
         .navigationSubtitle(listSubtitle)
         // macOS 26: no toolbar background or separator line; content runs
@@ -202,8 +311,9 @@ struct MainWindow: View {
         model.mailboxes.mailboxes.first { $0.id == model.selectedMailboxID }
     }
 
-    /// The list column's title, as Mail shows it: the mailbox's name.
+    /// The page's title: the mailbox's name.
     private var listTitle: String {
+        if model.showsToday { return "Today" }
         if model.threads.searchQuery != nil { return "Search Results" }
         if model.isTaskList { return "Tasks" }
         if model.isGuide { return "Writing Guide" }
@@ -342,7 +452,6 @@ struct MainWindow: View {
             // is empty (it floated to the middle with a short VStack).
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .overlay(alignment: .bottom) { UndoNoticeView() }
-            .background { PaletteHost() }
             // No drawn rule under the header: the column runs beneath the
             // floating sidebar, and a full-width rule showed through its
             // glass (oagc-0cw). The bar sits in the column's safe area.

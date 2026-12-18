@@ -81,7 +81,7 @@ struct PerformanceTests {
     func configuringThreadRows() async throws {
         let model = try await fixtureModel()
         let rows = model.threads.rows
-        let view = ThreadRowView(frame: NSRect(x: 0, y: 0, width: 380, height: ThreadRowView.height))
+        let view = ThreadRowView(frame: NSRect(x: 0, y: 0, width: 984, height: ThreadRowView.Style.line.height))
         // A full screen of rows is ~12; 1,000 configurations is a fast fling.
         let value = await measure(10) { _ in
             for i in 0..<1_000 {

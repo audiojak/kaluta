@@ -355,7 +355,7 @@ impl Core {
     /// unless `refresh`.
     pub async fn list_agent_providers(self: Arc<Self>, refresh: bool) -> Vec<AgentProviderInfo> {
         let core = self.clone();
-        runtime::run(async move {
+        let providers = runtime::run(async move {
             let statuses = core.agent_runtime().manager.statuses(refresh).await;
             // A fresh look that finds an agent ready (the user signed in
             // again, Settings › Agents checked): background work waiting
@@ -375,7 +375,27 @@ impl Core {
             )
         })
         .await
-        .unwrap_or_default()
+        .unwrap_or_default();
+        if refresh {
+            self.agent_connected_again().await;
+        }
+        providers
+    }
+
+    /// After a fresh look at the agents: when the one background work uses
+    /// is ready, the app stops saying that work is waiting for it. The
+    /// reason was true when the last try failed; it is not left on screen
+    /// until the next try happens to run.
+    async fn agent_connected_again(self: &Arc<Self>) {
+        let Some(account) = self.effective_account_id() else { return };
+        if !matches!(self.learning_agent().await, Ok(Ok(_))) {
+            return;
+        }
+        let was_waiting =
+            self.agents.workflow_jobs_waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&account).is_some();
+        if was_waiting {
+            self.account_events().emit(CoreEvent::WorkflowsChanged);
+        }
     }
 
     /// The model `provider`'s sessions use from now on (Settings › Agents);

@@ -134,6 +134,7 @@ struct KnowledgeView: View {
                     .background(FocusRegionProbe(cycle: model.focus, region: .list))
                 }
                 .focused($listFocused)
+                .scrollContentBackground(.hidden)
                 .onDeleteCommand { if let item = Self.chosen(selection, in: shown) { delete(item) } }
                 .onKeyPress(.return) {
                     guard let item = Self.chosen(selection, in: shown) else { return .ignored }

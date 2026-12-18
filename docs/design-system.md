@@ -59,6 +59,12 @@ is always allowed. A measurement that aligns one thing with another (the
 routine activity line under its name, past the icon) is a named constant
 in its view, not a spacing token.
 
+### Measure (`Measure`)
+
+`reading` 720: the widest a reading column or a form gets (ADR 0028
+line 10). In a wider window the column centres and nothing stretches.
+An open conversation, a page of the Writing Guide and a fact use it.
+
 ### Radii (`Radius`)
 
 `chip` 4 (label chips), `control` 6 (attachment tiles, small filled
@@ -487,9 +493,14 @@ directly; its CSS keeps to the same scale: values come from `Space` and
 `Radius` through `px(_:)`, and design-lint flags any other px in padding,
 margin, gap or border-radius.
 
-- One card per message (`<details>`): an initials avatar (32 pt, 26 when
-  collapsed), the sender, the date in the reader's style, and the body.
-  The latest and unread messages open; others show a one-line snippet.
+- The column keeps to `Measure.reading` and centres; the subject and
+  the bars above the messages keep to it too.
+- Messages are not cards (ADR 0028): each is a `<details>` with an
+  initials avatar (32 pt, 26 when collapsed), the sender, the date in
+  the reader's style, and the body, divided from the one before by a
+  rule. The latest and unread messages open; others show a one-line
+  snippet. The message the keys answer, once clicked, has an accent bar
+  at its leading edge. Only a draft keeps an outline (dashed).
 - Mail that sets its own colours is drawn on **paper** in dark mode (white
   behind the sender's HTML, `Radius.card`): the app never recolours a
   sender's HTML.
@@ -512,9 +523,14 @@ actions.
 ### Agent
 
 The prompt is a glass capsule in a strip of its own under the reader (at
-most 680 wide). Suggestions float over it as glass chips: ↑ and ↓ or Tab
+most `Measure.reading` wide). Kaluta has no column of its own (ADR 0028
+line 7): its conversation is the **answer sheet** (`AnswerSheet`), a
+panel (`Radius.panel`, regular material) over the lower 55 % of the
+column it was asked in, at most the measure wide, so the reader is never
+narrowed. Its header can give it the whole column or close it; Esc
+closes it and nothing else. Suggestions float over it as glass chips: ↑ and ↓ or Tab
 move, Return chooses, Escape hides, and VoiceOver hears how many there
-are. In the agent column, your prompt is a `.card(.info)`, the reply is
+are. In the answer sheet, your prompt is a `.card(.info)`, the reply is
 plain text, thinking and tool calls are disclosure groups, and a proposal
 is a `.card(.attention)` while it waits and `.neutral` after. An agent
 error is a `Tone.failure` line.
@@ -664,6 +680,52 @@ when Reduce Motion is on.
 6. **Every state in light and dark.** A change to a surface comes with
    snapshots in both appearances (`scripts/snapshot.sh out.png
    -KalutaSnapshotAppearance dark`).
+
+7. **A gap is a token, never a space character.** Between two things on
+   a line (a chip and text, an icon and a title), the distance is a
+   `Space` value: a frame offset, a stack's spacing, or in attributed
+   text `ThreadRowView.gap(_:)`. A space's width is the font's, so it
+   drifts from the scale (a chip once sat 3 points from the preview's
+   text). The lint flags strings that are only spaces, and thin or
+   no-break spaces, in view code.
+
+## Reviewing a picture
+
+A visual change is not done when its picture shows the new thing; it is
+done when the picture has been read against this list, at twice its
+size, in light and in dark. Each item is answered, not assumed.
+
+1. **Gaps between neighbours.** For each pair of things side by side or
+   stacked: is the gap a step of the scale (2, 4, 6, 8, 12, 16, 20), and
+   the same as the gap between like pairs on the same row or page? A
+   filled shape (a chip, a button, an avatar) needs at least `Space.s`
+   from text beside it and `Space.m` from text that is not its own.
+2. **Alignment.** Left edges that should line up do, across rows and
+   between a heading and what it heads. Text baselines on a line agree;
+   a shape in a line of text is centred on the text, not on its baseline.
+3. **Truncation.** The longest plausible name, subject and label: what is
+   cut, and is it the least important thing on the line?
+4. **Contrast and weight.** Text on a fill passes 4.5:1. The eye lands
+   first on what matters most on the row; nothing new outshouts the
+   sender and subject unless that is the point.
+5. **Consistency.** The same kind of thing looks the same everywhere it
+   appears in the picture (two kinds of chip, two heading styles).
+6. **States.** Selected, unread, hover where it can be pictured, empty,
+   and the narrowest window the page allows.
+7. **What moved.** Compared with the picture before: anything that
+   shifted, grew or was pushed off that the change did not mean to touch.
+
+Findings are fixed or written down with the reason they stay.
+
+### A second reader
+
+Whoever made a change reads its picture knowing what they meant to
+build, and sees that. A change to the mail list, the reader, the
+composer or Today is also read by someone who has not seen the code: a
+fresh agent given only the before and after pictures and
+`docs/design-review/reviewer-brief.md`. Its findings are answered like
+any review's: fixed, or kept with a reason, in the change's entry in the
+plan.
 
 ## Snapshots
 

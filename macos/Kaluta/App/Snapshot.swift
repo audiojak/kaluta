@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 import os
 
 /// Headless UI verification without Screen Recording permission: launched
@@ -88,6 +89,19 @@ import os
 ///                                       its text showing;
 ///                                       -KalutaSnapshotFeedbackPicture <path>
 ///                                       also writes the picture as it would be sent
+///   -KalutaSnapshotOpen YES             opens the selection in the list's
+///                                       place (ADR 0028)
+///   -KalutaSnapshotMessageKeys ppn     with -KalutaSnapshotOpen: press N and P
+///                                       in the open conversation, in that order
+///   -KalutaSnapshotTextSteps 2         ⌘+ pressed twice before the picture
+///                                       ("m1": ⌘− once)
+///   -KalutaSnapshotCommandHeld YES     the sidebar as it is while ⌘ is held
+///   -KalutaSnapshotReader <path>       also write the reader's page (its web
+///                                       view's own picture) and print where it
+///                                       is scrolled to and what is open
+///   -KalutaSnapshotNeeds YES           wait for the demo's triage suggestions,
+///                                       so rows carry their Answer, Decide and
+///                                       Read tags
 ///   -KalutaSnapshotMode pdf            draw through AppKit's PDF (print) path
 ///   -KalutaSnapshotMode report         capture as Report a Bug… does (the
 ///                                       window server's picture of this window)
@@ -129,7 +143,8 @@ enum Snapshot {
             }
             try? await Task.sleep(for: .seconds(delay / 2))
             if let mailbox = defaults.string(forKey: "KalutaSnapshotMailbox") {
-                delegate.model?.selectedMailboxID = mailbox
+                // From Today too (the workflow demo starts there).
+                delegate.model?.chooseMailbox(mailbox)
                 try? await Task.sleep(for: .milliseconds(500))
             }
             if let query = defaults.string(forKey: "KalutaSnapshotSearch") {
@@ -141,6 +156,54 @@ enum Snapshot {
                     delegate.model?.selectedThreadID = rows[index].id
                 } else if defaults.bool(forKey: "KalutaSnapshotSelectFirst") {
                     delegate.model?.selectedThreadID = rows[0].id
+                }
+            }
+            // The rows' tags for what they need: wait for the demo's triage
+            // job to have written its suggestions.
+            if defaults.bool(forKey: "KalutaSnapshotNeeds"), let model = delegate.model {
+                for _ in 0..<80 {
+                    model.suggestionsRead = []
+                    await model.loadTriageSuggestions()
+                    if model.groupingUnavailable == nil { break }
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+            // ⌘+ pressed this many times ("2"), or ⌘− ("m1": a value may
+            // not start with a minus).
+            if let model = delegate.model, let steps = defaults.string(forKey: "KalutaSnapshotTextSteps") {
+                model.textScale = 1
+                let smaller = steps.hasPrefix("m")
+                for _ in 0..<(Int(steps.drop { $0 == "m" }) ?? 0) { model.stepText(bigger: !smaller) }
+            }
+            // The sidebar as it is while ⌘ is held.
+            if defaults.bool(forKey: "KalutaSnapshotCommandHeld") { delegate.model?.shortcutHints.showNow() }
+            // One window: the mailbox grouped by what is needed.
+            if defaults.bool(forKey: "KalutaSnapshotGrouped"), let model = delegate.model {
+                model.showMail()
+                try? await Task.sleep(for: .milliseconds(300))
+                // The demo's triage job writes its suggestions in its own time.
+                for _ in 0..<80 {
+                    model.suggestionsRead = []
+                    await model.loadTriageSuggestions()
+                    if model.groupingUnavailable == nil { break }
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+                model.toggleGrouping()
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+            // The selection, open in the list's place.
+            if defaults.bool(forKey: "KalutaSnapshotOpen") {
+                delegate.model?.openConversation()
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+            // The keys N and P, pressed in turn in the open conversation
+            // ("ppn": back two messages, on one).
+            if let keys = defaults.string(forKey: "KalutaSnapshotMessageKeys") {
+                try? await Task.sleep(for: .milliseconds(1200))
+                for key in keys.lowercased() where "np".contains(key) {
+                    delegate.model?.listCommand(for: String(key))?.run()
+                    try? await Task.sleep(for: .milliseconds(300))
                 }
             }
             if defaults.bool(forKey: "KalutaSnapshotAgentPanel"), let model = delegate.model {
@@ -614,6 +677,23 @@ enum Snapshot {
                 for item in (window ?? NSApp.windows.first)?.toolbar?.items ?? [] {
                     let line = "toolbar item \(item.itemIdentifier.rawValue) label=\"\(item.label)\" toolTip=\(item.toolTip.map { "\"\($0)\"" } ?? "nil")\n"
                     FileHandle.standardError.write(Data(line.utf8))
+                }
+            }
+            // The reader's page, which no window capture here shows: the
+            // web view's own picture, and where it stands.
+            if let readerPath = defaults.string(forKey: "KalutaSnapshotReader"),
+               let web = delegate.model?.focus.readerView as? WKWebView {
+                let state = try? await web.evaluateJavaScript("""
+                    JSON.stringify({ y: Math.round(window.scrollY), height: window.innerHeight,
+                      folds: Array.prototype.map.call(document.querySelectorAll('details.fold'), function (f) { return f.open; }),
+                      open: Array.prototype.filter.call(document.querySelectorAll('details.msg'), function (m) { return m.open; })
+                        .map(function (m) { return m.id; }),
+                      current: (document.querySelector('details.msg.clicked') || {}).id || null })
+                    """, in: nil, contentWorld: .defaultClient)
+                FileHandle.standardError.write(Data("snapshot reader: \(state ?? "none")\n".utf8))
+                if let image = try? await web.takeSnapshot(configuration: nil),
+                   let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) {
+                    try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: readerPath))
                 }
             }
             if defaults.string(forKey: "KalutaSnapshotMode") == "report",

@@ -327,4 +327,41 @@ pub(crate) mod tests {
         let why = rt(core.workflow_overview()).unwrap().agent_waiting.expect("the Dashboard can say why");
         assert!(why.starts_with("Claude could not be checked (Failed to authenticate"), "{why}");
     }
+
+    #[test]
+    fn a_fresh_look_that_finds_the_agent_ready_stops_saying_it_is_waiting() {
+        let s = crate::guide::tests::demo("workflow-jobs-connected-again");
+        let core = &s.1;
+        stop_scheduler(core);
+        core.debug_use_fake_agents();
+        let account = core.effective_account_id().unwrap();
+        let waiting = || rt(core.workflow_overview()).unwrap().agent_waiting;
+        let say = |why: &str| {
+            core.agents.workflow_jobs_waiting.lock().unwrap().insert(account.clone(), why.into());
+        };
+
+        // The user signed in again and Settings looked: the notice goes
+        // at once, not when the next try runs.
+        say("Claude could not be checked (Failed to authenticate: expired).");
+        rt(async { Ok::<_, CoreError>(core.clone().list_agent_providers(false).await) }).unwrap();
+        assert!(waiting().is_some(), "a cached answer is not a fresh look");
+        rt(async { Ok::<_, CoreError>(core.clone().list_agent_providers(true).await) }).unwrap();
+        assert_eq!(waiting(), None);
+    }
+
+    #[test]
+    fn a_fresh_look_that_finds_no_agent_ready_keeps_saying_so() {
+        use agent_api::AgentStatus;
+        let s = crate::guide::tests::demo("workflow-jobs-still-waiting");
+        let core = &s.1;
+        stop_scheduler(core);
+        core.debug_use_agents_with(
+            AgentStatus::Error { message: "Failed to authenticate: OAuth session expired".into() },
+            AgentStatus::NotInstalled,
+        );
+        let account = core.effective_account_id().unwrap();
+        core.agents.workflow_jobs_waiting.lock().unwrap().insert(account, "Claude could not be checked.".into());
+        rt(async { Ok::<_, CoreError>(core.clone().list_agent_providers(true).await) }).unwrap();
+        assert!(rt(core.workflow_overview()).unwrap().agent_waiting.is_some());
+    }
 }

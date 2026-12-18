@@ -235,9 +235,46 @@ struct AgentCapabilitiesView: View {
     }
 }
 
-/// The inspector column: transcript, results as thread rows, cancel.
-struct AgentInspector: View {
+/// Kaluta's answer, over the lower part of the column it was asked in
+/// (ADR 0028 line 7; design review 2026-12, step B3): a sheet of the
+/// reading measure at most, in place of a column of its own. Esc or its
+/// close button puts it away; a long exchange can take the whole column.
+struct AnswerSheet: View {
     @Environment(AppModel.self) private var model
+    /// The whole column, for a long exchange.
+    @State private var tall = false
+
+    /// How much of the column's height the sheet takes at rest.
+    static let restingShare: CGFloat = 0.55
+
+    var body: some View {
+        GeometryReader { column in
+            AgentInspector(sheet: .init(tall: tall, toggleTall: { tall.toggle() },
+                                        close: { model.agent.isPresented = false }))
+                .frame(maxWidth: Measure.reading + Space.xxl * 2)
+                .frame(height: tall ? column.size.height - Space.m : column.size.height * Self.restingShare)
+                .background(.regularMaterial, in: .rect(cornerRadius: Radius.panel))
+                .clipShape(.rect(cornerRadius: Radius.panel))
+                .shadow(color: .black.opacity(0.18), radius: Space.xl, y: Space.xs)
+                .padding(.horizontal, Space.l)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(AgentStore.assistantName)'s answer")
+    }
+}
+
+/// Kaluta's conversation: transcript, results as thread rows, cancel.
+struct AgentInspector: View {
+    /// Shown as the answer sheet: its header also sizes and closes it.
+    struct Sheet {
+        let tall: Bool
+        let toggleTall: () -> Void
+        let close: () -> Void
+    }
+
+    @Environment(AppModel.self) private var model
+    var sheet: Sheet?
 
     var body: some View {
         let agent = model.agent
@@ -308,6 +345,18 @@ struct AgentInspector: View {
                 .buttonStyle(.borderless)
                 .hoverHelp("Start a new conversation")
                 .disabled(agent.entries.isEmpty)
+            if let sheet {
+                Button(sheet.tall ? "Smaller" : "Whole Column",
+                       systemImage: sheet.tall ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                       action: sheet.toggleTall)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .hoverHelp(sheet.tall ? "Back to the lower part of the column" : "Give the conversation the whole column")
+                Button("Close", systemImage: "xmark", action: sheet.close)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .hoverHelp("Close \(AgentStore.assistantName)'s answer (Esc)")
+            }
         }
         .padding(.horizontal, Space.l)
         .padding(.vertical, Space.m)

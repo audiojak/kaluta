@@ -1,13 +1,41 @@
 import AppKit
 
-/// One thread-list row, calm as Mail's: who and when, the subject, two
-/// lines of preview, and a hairline inset to the text between rows. Laid
+/// One thread-list row: who, the subject, the preview and when, with a
+/// hairline inset to the text between rows. Laid
 /// out by hand (no Auto Layout) and reused by the table, so configuring a
 /// row is a handful of property sets.
 final class ThreadRowView: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("ThreadRow")
-    /// Four text lines (sender, subject, two of preview) and margins.
-    static let height: CGFloat = 88
+
+    /// How a row is laid out (design review 2026-12, step B5): the
+    /// column (ADR 0028) has the width for a line, and falls to two
+    /// lines when it is narrow.
+    enum Style: Equatable {
+        /// One line: sender, subject, preview, then count and date.
+        case line
+        /// Two lines: sender and date; subject and preview.
+        case twoLine
+
+        @MainActor var height: CGFloat {
+            switch self {
+            case .line: TextScale.scaled(38)
+            case .twoLine: TextScale.scaled(56)
+            }
+        }
+
+        /// A column this wide or wider has room for a one-line row.
+        static let lineWidth: CGFloat = 900
+
+        /// Bigger text needs a wider column for its one line.
+        @MainActor static func fitting(width: CGFloat) -> Style {
+            width >= lineWidth * TextScale.current ? .line : .twoLine
+        }
+    }
+
+    /// The sender's share of a one-line row.
+    static var senderWidth: CGFloat { TextScale.scaled(150) }
+
+    private var style = Style.line
 
     private let unreadDot = NSView()
     private let repliedMark = NSImageView()
@@ -21,6 +49,8 @@ final class ThreadRowView: NSTableCellView {
 
     private static let padding: CGFloat = 12
     private static let dotSize: CGFloat = 8
+    /// Where a row's sender starts: a group's heading starts there too.
+    static let textInset = padding + dotSize + 6
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -35,7 +65,7 @@ final class ThreadRowView: NSTableCellView {
         badges.contentTintColor = .secondaryLabelColor
         count.alignment = .right
         count.font = TypeRole.rowCount
-        count.textColor = Tone.unreadNS
+        count.textColor = Tone.countNS
         repliedMark.image = NSImage(systemSymbolName: "arrowshape.turn.up.left.fill", accessibilityDescription: "Replied")?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .medium))
         repliedMark.contentTintColor = .secondaryLabelColor
@@ -59,7 +89,7 @@ final class ThreadRowView: NSTableCellView {
 
     private func updateSeparatorColor() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            separator.layer?.backgroundColor = NSColor.separatorColor.cgColor
+            separator.layer?.backgroundColor = Tone.ruleNS().cgColor
         }
     }
 
@@ -73,6 +103,9 @@ final class ThreadRowView: NSTableCellView {
         /// A routine's bucket: shown before other labels (spec §11.5
         /// amendment 2026-11-18).
         var routine = false
+        /// What Kaluta read the conversation as needing (Answer, Decide,
+        /// Read): not a label of the user's.
+        var need = false
     }
 
     /// The mark on a Drafts row whose draft Kaluta wrote and the user has
@@ -95,21 +128,61 @@ final class ThreadRowView: NSTableCellView {
             .map { $0 }
     }
 
-    /// Chips as text: each leaf name on a tint of its label color, then the
-    /// snippet. Kept in the snippet line so rows keep their fixed height.
+    /// What a chip says: a label's leaf name, or the need's word.
+    static func chipTitle(_ chip: Chip) -> String { LabelTree.leafName(chip.path) }
+
+    /// A chip drawn as a pill. A label is ink on a tint of its colour;
+    /// what the conversation needs (Answer, Decide, Read) is white on
+    /// the colour itself, so it is the first thing read on the line.
+    static func chipImage(_ chip: Chip, font: NSFont? = nil, height base: CGFloat = 16) -> NSImage {
+        let title = chipTitle(chip)
+        let face = TextScale.scaled(font ?? (chip.need ? TypeRole.chipStrong : TypeRole.chip))
+        let height = TextScale.scaled(base)
+        let width = ceil((title as NSString).size(withAttributes: [.font: face]).width) + height
+        return NSImage(size: NSSize(width: width, height: height), flipped: false) { rect in
+            let solid = chip.color.flatMap(NSColor.init(hex:)) ?? Tone.chipDefaultNS
+            (chip.need ? solid : Tone.chipFill(hex: chip.color)).setFill()
+            NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: face, .foregroundColor: chip.need ? NSColor.white : NSColor.labelColor,
+            ]
+            let size = (title as NSString).size(withAttributes: attributes)
+            (title as NSString).draw(at: NSPoint(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2),
+                                     withAttributes: attributes)
+            return true
+        }
+    }
+
+    /// Between one chip and the next, and between the last and the
+    /// preview's text: the same gaps the row uses between its columns.
+    static let chipGap = Space.s
+    static let chipToText = Space.m
+
+    /// A measured gap inside a line of text: an empty attachment as wide
+    /// as a spacing token. A space character is never the gap, because its
+    /// width is the font's, not the design's (docs/design-system.md).
+    static func gap(_ width: CGFloat) -> NSAttributedString {
+        let spacer = NSTextAttachment()
+        spacer.image = NSImage(size: NSSize(width: width, height: 1))
+        spacer.bounds = NSRect(x: 0, y: 0, width: width, height: 1)
+        return NSAttributedString(attachment: spacer)
+    }
+
+    /// Chips as pills, then the snippet. Kept in the snippet line so rows
+    /// keep their fixed height.
     static func snippetLine(_ snippet: String, chips: [Chip]) -> NSAttributedString {
         let out = NSMutableAttributedString()
-        let font = TypeRole.chip
-        for chip in chips {
-            out.append(NSAttributedString(string: "\u{2009}\(LabelTree.leafName(chip.path))\u{2009}", attributes: [
-                .font: font,
-                .foregroundColor: NSColor.labelColor,
-                .backgroundColor: Tone.chipFill(hex: chip.color),
-            ]))
-            out.append(NSAttributedString(string: " ", attributes: [.font: font]))
+        for (index, chip) in chips.enumerated() {
+            let pill = NSTextAttachment()
+            let image = chipImage(chip)
+            pill.image = image
+            // Centred on the snippet's line, not sitting on its baseline.
+            pill.bounds = NSRect(x: 0, y: -TextScale.scaled(4), width: image.size.width, height: image.size.height)
+            out.append(NSAttributedString(attachment: pill))
+            out.append(gap(TextScale.scaled(index == chips.count - 1 ? chipToText : chipGap)))
         }
         out.append(NSAttributedString(string: snippet, attributes: [
-            .font: TypeRole.rowSecondary,
+            .font: TextScale.scaled(TypeRole.rowSecondary),
             .foregroundColor: NSColor.secondaryLabelColor,
         ]))
         return out
@@ -117,18 +190,25 @@ final class ThreadRowView: NSTableCellView {
 
     /// `markImportant`: false where every row is Important anyway (the
     /// Important mailbox, the Inbox's Important-only view).
-    func configure(with row: ThreadRow, chips: [Chip] = [], me: Set<String> = [], markImportant: Bool = true) {
+    func configure(with row: ThreadRow, chips: [Chip] = [], me: Set<String> = [], markImportant: Bool = true,
+                   style: Style = .line) {
+        self.style = style
         let unread = row.unreadCount > 0
         unreadDot.isHidden = !unread
-        repliedMark.isHidden = !row.replied
+        // On one line the dot and the mark share a place; unread wins.
+        repliedMark.isHidden = !row.replied || (style == .line && unread)
         senders.stringValue = Self.senderLine(row, me: me)
-        senders.font = TypeRole.rowSender(unread: unread)
+        senders.font = TextScale.scaled(TypeRole.rowSender(unread: unread))
+        // Reused rows: the text size may have changed since they were made.
+        count.font = TextScale.scaled(TypeRole.rowCount)
+        date.font = TextScale.scaled(TypeRole.rowText(size: 11))
+        snippet.font = TextScale.scaled(TypeRole.rowSecondary)
         count.stringValue = Self.countText(row) ?? ""
         count.isHidden = count.stringValue.isEmpty
         updateSeparatorColor()
         date.stringValue = RowDateFormatter.string(forMillis: row.lastMessageAt)
         let subjectText = row.subject.isEmpty ? "(no subject)" : row.subject
-        let subjectFont = TypeRole.rowSubject(unread: unread)
+        let subjectFont = TextScale.scaled(TypeRole.rowSubject(unread: unread))
         subject.font = subjectFont
         if markImportant, Self.isImportant(row) {
             subject.attributedStringValue = Self.importantSubject(subjectText, font: subjectFont)
@@ -155,25 +235,73 @@ final class ThreadRowView: NSTableCellView {
 
     override func layout() {
         super.layout()
+        switch style {
+        case .line: layoutLine()
+        case .twoLine: layoutTwoLines()
+        }
+    }
+
+    /// The subject's width beside the preview: its own, up to `share` of
+    /// the room, so a long subject leaves the preview something.
+    private func subjectWidth(in room: CGFloat, share: CGFloat = 0.5) -> CGFloat {
+        min(ceil(subject.attributedStringValue.size().width) + 8, max(0, room * share))
+    }
+
+    private func layoutLine() {
         let p = Self.padding
         let w = bounds.width
-        let textX = p + Self.dotSize + 6
-        // As wide as the date's text, so the count sits right beside it.
-        let dateWidth = min(90, Self.textWidth(date) + 6)
-        let lineHeight: CGFloat = 17
-        // Flipped-agnostic: compute from the top.
-        let top = bounds.height - 10
-        unreadDot.frame = NSRect(x: p, y: top - lineHeight + 5, width: Self.dotSize, height: Self.dotSize)
-        repliedMark.frame = NSRect(x: p - 2, y: top - 2 * lineHeight + 2, width: Self.dotSize + 4, height: Self.dotSize + 4)
-        date.frame = NSRect(x: w - p - dateWidth, y: top - lineHeight, width: dateWidth, height: lineHeight)
+        let lineHeight = TextScale.scaled(17)
+        let y = floor((bounds.height - lineHeight) / 2)
+        let textX = Self.textInset
+        // Centred on the line, whatever its height.
+        let dotY = y + floor((lineHeight - Self.dotSize) / 2) + 1
+        unreadDot.frame = NSRect(x: p, y: dotY, width: Self.dotSize, height: Self.dotSize)
+        repliedMark.frame = NSRect(x: p - 2, y: dotY - 3, width: Self.dotSize + 4, height: Self.dotSize + 4)
+        let dateWidth = max(TextScale.scaled(52), min(TextScale.scaled(90), Self.textWidth(date) + 6))
+        date.frame = NSRect(x: w - p - dateWidth, y: y, width: dateWidth, height: lineHeight)
         let countWidth: CGFloat = count.isHidden ? 0 : Self.textWidth(count) + 8
-        count.frame = NSRect(x: w - p - dateWidth - countWidth, y: top - lineHeight, width: countWidth, height: lineHeight)
-        senders.frame = NSRect(x: textX, y: top - lineHeight,
-                               width: max(0, w - textX - dateWidth - countWidth - p - 6), height: lineHeight)
+        count.frame = NSRect(x: date.frame.minX - countWidth, y: y, width: countWidth, height: lineHeight)
         let badgeWidth: CGFloat = badges.isHidden ? 0 : 16
-        badges.frame = NSRect(x: w - p - badgeWidth, y: top - 2 * lineHeight, width: badgeWidth, height: lineHeight)
-        subject.frame = NSRect(x: textX, y: top - 2 * lineHeight, width: max(0, w - textX - p - badgeWidth - 4), height: lineHeight)
-        snippet.frame = NSRect(x: textX, y: top - 4 * lineHeight, width: max(0, w - textX - p), height: 2 * lineHeight)
+        badges.frame = NSRect(x: count.frame.minX - badgeWidth - (badges.isHidden ? 0 : 4), y: y, width: badgeWidth, height: lineHeight)
+        senders.frame = NSRect(x: textX, y: y, width: Self.senderWidth, height: lineHeight)
+        let subjectX = senders.frame.maxX + p
+        let room = max(0, badges.frame.minX - p - subjectX)
+        let subjectW = subjectWidth(in: room)
+        subject.frame = NSRect(x: subjectX, y: y, width: subjectW, height: lineHeight)
+        snippet.frame = NSRect(x: subjectX + subjectW + 8, y: y, width: max(0, room - subjectW - 8), height: lineHeight)
+        let hairline = 1 / max(window?.backingScaleFactor ?? 2, 1)
+        separator.frame = NSRect(x: textX, y: 0, width: max(0, w - textX), height: hairline)
+    }
+
+    private func layoutTwoLines() {
+        let p = Self.padding
+        let w = bounds.width
+        let lineHeight = TextScale.scaled(17)
+        let textX = Self.textInset
+        // The two lines sit in the middle of the row, at any text size.
+        let block = 2 * lineHeight + Space.hair
+        let top = bounds.height - floor((bounds.height - block) / 2)
+        let second = top - block
+        // The dot is centred on the sender's line, the mark on the subject's.
+        let dotY = top - lineHeight + floor((lineHeight - Self.dotSize) / 2) + 1
+        unreadDot.frame = NSRect(x: p, y: dotY, width: Self.dotSize, height: Self.dotSize)
+        let markY = second + floor((lineHeight - Self.dotSize - 4) / 2) + 1
+        repliedMark.frame = NSRect(x: p - 2, y: markY, width: Self.dotSize + 4, height: Self.dotSize + 4)
+        let dateWidth = min(TextScale.scaled(90), Self.textWidth(date) + 6)
+        // The smaller date and count share the sender's baseline.
+        let drop = { (font: NSFont?) -> CGFloat in
+            ((self.senders.font?.ascender ?? 0) - (font?.ascender ?? 0)).rounded()
+        }
+        date.frame = NSRect(x: w - p - dateWidth, y: top - lineHeight - drop(date.font), width: dateWidth, height: lineHeight)
+        let countWidth: CGFloat = count.isHidden ? 0 : Self.textWidth(count) + 8
+        count.frame = NSRect(x: date.frame.minX - countWidth, y: top - lineHeight - drop(count.font), width: countWidth, height: lineHeight)
+        senders.frame = NSRect(x: textX, y: top - lineHeight, width: max(0, count.frame.minX - textX - 6), height: lineHeight)
+        let badgeWidth: CGFloat = badges.isHidden ? 0 : 16
+        badges.frame = NSRect(x: w - p - badgeWidth, y: second, width: badgeWidth, height: lineHeight)
+        let room = max(0, badges.frame.minX - 4 - textX)
+        let subjectW = subjectWidth(in: room, share: 0.6)
+        subject.frame = NSRect(x: textX, y: second, width: subjectW, height: lineHeight)
+        snippet.frame = NSRect(x: textX + subjectW + 8, y: second, width: max(0, room - subjectW - 8), height: lineHeight)
         let hairline = 1 / max(window?.backingScaleFactor ?? 2, 1)
         separator.frame = NSRect(x: textX, y: 0, width: max(0, w - textX), height: hairline)
     }
@@ -229,7 +357,7 @@ final class ThreadRowView: NSTableCellView {
 
     static func importantSubject(_ text: String, font: NSFont) -> NSAttributedString {
         let out = NSMutableAttributedString()
-        let config = NSImage.SymbolConfiguration(pointSize: 9, weight: .bold)
+        let config = NSImage.SymbolConfiguration(pointSize: TextScale.scaled(9), weight: .bold)
             .applying(.init(paletteColors: [Tone.importantNS]))
         if let marker = NSImage(systemSymbolName: "chevron.right.2", accessibilityDescription: "Important")?
             .withSymbolConfiguration(config) {
@@ -237,7 +365,7 @@ final class ThreadRowView: NSTableCellView {
             attachment.image = marker
             attachment.bounds = NSRect(x: 0, y: -1, width: marker.size.width, height: marker.size.height)
             out.append(NSAttributedString(attachment: attachment))
-            out.append(NSAttributedString(string: " "))
+            out.append(gap(Space.xs))
         }
         out.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor]))
         return out

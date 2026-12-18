@@ -590,6 +590,10 @@ final class AppModel {
     func start(openDemo: Bool? = nil) async {
         let openDemo = openDemo ?? (defaults.bool(forKey: "KalutaDemo") || CoreClient.demoWorkflows)
         restoreHome()
+        theme = Theme.current
+        textScale = TextScale.step(nearest: defaults.double(forKey: TextScale.key))
+        restoreGrouping()
+        openOnToday()
         guard let core else {
             accountState = .failed("The core failed to start. See ~/Library/Logs/Kaluta/core.log.")
             return
@@ -875,10 +879,12 @@ final class AppModel {
 
     /// The main window's Tab loop (spec §14.3).
     @ObservationIgnored let focus = FocusCycle()
+    /// The sidebar's shortcuts, shown while ⌘ is held.
+    @ObservationIgnored let shortcutHints = ShortcutHints()
 
     /// A message is shown in the reader, so it is a stop in the Tab loop.
     var readerShown: Bool {
-        selectedThreadID != nil && !isGuide && !isFacts && !isContacts
+        pageOpensMail && showsConversation
     }
 
     /// Bumped when routines change, so their views reload.
@@ -889,6 +895,24 @@ final class AppModel {
     private(set) var workflowsRevision = 0
     /// Settings › General › Workflows, kept here so views follow it.
     var workflowsPreference = false
+    /// Settings › General › Window: the look. Views read it so a change
+    /// in Settings redraws them; tokens read `Theme.current`.
+    var theme = Theme.standard
+    /// The mail list's and reader's text size (⌘+ and ⌘−), kept.
+    var textScale: CGFloat = 1 {
+        didSet {
+            TextScale.current = textScale
+            if textScale != oldValue { defaults.set(Double(textScale), forKey: TextScale.key) }
+        }
+    }
+    /// One window: a conversation is open in the list's place.
+    var conversationOpen = false
+    /// Mailboxes shown grouped by what is needed (ADR 0028 line 6).
+    var groupedMailboxes: Set<String> = []
+    /// The triage suggestions read for the rows loaded, by thread.
+    var triageSuggestions: [String: TriageSuggestion] = [:]
+    @ObservationIgnored var suggestionsRead: Set<String> = []
+    @ObservationIgnored var suggestionsRevision = -1
     /// Bumped when the Inbox changes, so the start screen recounts.
     private(set) var inboxRevision = 0
     /// Bumped when the writing guide changed (spec §14.9).
@@ -1481,6 +1505,15 @@ final class AppModel {
         guard let account = openAccountID else { return }
         let chosen = ids ?? (selectedThreadIDs.isEmpty ? selectedThreadID.map { [$0] } ?? [] : Array(selectedThreadIDs))
         let drafts = Set(threads.rows.filter { $0.labelIds.contains("DRAFT") }.map(\.id))
+        // One conversation opens in the list's place (ADR 0028), not in
+        // a window of its own. Not from a workflow, which has the
+        // window: there the list is not on screen.
+        if workflowSession == nil, isMailPage, chosen.count == 1, !drafts.contains(chosen[0]), selectedMailboxID != "DRAFT" {
+            selectedThreadIDs = []
+            selectedThreadID = chosen[0]
+            openConversation()
+            return
+        }
         for id in chosen.prefix(10) {
             if drafts.contains(id) || selectedMailboxID == "DRAFT" {
                 editDraft(threadID: id)
@@ -1769,7 +1802,8 @@ final class AppModel {
     /// removed, like Mail.
     private func dropFromList(_ ids: [String]) {
         let removed = Set(ids)
-        let rows = threads.rows
+        // In the order shown: grouped, the next row is the next in its group.
+        let rows = displayRows
         let lastIndex = rows.lastIndex { removed.contains($0.id) } ?? 0
         let next = rows[(lastIndex + 1)...].first { !removed.contains($0.id) }
             ?? rows[..<lastIndex].last { !removed.contains($0.id) }

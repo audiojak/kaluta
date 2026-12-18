@@ -60,11 +60,41 @@ struct LabelPickerTests {
         let r = row("t", labels: ["INBOX", "L1", "L2", "L3", "UNREAD"])
         let chips = ThreadRowView.chips(for: r, labels: chipLabels, excluding: "L2")
         #expect(chips.map(\.path) == ["Clients/Acme", "Marked Important/1-Daily"], "sorted, current mailbox and system labels left out")
-        let text = ThreadRowView.snippetLine("hello", chips: chips).string
-        #expect(text.contains("Acme"))
-        #expect(text.contains("1-Daily"))
-        #expect(!text.contains("Marked Important"), "leaf names only")
-        #expect(text.hasSuffix("hello"))
+        // Each chip is a pill with its leaf name, then the snippet.
+        #expect(chips.map(ThreadRowView.chipTitle) == ["Acme", "1-Daily"], "leaf names only")
+        let line = ThreadRowView.snippetLine("hello", chips: chips)
+        // Pill, gap, pill, gap, text: the gaps are measured, and wider
+        // before the text than between pills. No space character stands in
+        // for one (its width is the font's: it left 3 points here once).
+        var widths: [CGFloat] = []
+        line.enumerateAttribute(.attachment, in: NSRange(location: 0, length: line.length)) { value, _, _ in
+            if let part = value as? NSTextAttachment { widths.append(part.bounds.width) }
+        }
+        #expect(widths.count == 4)
+        #expect(widths[1] == ThreadRowView.chipGap && widths[3] == ThreadRowView.chipToText)
+        // The gaps grow with the text.
+        TextScale.current = 1.5
+        var bigger: [CGFloat] = []
+        let big = ThreadRowView.snippetLine("hello", chips: chips)
+        TextScale.current = 1
+        big.enumerateAttribute(.attachment, in: NSRange(location: 0, length: big.length)) { value, _, _ in
+            if let part = value as? NSTextAttachment { bigger.append(part.bounds.width) }
+        }
+        #expect(bigger[1] == 9 && bigger[3] == 12)
+        #expect(ThreadRowView.chipToText >= Space.m && ThreadRowView.chipGap >= Space.s)
+        #expect(line.string == String(repeating: "\u{FFFC}", count: 4) + "hello")
+        #expect(ThreadRowView.gap(Space.m).string == "\u{FFFC}")
+        let need = ThreadRowView.chipImage(.init(path: "Answer", color: Tone.needAnswerHex, need: true))
+        #expect(need.size.height == 16 && need.size.width > 30)
+        // White on a need's colour reads: 4.5:1 or better.
+        for hex in [Tone.needAnswerHex, Tone.needDecideHex, Tone.needReadHex] {
+            let c = NSColor(hex: hex)!.usingColorSpace(.sRGB)!
+            let lin = [c.redComponent, c.greenComponent, c.blueComponent].map {
+                $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4)
+            }
+            let luminance = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+            #expect(1.05 / (luminance + 0.05) >= 4.5, "\(hex)")
+        }
         #expect(ThreadRowView.chips(for: r, labels: chipLabels, excluding: nil, limit: 1).count == 1)
     }
 
