@@ -246,4 +246,27 @@ struct OneWindowTests {
         model.openConversation()
         #expect(!model.showsConversation)
     }
+
+    @Test @MainActor func holdingCommandShowsTheSidebarsShortcuts() async throws {
+        #expect(SidebarView.shortcut(for: "INBOX") == "⌘1")
+        #expect(SidebarView.shortcut(for: "TRASH") == "⌘6")
+        #expect(SidebarView.shortcut(for: "Label_7") == nil)
+        #expect(ShortcutHints.commandAlone([.command, .capsLock]))
+        #expect(!ShortcutHints.commandAlone([.command, .shift]))
+        let hints = ShortcutHints()
+        // A quick ⌘C: the key comes before the hold is up.
+        hints.flagsChanged(.command, after: .milliseconds(40))
+        hints.hide()
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(!hints.shown)
+        // Held: shown, and gone when ⌘ lifts or another modifier joins.
+        hints.flagsChanged(.command, after: .milliseconds(10))
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(hints.shown)
+        hints.flagsChanged([.command, .shift])
+        #expect(!hints.shown)
+        hints.showNow()
+        hints.flagsChanged([])
+        #expect(!hints.shown)
+    }
 }

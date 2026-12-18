@@ -171,3 +171,66 @@ struct FocusRegionProbe: NSViewRepresentable {
         }
     }
 }
+
+/// While ⌘ is held on its own, the sidebar shows each place's shortcut
+/// where its count was (⌘0 Today, ⌘1 Inbox …). After a short hold, so a
+/// quick ⌘C does not flash them; gone at the next key or when ⌘ lifts.
+@MainActor
+@Observable
+final class ShortcutHints {
+    private(set) var shown = false
+    /// How long ⌘ is held before the shortcuts show.
+    static let hold: Duration = .milliseconds(350)
+    @ObservationIgnored private var pending: Task<Void, Never>?
+    @ObservationIgnored private var monitors: [Any] = []
+    @ObservationIgnored private var resigned: NSObjectProtocol?
+
+    /// True when ⌘ is the only modifier down.
+    static func commandAlone(_ flags: NSEvent.ModifierFlags) -> Bool {
+        flags.intersection([.command, .shift, .option, .control]) == .command
+    }
+
+    func flagsChanged(_ flags: NSEvent.ModifierFlags, after hold: Duration = ShortcutHints.hold) {
+        pending?.cancel()
+        guard Self.commandAlone(flags) else { shown = false; return }
+        guard !shown else { return }
+        pending = Task { [weak self] in
+            try? await Task.sleep(for: hold)
+            if !Task.isCancelled { self?.shown = true }
+        }
+    }
+
+    /// A key went down, or the app lost the keyboard: the hold is over.
+    func hide() {
+        pending?.cancel()
+        shown = false
+    }
+
+    /// For pictures: as if ⌘ had been held.
+    func showNow() { shown = true }
+
+    func start() {
+        stop()
+        if let flags = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { [weak self] event in
+            let now = event.modifierFlags
+            MainActor.assumeIsolated { self?.flagsChanged(now) }
+            return event
+        }) { monitors.append(flags) }
+        if let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.hide() }
+            return event
+        }) { monitors.append(keys) }
+        resigned = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hide() }
+        }
+    }
+
+    func stop() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
+        if let resigned { NotificationCenter.default.removeObserver(resigned) }
+        resigned = nil
+        hide()
+    }
+}

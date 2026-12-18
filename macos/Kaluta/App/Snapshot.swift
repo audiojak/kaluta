@@ -166,6 +166,8 @@ enum Snapshot {
                 }
                 try? await Task.sleep(for: .milliseconds(300))
             }
+            // The sidebar as it is while ⌘ is held.
+            if defaults.bool(forKey: "KalutaSnapshotCommandHeld") { delegate.model?.shortcutHints.showNow() }
             // One window: the mailbox grouped by what is needed.
             if defaults.bool(forKey: "KalutaSnapshotGrouped"), let model = delegate.model {
                 model.showMail()

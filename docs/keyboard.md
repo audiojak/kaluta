@@ -26,6 +26,7 @@ this list under **Help › Keyboard Shortcuts** (⇧⌘/). It is generated from
 |---|---|
 | `⌘F` | Search mail |
 | `⌘1 – ⌘6` | Inbox, Starred, Sent, Drafts, Archive, Trash |
+| hold `⌘` | Show these shortcuts beside the sidebar's items |
 | `⌃1 – ⌃9` | Switch to account 1–9 (Kaluta › Accounts) |
 
 ## In the thread list

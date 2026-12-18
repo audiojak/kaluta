@@ -878,6 +878,8 @@ final class AppModel {
 
     /// The main window's Tab loop (spec §14.3).
     @ObservationIgnored let focus = FocusCycle()
+    /// The sidebar's shortcuts, shown while ⌘ is held.
+    @ObservationIgnored let shortcutHints = ShortcutHints()
 
     /// A message is shown in the reader, so it is a stop in the Tab loop.
     var readerShown: Bool {

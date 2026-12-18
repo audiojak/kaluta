@@ -46,6 +46,8 @@ struct SidebarView: View {
                     .accessibilityAddTraits(model.showsToday ? .isSelected : [])
                     .hoverHelp(Self.openWorkflow(model.workflowSession).map { "Back to \($0) (⌘0)" }
                         ?? "Today: the day's workflows and what is waiting (⌘0)")
+                    // As a badge, so it lines up with the mailboxes' own.
+                    .badge(model.shortcutHints.shown ? Text("⌘0") : nil)
                 }
                 ForEach(model.mailboxes.favorites, id: \.id) { mailbox in
                     MailboxRow(mailbox: mailbox)
@@ -147,6 +149,12 @@ struct SidebarView: View {
     }
 
     /// "Tasks · 2 of 3 · a reply unfinished": the set left part done, if any.
+    /// The shortcut that goes to a mailbox, as the View menu has it
+    /// (⌘1 Inbox … ⌘6 Trash); nil for a place without one.
+    static func shortcut(for mailboxID: String) -> String? {
+        MailCommands.mailboxShortcuts.firstIndex { $0.id == mailboxID }.map { "⌘\($0 + 1)" }
+    }
+
     static func openWorkflow(_ session: WorkflowSession?) -> String? {
         guard let session, !session.isFinished, session.total > 0 else { return nil }
         return openWorkflow(title: session.kind.title, decided: session.decided, total: session.total,
@@ -229,6 +237,7 @@ private struct LabelTreeRow: View {
 }
 
 private struct MailboxRow: View {
+    @Environment(AppModel.self) private var model
     let mailbox: MailboxInfo
     var title: String?
     var tint: Color?
@@ -243,8 +252,16 @@ private struct MailboxRow: View {
             Image(systemName: tint == nil ? mailbox.kind.symbolName : "tag.fill")
                 .foregroundStyle(tint ?? .secondary)
         }
-            .badge(badgeCount)
+            .badge(badge)
             .tag(mailbox.id)
+    }
+
+    /// The count; while ⌘ is held, the mailbox's shortcut in its place.
+    private var badge: Text? {
+        if model.shortcutHints.shown, title == nil, let keys = SidebarView.shortcut(for: mailbox.id) {
+            return Text(keys)
+        }
+        return badgeCount > 0 ? Text(badgeCount, format: .number) : nil
     }
 
     /// Unread for most mailboxes; Drafts shows its total like Mail does.
