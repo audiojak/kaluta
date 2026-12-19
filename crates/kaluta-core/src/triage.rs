@@ -473,6 +473,74 @@ mod tests {
         vec!["Reply".into(), "Decide".into()]
     }
 
+    /// Comparing models on triage, by hand: with `KALUTA_TRIAGE_EVAL` set
+    /// to a folder, writes the demo Inbox's triage prompts there
+    /// (`prompt-N.txt`, and `mail.tsv`: which conversations, and whether
+    /// Replies holds each today), and reads back any `answer-LABEL-N.txt`
+    /// as `parsed-LABEL.tsv`. Asks no agent itself.
+    #[test]
+    #[ignore = "a tool for comparing models, run by hand"]
+    fn triage_eval() {
+        use std::fmt::Write as _;
+        let Ok(dir) = std::env::var("KALUTA_TRIAGE_EVAL") else { return };
+        let dir = std::path::PathBuf::from(dir);
+        let s = crate::guide::tests::demo("triage-eval");
+        let core = &s.1;
+        core.debug_use_fake_agents();
+        futures::executor::block_on(core.debug_seed_workflow_demo(40)).unwrap();
+        let now = mail_sync::now_millis();
+        let (all, replies, categories) = core
+            .db()
+            .unwrap()
+            .read_blocking(move |c| {
+                Ok((
+                    store::triage_candidates(c, 0, 60)?,
+                    store::replies_candidates(c, now, 14, 200)?,
+                    mail_store::tasks::categories(c)?,
+                ))
+            })
+            .unwrap();
+        let today = crate::analysis_run::day_of(now);
+        let mut mail = String::new();
+        for c in &all {
+            let in_replies = replies.iter().any(|r| r.thread_id == c.thread_id);
+            let age_days = (now - c.at) / 86_400_000;
+            let _ = writeln!(mail, "{}\t{}\t{}\t{}\t{}", c.thread_id, c.person, in_replies, age_days, c.subject);
+        }
+        std::fs::write(dir.join("mail.tsv"), mail).unwrap();
+        for (n, batch) in all.chunks(BATCH).enumerate() {
+            let ids: Vec<String> = batch.iter().map(|c| c.thread_id.clone()).collect();
+            let emails = futures::executor::block_on(core.email_blocks(ids.clone(), BODY_CAP)).unwrap();
+            std::fs::write(dir.join(format!("prompt-{n}.txt")), prompt(&emails, &today, "Saturday", &categories))
+                .unwrap();
+        }
+        let all_ids: Vec<String> = all.iter().map(|c| c.thread_id.clone()).collect();
+        let mut by_label: std::collections::BTreeMap<String, String> = Default::default();
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some(label) = name.strip_prefix("answer-").and_then(|r| r.rsplit_once('-')).map(|(l, _)| l) else {
+                continue;
+            };
+            let text = std::fs::read_to_string(entry.path()).unwrap();
+            let out = by_label.entry(label.to_owned()).or_default();
+            for g in parse(&text, &all_ids, &categories).unwrap_or_default() {
+                let _ = writeln!(
+                    out,
+                    "{}\t{}\t{}\t{}\t{}\t{}",
+                    g.thread_id,
+                    g.kind.as_str(),
+                    g.needs_reply,
+                    g.category,
+                    g.options.join("|"),
+                    g.reason
+                );
+            }
+        }
+        for (label, text) in by_label {
+            std::fs::write(dir.join(format!("parsed-{label}.tsv")), text).unwrap();
+        }
+    }
+
     #[test]
     fn the_thirty_second_rule_holds_whatever_the_agent_says() {
         let ids: Vec<String> = ["a", "b", "c", "d", "e"].iter().map(|s| (*s).to_owned()).collect();
