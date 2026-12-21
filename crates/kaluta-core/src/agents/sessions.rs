@@ -21,6 +21,24 @@ use crate::{Core, CoreError, ErrorKind, EventBus, runtime};
 /// Events from one session within one frame are sent together.
 pub const AGENT_EVENT_BATCH: Duration = Duration::from_millis(16);
 
+/// A quick-task model choice that means "the model other work uses".
+pub const QUICK_SAME: &str = "same";
+/// Kaluta's pick for Claude's quick tasks: the alias for the latest of
+/// the family that was quickest at triage when measured (2026-12-19,
+/// `docs/plans/stage-b-2026-12.md`). Not `haiku`: the CLI's alias named
+/// an old model that was the slowest.
+const CLAUDE_QUICK_MODEL: &str = "sonnet";
+/// The family of Codex's small models, as their ids end. Codex has no
+/// alias for "the latest of a family", so the pick is read from the
+/// account's own list.
+const CODEX_QUICK_FAMILY: &str = "-luna";
+
+/// Kaluta's pick for Codex's quick tasks from the account's models, as
+/// listed (newest first): the first of the small family, if any.
+fn codex_quick_pick(models: &[agent_api::AgentModel]) -> Option<String> {
+    models.iter().map(|m| m.id.as_str()).find(|id| id.to_lowercase().ends_with(CODEX_QUICK_FAMILY)).map(str::to_owned)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum AgentStatusInfo {
     Ready { version: String },
@@ -410,6 +428,26 @@ impl Core {
         Ok(())
     }
 
+    /// The model `provider`'s quick tasks use from now on (spec §9.8: the
+    /// background tasks at low effort): a model, [`QUICK_SAME`] for the
+    /// one its other work uses, or none for Kaluta's pick.
+    pub fn set_agent_quick_model(&self, provider: String, model: Option<String>) -> Result<(), CoreError> {
+        let id = provider_id(&provider)?;
+        let mut models = self.agents.quick_models.write().unwrap_or_else(|e| e.into_inner());
+        match model.filter(|m| !m.trim().is_empty()) {
+            Some(m) => models.insert(id.as_str().to_owned(), m.trim().to_owned()),
+            None => models.remove(id.as_str()),
+        };
+        Ok(())
+    }
+
+    /// Kaluta's pick for `provider`'s quick tasks, for Settings to name;
+    /// none: the model its other work uses.
+    pub async fn agent_quick_default(self: Arc<Self>, provider: String) -> Result<Option<String>, CoreError> {
+        let id = provider_id(&provider)?;
+        runtime::run(async move { Ok(self.quick_default(id).await) }).await
+    }
+
     /// The models `provider`'s signed-in account can use; empty where the
     /// CLI lists none (no choice offered).
     pub async fn list_agent_models(self: Arc<Self>, provider: String) -> Result<Vec<AgentModelInfo>, CoreError> {
@@ -606,6 +644,52 @@ impl Core {
         Ok(session)
     }
 
+    /// Kaluta's pick for `provider`'s quick tasks, worked out once a
+    /// launch: Claude's `sonnet` alias; for Codex the first model its
+    /// account lists from the small family. None where there is none, or
+    /// the list could not be read (asked again next time).
+    async fn quick_default(self: &Arc<Self>, provider: ProviderId) -> Option<String> {
+        let known =
+            self.agents.quick_defaults.lock().unwrap_or_else(|e| e.into_inner()).get(provider.as_str()).cloned();
+        if let Some(known) = known {
+            return known;
+        }
+        let pick = match provider {
+            ProviderId::ClaudeCode => Some(CLAUDE_QUICK_MODEL.to_owned()),
+            ProviderId::Codex => match self.agent_runtime().manager.models(provider).await {
+                Ok(models) => codex_quick_pick(&models),
+                Err(_) => return None,
+            },
+        };
+        self.agents
+            .quick_defaults
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(provider.as_str().to_owned(), pick.clone());
+        pick
+    }
+
+    /// The model a session of `provider` asks for: a quick task's (low
+    /// effort, spec §9.8) is the one chosen for quick tasks, else Kaluta's
+    /// pick; anything else, and a quick task with no pick, the agent's
+    /// model from Settings (none: the CLI's own setting).
+    async fn session_model(
+        self: &Arc<Self>,
+        provider: ProviderId,
+        effort: Option<agent_api::Effort>,
+    ) -> Option<String> {
+        let main = self.agents.models.read().unwrap_or_else(|e| e.into_inner()).get(provider.as_str()).cloned();
+        if effort != Some(agent_api::Effort::Low) {
+            return main;
+        }
+        let chosen = self.agents.quick_models.read().unwrap_or_else(|e| e.into_inner()).get(provider.as_str()).cloned();
+        match chosen {
+            Some(m) if m == QUICK_SAME => main,
+            Some(m) => Some(m),
+            None => self.quick_default(provider).await.or(main),
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     async fn start_session_with_id(
         self: Arc<Self>,
@@ -644,12 +728,13 @@ impl Core {
         })
         .await?;
         let env = self.agent_environment(provider);
+        let model = self.session_model(provider, effort).await;
         let cfg = SessionConfig {
             session_id: id.clone(),
             mcp: McpEndpoint { shim_path: resources.shim_path, socket_path },
             system_prompt_file: self.system_prompt_for_session(&resources.system_prompt_path, &working_dir, &guide),
             working_dir,
-            model: self.agents.models.read().unwrap_or_else(|e| e.into_inner()).get(provider.as_str()).cloned(),
+            model,
             effort,
             max_turns: SessionConfig::DEFAULT_MAX_TURNS,
             max_budget_usd: None,
@@ -721,5 +806,42 @@ mod tests {
         core.set_agent_model("codex".into(), Some(String::new())).unwrap();
         assert!(core.agents.models.read().unwrap().is_empty(), "empty: the CLI's own setting");
         assert!(core.set_agent_model("other".into(), None).is_err());
+    }
+
+    /// Quick tasks (low effort) ask for their own model; everything else
+    /// keeps the agent's.
+    #[test]
+    fn quick_tasks_have_a_model_of_their_own() {
+        use super::super::sessions::QUICK_SAME;
+        use agent_api::Effort::{Low, Medium};
+        use agent_api::ProviderId;
+        let s = crate::guide::tests::demo("quick-model");
+        let core = &s.1;
+        let model = |effort| futures::executor::block_on(core.session_model(ProviderId::ClaudeCode, effort));
+        assert_eq!(model(Some(Low)).as_deref(), Some("sonnet"), "Kaluta's pick");
+        assert_eq!(model(Some(Medium)), None, "other work: the CLI's own setting");
+        assert_eq!(model(None), None);
+        core.set_agent_model("claude-code".into(), Some("opus".into())).unwrap();
+        assert_eq!(model(Some(Medium)).as_deref(), Some("opus"));
+        assert_eq!(model(Some(Low)).as_deref(), Some("sonnet"), "the pick does not follow the main model");
+        core.set_agent_quick_model("claude-code".into(), Some(QUICK_SAME.into())).unwrap();
+        assert_eq!(model(Some(Low)).as_deref(), Some("opus"), "the same as other work");
+        core.set_agent_quick_model("claude-code".into(), Some(" fable ".into())).unwrap();
+        assert_eq!(model(Some(Low)).as_deref(), Some("fable"));
+        core.set_agent_quick_model("claude-code".into(), None).unwrap();
+        assert_eq!(model(Some(Low)).as_deref(), Some("sonnet"));
+        assert!(core.set_agent_quick_model("other".into(), None).is_err());
+    }
+
+    #[test]
+    fn codexs_pick_is_the_first_small_model_its_account_lists() {
+        let m = |id: &str| agent_api::AgentModel { id: id.into(), name: id.into(), is_default: false };
+        let listed = [m("gpt-6.3-astra"), m("gpt-6.1-sol"), m("gpt-6-luna"), m("gpt-5.6-luna")];
+        assert_eq!(super::super::sessions::codex_quick_pick(&listed).as_deref(), Some("gpt-6-luna"));
+        assert_eq!(
+            super::super::sessions::codex_quick_pick(&listed[..2]),
+            None,
+            "none listed: the model other work uses"
+        );
     }
 }

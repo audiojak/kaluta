@@ -977,10 +977,25 @@ final class AppModel {
         core?.setAgentModel(provider: provider, model: model)
     }
 
+    /// Where each agent's quick-task model choice is kept.
+    static func agentQuickModelKey(_ provider: String) -> String { "agentQuickModel.\(provider)" }
+
+    /// The model chosen for `provider`'s quick tasks: a model, "same" for
+    /// the one other work uses, or nil for Kaluta's pick.
+    func agentQuickModel(for provider: String) -> String? {
+        defaults.string(forKey: Self.agentQuickModelKey(provider)).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    func setAgentQuickModel(_ model: String?, for provider: String) {
+        defaults.set(model, forKey: Self.agentQuickModelKey(provider))
+        core?.setAgentQuickModel(provider: provider, model: model)
+    }
+
     /// Push each agent's chosen model to the core (they live in defaults).
     func applyAgentModels() {
         for provider in ["claude-code", "codex"] {
             core?.setAgentModel(provider: provider, model: agentModel(for: provider))
+            core?.setAgentQuickModel(provider: provider, model: agentQuickModel(for: provider))
         }
     }
 

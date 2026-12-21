@@ -1700,6 +1700,17 @@ final class CoreClient: Sendable {
         try? core.setAgentModel(provider: provider, model: model)
     }
 
+    /// The model `provider`'s quick tasks ask for: a model, "same" for
+    /// the one other work uses, or nil for Kaluta's pick.
+    func setAgentQuickModel(provider: String, model: String?) {
+        try? core.setAgentQuickModel(provider: provider, model: model)
+    }
+
+    /// Kaluta's pick for `provider`'s quick tasks; nil: none of its own.
+    func agentQuickDefault(provider: String) async -> String? {
+        (try? await core.agentQuickDefault(provider: provider)) ?? nil
+    }
+
     /// The models `provider`'s account can use; empty where it lists none.
     func agentModels(provider: String) async -> [AgentModelInfo] {
         (try? await core.listAgentModels(provider: provider)) ?? []

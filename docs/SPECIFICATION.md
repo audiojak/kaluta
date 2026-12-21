@@ -2063,7 +2063,8 @@ offers a choice for each ready agent: Codex lists its account's models;
 Claude's CLI lists none, so Kaluta offers its aliases (`fable`, `opus`,
 `sonnet`), each the latest model of its family.
 
-Speed and spend are controlled by effort, not by model. Each background
+Speed and spend are controlled by effort, and for the low-effort tasks
+by model too (below). Each background
 task has a level, sent as `--effort` to Claude and as the turn's `effort`
 to Codex (dropped for the session if the model refuses the level):
 
@@ -2075,6 +2076,18 @@ to Codex (dropped for the session if the model refuses the level):
 
 The map is `AgentTask::effort` in `crates/kaluta-core/src/guide_run.rs`,
 fixed in code; nothing in the background runs at high.
+
+*(Amendment 2026-12-21.)* **Quick tasks have a model of their own.** A
+session at low effort asks for the agent's *quick tasks* model, a second
+choice in Settings › Agents: *Kaluta's choice* (the default), *Same as
+other work*, or any model the agent offers. Kaluta's choice is Claude's
+`sonnet` alias; for Codex, which has no alias for the latest of a family,
+the first model its account lists whose id ends `-luna`, and the model
+other work uses when it lists none. Measured on the demo Inbox
+(2026-12-19, `docs/plans/stage-b-2026-12.md`): these were the quickest at
+triage and sorted mail as the larger models did; the CLI's `haiku` alias
+named an old model that was the slowest, so it is not offered. Sessions
+at medium effort and the user's own keep the agent's model.
 
 ### 9.9 Background work waiting for an agent
 
@@ -5579,7 +5592,14 @@ For each, Kaluta suggests one decision with a one-line reason:
 Conversations waiting on the user's answer **that have no task** (a
 conversation with a task belongs to Tasks): people's mail that asks the
 user something, not answered in Triage (left in the Inbox, skipped, or
-arrived outside a set). Each item: the email with its questions
+arrived outside a set). *(Amendment 2026-12-21.)* Whether a conversation
+needs a reply is Kaluta's read of it, the triage suggestion's
+`needs_reply`, which the mail list's *Answer* group also uses, so the two
+agree; a conversation not read yet, or changed since, counts when its
+latest message's subject or preview has a question mark (the only rule
+until now, which missed questions asked past the preview and requests
+with no question mark). People's mail only, from the last 14 days. Each
+item: the email with its questions
 highlighted, *What do you want to say?*, then the editable email; Send
 and archive. *Archive* (E), as in Triage, when no reply is needed.
 Kaluta writes no draft before the user has said something, except the

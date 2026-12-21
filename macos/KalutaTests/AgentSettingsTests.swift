@@ -26,6 +26,14 @@ struct AgentSettingsTests {
         #expect(AgentStatusText(info("claude-code", .ready(version: "2.1.34"))).fix == nil)
     }
 
+    /// The quick tasks' first choice names the model Kaluta picks.
+    @Test func kalutasChoiceForQuickTasksIsNamed() {
+        let listed = [AgentModelInfo(id: "sonnet", name: "Sonnet (latest)", isDefault: false)]
+        #expect(AgentModelSection.quickPickTitle("sonnet", models: listed) == "Kaluta's choice (Sonnet (latest))")
+        #expect(AgentModelSection.quickPickTitle("gpt-6-luna", models: []) == "Kaluta's choice (gpt-6-luna)")
+        #expect(AgentModelSection.quickPickTitle(nil, models: listed) == "Kaluta's choice (same as other work)")
+    }
+
     /// A refused model says what Kaluta used instead.
     @Test func aRefusedModelSaysWhatWasUsedInstead() {
         let own = AgentModelFallback(requested: nil, refused: "gpt-6.1-sol", used: "gpt-5.5")
