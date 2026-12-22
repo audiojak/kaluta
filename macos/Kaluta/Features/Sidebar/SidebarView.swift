@@ -97,6 +97,19 @@ struct SidebarView: View {
                     .badge(Self.badge(AppModel.knowsMailboxID, count: 0, hints: hints))
                     .tag(AppModel.knowsMailboxID)
                     .hoverHelp("Everything AI drafts rely on, facts and writing guide together, and whom each is for")
+                // Places, not jobs with a card on Today (design review
+                // 2026-12): each opens its workflow; the badge is what waits.
+                if model.workflowsEnabled {
+                    ForEach([WorkflowKind.teach, .agents], id: \.self) { kind in
+                        Button { Task { await model.beginWorkflow(kind) } } label: {
+                            Label(kind.title, systemImage: kind == .teach ? "graduationcap" : "person.crop.rectangle.stack")
+                        }
+                        .buttonStyle(.plain)
+                        .badge(Self.waiting(kind, in: model.workflowOverview))
+                        .hoverHelp(kind == .teach ? "What Kaluta proposes to learn, for you to decide"
+                                                  : "What your agents are waiting on you for")
+                    }
+                }
             }
             Section(model.accountSectionTitle) {
                 ForEach(model.mailboxes.accountMailboxes, id: \.id) { mailbox in
@@ -160,6 +173,12 @@ struct SidebarView: View {
     static func badge(_ id: String, count: Int, hints: Bool) -> Text? {
         if hints, let keys = shortcut(for: id) { return Text(keys) }
         return count > 0 ? Text(count, format: .number) : nil
+    }
+
+    /// What waits in a workflow that is a place in the sidebar.
+    static func waiting(_ kind: WorkflowKind, in overview: WorkflowOverview?) -> Text? {
+        let count = overview?.workflows.first { $0.kind == kind }?.count ?? 0
+        return count > 0 ? Text(Int(count), format: .number) : nil
     }
 
     static func openWorkflow(_ session: WorkflowSession?) -> String? {

@@ -921,6 +921,16 @@ final class CoreClient: Sendable {
         try await call { try await core.workflowOverview() }
     }
 
+    /// The week on Today (ADR 0029); the day's first call keeps the record.
+    func weekFigures() async throws(CoreClientError) -> WeekFigures {
+        try await call { try await core.weekFigures() }
+    }
+
+    /// This week's Triage decisions that had a suggestion, newest first.
+    func weekDecided() async throws(CoreClientError) -> [SuggestionDecided] {
+        try await call { try await core.weekDecided() }
+    }
+
     /// Today's open set of `kind`, resumed, or a new one fixed from now.
     func startWorkflow(_ kind: WorkflowKind) async throws(CoreClientError) -> WorkflowSet {
         try await call { try await core.startWorkflow(kind: kind) }
@@ -2408,6 +2418,9 @@ typealias GuideMergePlan = KalutaCore.GuideMergePlan
 typealias GuideMergeDecision = KalutaCore.GuideMergeDecision
 typealias WorkflowKind = KalutaCore.WorkflowKind
 typealias WorkflowOverview = KalutaCore.WorkflowOverview
+typealias WeekFigures = KalutaCore.WeekFigures
+typealias DayFigure = KalutaCore.DayFigure
+typealias SuggestionDecided = KalutaCore.SuggestionDecided
 typealias WorkflowSummary = KalutaCore.WorkflowSummary
 typealias WorthLook = KalutaCore.WorthLook
 typealias WrittenSince = KalutaCore.WrittenSince

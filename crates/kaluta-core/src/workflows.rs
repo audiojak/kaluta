@@ -15,13 +15,13 @@ const PACE_DAYS: i64 = 14;
 /// Decisions needed before the user's pace replaces the defaults.
 const PACE_SAMPLES: usize = 5;
 /// The most items a set holds; the rest wait for the next one.
-const MAX_SET: u32 = 200;
+pub(crate) const MAX_SET: u32 = 200;
 /// How many sent messages still to check the Waiting summary counts.
 const UNCHECKED_SHOWN: usize = 200;
 /// A first triage looks back this far.
 const FIRST_TRIAGE_MS: i64 = DAY_MS;
 /// Replies look back this far.
-const REPLIES_DAYS: i64 = 14;
+pub(crate) const REPLIES_DAYS: i64 = 14;
 
 /// The workflows, in the start screen's order; Follow-ups only while
 /// Granola is connected (spec §14.14).
@@ -133,6 +133,8 @@ pub struct WorkflowDay {
     pub kind: WorkflowKind,
     pub sets_finished: u32,
     pub decisions: u32,
+    /// What those decisions took, in seconds.
+    pub spent_secs: u32,
 }
 
 /// What came in since the user last looked (spec §14.13 amendment 2026-11-18).
@@ -510,6 +512,7 @@ impl Core {
                                 kind: WorkflowKind::from_key(&d.kind)?,
                                 sets_finished: d.sets_finished,
                                 decisions: d.decisions,
+                                spent_secs: ((d.millis + 500) / 1000).clamp(0, i64::from(u32::MAX)) as u32,
                             })
                         })
                         .collect();

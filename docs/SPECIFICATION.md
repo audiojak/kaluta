@@ -3548,6 +3548,47 @@ Today*, *Tasks*, *Writing Guide*, *Facts*, *What Kaluta Knows*,
 *Contacts* and each mailbox); choosing one leaves Today. A link in a
 workflow still opens its conversation in a window of its own.
 
+**Amended 2026-12-21 (ADR 0029; steps C1 to C3, `oagc-kscm.1` to
+`.3`).** Today has figures over time.
+
+- *The record.* `daily_figures` holds one row per local day the app
+  was opened: the estimate as it stood at the day's first look, the
+  minutes the day's workflow decisions took, emails that arrived and
+  that left the Inbox, emails in the Inbox at the first look, replies
+  owed and the age of the oldest, and conversations waiting on others.
+  Counts and durations only. What stood at the first look is kept
+  beside the workflow settings and the row is written once, at the
+  first look of a later day; a day the app was not opened has no row
+  and is never filled in. *Cleared* is worked out from the Inbox's
+  change since the first look (so clearing in another mail client
+  counts, mail that never reached the Inbox counts as cleared, and
+  what was cleared before the first look is not seen): it is
+  approximate, and the page says so. The rows live in the account's
+  store and go with it.
+- *The day's jobs.* Today's cards are the jobs with mail in them:
+  Triage, Replies, Tasks, Waiting on others, Weekly reading, and
+  Follow-ups while Granola is connected. The first with anything in it
+  is the large card; the others are one row (two rows when they would
+  be cramped), each with its number. Agents and Teach Kaluta are rows
+  in the sidebar's Favorites, each with what waits as its badge, and
+  open the same workflows; they are not in the headline's minutes, and
+  "You're all caught up" no longer waits on them. *Done today* says
+  what its decisions took once that is a minute.
+- *This week*, under *Done today* and above *Tidy the Inbox*: the last
+  seven days, today as it stands, against the seven before. Four
+  figures, each a button that opens the list it counts: *Minutes of
+  mail* (the days, each with what it took and what Kaluta said it
+  would); *Cleared, of new* (the Inbox); *Replies owed*, with the
+  oldest's age (Replies); *Suggestions taken*, with drafts sent as
+  written, at most a twentieth of their words changed (the Triage
+  decisions that had a suggestion, each with what was suggested and
+  what was chosen). A comparison is in words ("9 fewer than the week
+  before"). A rate is shown only on a base of twenty or more, with its
+  base; under that the two counts are shown. No figure is in a warning
+  colour, and there is no streak, rank or target. Until seven days are
+  kept the section says only *Kaluta will show your week here after a
+  few days.*
+
 **Amended 2026-12-14 (step B8, `oagc-0y3a.8`).** Dark is checked page
 by page, not derived. Text keeps at least 4.5:1 on its ground in light
 and dark. Three values failed that and are now chosen: the reader's

@@ -20,6 +20,7 @@ import os
 ///                                       -KalutaFakeAgents YES)
 ///   -KalutaSnapshotProposal <summary>  show a sample approval card
 ///   -KalutaSnapshotWidth <points>      resize the main window first
+///   -KalutaSnapshotHeight <points>     and make it this tall (a long page, whole)
 ///   -KalutaSnapshotArchive YES         archive the selection first (shows
 ///                                       the undo notice)
 ///   -KalutaSnapshotAgentPanel YES      open the empty agent column and
@@ -133,10 +134,17 @@ enum Snapshot {
             // Some AppKit animations (split view items) only run in the
             // active app.
             NSApp.activate()
-            if let width = Double(defaults.string(forKey: "KalutaSnapshotWidth") ?? ""),
+            let width = Double(defaults.string(forKey: "KalutaSnapshotWidth") ?? "")
+            let height = Double(defaults.string(forKey: "KalutaSnapshotHeight") ?? "")
+            if width != nil || height != nil,
                let main = NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) }) {
                 var frame = main.frame
-                frame.size.width = width
+                if let width { frame.size.width = width }
+                // Taller from the top edge down, so the title bar stays put.
+                if let height {
+                    frame.origin.y += frame.size.height - height
+                    frame.size.height = height
+                }
                 // Never saved into the user's preferences.
                 AppDelegate.forgetWindowState(main)
                 main.setFrame(frame, display: true)

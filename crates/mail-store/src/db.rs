@@ -67,6 +67,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0048_rematch_sent_drafts.sql"),
     include_str!("../migrations/0049_guide_runs_automatic.sql"),
     include_str!("../migrations/0050_triage_outcomes.sql"),
+    include_str!("../migrations/0051_daily_figures.sql"),
 ];
 
 pub const READER_COUNT: usize = 4;
@@ -488,7 +489,7 @@ pub(crate) mod tests {
              DROP TABLE triage_suggestions;
              DROP TABLE waiting_checks; DROP TABLE waiting; DROP TABLE reading_summaries;
              DROP TABLE routine_proposals;
-             DROP TABLE triage_outcomes; ALTER TABLE guide_runs DROP COLUMN automatic;
+             DROP TABLE triage_outcomes; ALTER TABLE guide_runs DROP COLUMN automatic; DROP TABLE daily_figures;
              DROP TABLE meeting_followups;
              DROP TABLE task_threads;
              DROP TABLE reminders;
