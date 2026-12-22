@@ -3,13 +3,14 @@
 //! with what Kaluta suggested, and a few drafts with how they were sent.
 //! Invented, and holding no text beyond invented senders and subjects.
 
+use mail_domain::Millis;
 use rusqlite::params;
 
 use crate::Db;
 use crate::error::StoreResult;
 use crate::figures::{DayRow, put_row};
 
-const DAY_MS: i64 = 86_400_000;
+const DAY_MS: Millis = 86_400_000;
 
 /// Minutes estimated, minutes spent, arrived, cleared, replies owed: one
 /// line a day, the day before today first.
@@ -51,7 +52,7 @@ const KINDS: [&str; 4] = ["archive", "reply", "task", "leave"];
 
 /// Write the demo's history. `days`: the local days before today as
 /// `YYYY-MM-DD`, newest first (as many as there are lines above).
-pub fn generate(db: &Db, days: &[String], now: i64) -> StoreResult<()> {
+pub fn generate(db: &Db, days: &[String], now: Millis) -> StoreResult<()> {
     let days: Vec<String> = days.iter().take(DAYS.len()).cloned().collect();
     db.write_blocking(move |tx| {
         let mut carried = 23;
