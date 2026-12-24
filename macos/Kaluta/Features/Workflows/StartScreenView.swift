@@ -463,7 +463,10 @@ struct RowGrid<Content: View>: View {
     @State private var width: CGFloat = 0
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: minimum), spacing: Space.xl,
+        // The columns carry no minimum of their own: with one, a row too
+        // wide for the page stretches the grid, the stretched width is
+        // what gets measured, and the row is then judged to fit.
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.xl,
                                                      alignment: .topLeading),
                                  count: Self.columns(count: count, minimum: minimum, width: width)),
                   alignment: .leading, spacing: Space.xl) { content }
@@ -569,7 +572,6 @@ struct WeekSection: View {
     let week: WeekFigures
     @State private var showsDays = false
     @State private var showsDecided = false
-    @State private var decided: [SuggestionDecided] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {
@@ -649,14 +651,15 @@ struct WeekSection: View {
         return WeekTile(title: "Suggestions taken", figure: words.figure,
                         detail: [words.base, drafts].compactMap { $0 }.joined(separator: "\n"),
                         help: "Show the decisions this counts: what Kaluta suggested and what you chose") {
-            Task {
-                decided = (try? await model.core?.weekDecided()) ?? []
-                showsDecided = true
-            }
+            showsDecided = true
         } chart: {
             WeekShare(part: Int(week.taken), whole: Int(week.takenOf), tint: Tone.workflow(.teach))
         }
-        .popover(isPresented: $showsDecided, arrowEdge: .bottom) { WeekDecidedList(decided: decided) }
+        .popover(isPresented: $showsDecided, arrowEdge: .bottom) {
+            // The list reads its own rows: rows handed in from this view's
+            // state arrive empty, because nothing else here reads them.
+            WeekDecidedList { [core = model.core] in (try? await core?.weekDecided()) ?? [] }
+        }
     }
 }
 
@@ -812,12 +815,17 @@ private struct WeekDaysList: View {
 
 /// The decisions behind *Kaluta's suggestion taken*, newest first.
 private struct WeekDecidedList: View {
-    let decided: [SuggestionDecided]
+    let load: () async -> [SuggestionDecided]
+    /// Nil until read.
+    @State private var decided: [SuggestionDecided]?
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.m) {
-                ForEach(decided, id: \.threadId) { d in
+                if decided?.isEmpty == true {
+                    Text("No decisions in the last seven days").font(TypeRole.body).foregroundStyle(.secondary)
+                }
+                ForEach(decided ?? [], id: \.threadId) { d in
                     VStack(alignment: .leading, spacing: Space.hair) {
                         Text(d.subject.isEmpty ? "(no subject)" : d.subject).font(TypeRole.body).lineLimit(1)
                         Text(Self.line(d)).font(TypeRole.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -828,6 +836,7 @@ private struct WeekDecidedList: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(width: Self.width, height: Self.height)
+        .task { decided = await load() }
     }
 
     /// "taylor@example.com · Kaluta said archive, and you did".

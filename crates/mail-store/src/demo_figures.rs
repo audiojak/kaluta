@@ -81,11 +81,15 @@ pub fn generate(db: &Db, days: &[String], now: Millis) -> StoreResult<()> {
         // week before, 33 as suggested.
         for (count, taken, from_days) in [(61_i64, 51_i64, 0_i64), (44, 33, 7)] {
             for i in 0..count {
-                let which = (i as usize + from_days as usize) % SENDERS.len();
+                // Mixed, so one day's list names several people.
+                let which = (i as usize / 5 + from_days as usize) % SENDERS.len();
                 let suggested = KINDS[i as usize % KINDS.len()];
                 let decided = if i < taken { suggested } else { KINDS[(i as usize + 1) % KINDS.len()] };
-                // Spread over the stretch's six whole days before today.
-                let at = now - (from_days + 1 + i % 6) * DAY_MS - i * 60_000;
+                // Spread over five days of the stretch, a day clear of each
+                // end: up to an hour earlier still falls in the same week,
+                // whatever the time of day. The minute is shuffled, so the
+                // changed ones are not all last.
+                let at = now - (from_days + 1 + i % 5) * DAY_MS - (i * 37 % 61) * 60_000;
                 tx.execute(
                     "INSERT OR REPLACE INTO triage_outcomes (thread_id, sender, subject, suggested, decided, at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6)",

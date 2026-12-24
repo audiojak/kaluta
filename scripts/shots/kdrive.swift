@@ -276,13 +276,15 @@ case "say", "press":
         if parts.count > 1 { print(String(repeating: "  ", count: min(depth, 12)) + parts.joined(separator: " | ")) }
         for child in children(e) { say(child, depth + 1) }
     }
-    func find(_ e: AXUIElement, _ wanted: String, _ depth: Int) -> AXUIElement? {
+    func find(_ e: AXUIElement, _ wanted: String, _ starts: Bool, _ depth: Int) -> AXUIElement? {
         guard depth < 60, attribute(e, kAXRoleAttribute) as? String != "AXMenuBar" else { return nil }
         var actions: CFArray?
         AXUIElementCopyActionNames(e, &actions)
-        if (actions as? [String] ?? []).contains(kAXPressAction),
-           words(e).dropFirst().joined(separator: " | ").lowercased().contains(wanted) { return e }
-        for child in children(e) { if let found = find(child, wanted, depth + 1) { return found } }
+        if (actions as? [String] ?? []).contains(kAXPressAction) {
+            let said = words(e).dropFirst().joined(separator: " | ").lowercased()
+            if starts ? said.hasPrefix(wanted) : said.contains(wanted) { return e }
+        }
+        for child in children(e) { if let found = find(child, wanted, starts, depth + 1) { return found } }
         return nil
     }
     let app = AXUIElementCreateApplication(pid)
@@ -294,13 +296,19 @@ case "say", "press":
     guard args.count == 4 else { exit(2) }
     // The newest window first: a popover or sheet before what is under it.
     let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
-    guard let found = windows.lazy.compactMap({ find($0, args[3].lowercased(), 0) }).first else {
+    // What starts with the words before what only holds them: "Minutes
+    // of mail" is the tile, not the headline that mentions minutes.
+    let wanted = args[3].lowercased()
+    guard let found = windows.lazy.compactMap({ find($0, wanted, true, 0) }).first
+            ?? windows.lazy.compactMap({ find($0, wanted, false, 0) }).first else {
         FileHandle.standardError.write(Data("kdrive: nothing to press says \(args[3])\n".utf8)); exit(1)
     }
+    // Read before the press: the control may be gone after it.
+    let name = words(found).joined(separator: " | ")
     guard AXUIElementPerformAction(found, kAXPressAction as CFString) == .success else {
-        FileHandle.standardError.write(Data("kdrive: \(words(found).joined(separator: " | ")) refused the press\n".utf8)); exit(1)
+        FileHandle.standardError.write(Data("kdrive: \(name) refused the press\n".utf8)); exit(1)
     }
-    print("pressed", words(found).joined(separator: " | "))
+    print("pressed", name)
 case "canshoot":
     exit(CGPreflightScreenCaptureAccess() ? 0 : 1)
 default:

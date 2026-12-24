@@ -1,6 +1,6 @@
 # Stage C, and keys from earlier in December never pressed in a window:
 # the week's tiles and their lists, the sidebar's two new rows, M from
-# Today, text size, G, N and P. Controls are pressed by what they say,
+# Today, text size, G, J and K. Controls are pressed by what they say,
 # and `say` keeps the words beside each picture.
 launch
 wait 3
@@ -12,11 +12,13 @@ shot 01-today
 say 01-today
 # Minutes of mail: the days behind it.
 press Minutes of mail
+wait 2
 shotall 02-minutes-days
 say 02-minutes-days
 key esc
 # Suggestions taken: the decisions behind it.
 press Suggestions taken
+wait 2
 shotall 03-decided
 say 03-decided
 key esc
@@ -34,19 +36,26 @@ key cmd+-
 shot 06-text-smaller
 key cmd+=
 key g
+wait 2
 shot 07-grouped
 say 07-grouped
-key g
+# Down takes the first conversation, Return opens it, J and K move.
+key down
 key return
-wait 1
+wait 2
 shot 08-open
-key n
+say 08-open
+key j
+wait 1
 shot 09-next
 say 09-next
-key p
+key k
+wait 1
 shot 10-previous
 say 10-previous
 key esc
+key g
+wait 1
 key cmd+0
 wait 1
 shot 11-today-again
