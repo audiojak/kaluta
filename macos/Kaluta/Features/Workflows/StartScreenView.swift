@@ -300,7 +300,8 @@ struct WorkflowCard: View {
                 // Four to a row: the name on one line, its key below with
                 // the estimate, so "Waiting on others" is not cut or wrapped.
                 HStack(spacing: Space.m) {
-                    Circle().fill(Tone.workflow(summary.kind)).frame(width: Space.l, height: Space.l)
+                    Circle().fill(Tone.workflow(summary.kind).opacity(empty ? Tone.quietMarkOpacity : 1))
+                        .frame(width: Space.l, height: Space.l)
                     // Five to a row has room for "Waiting", not "Waiting on others".
                     ViewThatFits(in: .horizontal) {
                         Text(summary.kind.title)
@@ -308,8 +309,11 @@ struct WorkflowCard: View {
                     }
                     .font(TypeRole.workflowControl)
                     .lineLimit(1)
+                    .foregroundStyle(empty ? .secondary : .primary)
                 }
-                Text(Self.detail(summary)).font(TypeRole.workflowContext).foregroundStyle(.primary)
+                // Nothing in it: quiet, still readable ("Not checked yet" is news).
+                Text(Self.detail(summary)).font(TypeRole.workflowContext)
+                    .foregroundStyle(empty ? .secondary : .primary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 HStack(alignment: .firstTextBaseline, spacing: Space.m) {
@@ -323,10 +327,11 @@ struct WorkflowCard: View {
             .background {
                 RoundedRectangle(cornerRadius: Radius.panel).fill(Tone.workflowSurface).workflowMorph(summary.kind)
             }
-            .opacity(empty ? 0.6 : 1)
             .contentShape(RoundedRectangle(cornerRadius: Radius.panel))
+            // Disabled, but not drawn so: that dimming left about 1.5:1.
+            .environment(\.isEnabled, true)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(QuietWhenDisabledButtonStyle())
         .disabled(empty && summary.kind != .teach && summary.kind != .agents)
         .hoverHelp("\(summary.kind.title) (\(summary.kind.number))")
         .accessibilityLabel("\(summary.kind.title). \(Self.detail(summary))")

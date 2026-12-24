@@ -114,6 +114,21 @@ extension Tone {
 
     /// Cards and fields on a workflow's ground.
     static let workflowSurface = Color(nsColor: .textBackgroundColor)
+
+    /// A colour mark on a control with nothing behind it: still its
+    /// colour, plainly quieter than a live one.
+    static let quietMarkOpacity = 0.5
+}
+
+/// A plain button that does not dim its label when disabled: the label
+/// draws its own quiet state in colours that can still be read. The
+/// system's dimming of a disabled plain button cannot be.
+struct QuietWhenDisabledButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? Self.pressedOpacity : 1)
+    }
+
+    static let pressedOpacity = 0.75
 }
 
 /// A key the command answers to, drawn on its control ("E", "⌘Return").
