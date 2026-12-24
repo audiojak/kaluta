@@ -23,6 +23,7 @@ Deciders: John Kennedy
 ## Context
 
 - Amends: spec §6.2 (store), §14.5 (composer), §14.6a (quitting)
+- Amended by: ADR 0027 (line 5: a campaign's queue is its own, and a delayed send in it is not a late scheduled draft)
 - Spec: §14.5 amendment 2026-11-18
 - The user wants to write a message now and have it go at a time they choose. Gmail has no API for scheduled sends, and Kaluta has no server (spec §0), so whatever sends the message at its time is the app itself.
 - The first plan put the send in the outbox with a time. Reading the send path showed three things wrong with that:
@@ -36,7 +37,7 @@ Deciders: John Kennedy
 2. MUST_NOT: Queue a scheduled send in the outbox before its time comes.
 3. MUST: Unschedule a draft before sending it, whether by hand or because its time came.
 4. MUST: Send due drafts by the ordinary send with no Undo Send hold.
-5. MUST_NOT: Send a draft found more than one hour after its time without asking the user.
+5. MUST_NOT: Send a draft found more than one hour after its time without asking the user; a campaign's delayed send is in the campaign's own queue (ADR 0027), not a scheduled draft, and is not asked about.
 6. MUST: Turn a scheduled draft that cannot be sent back into an ordinary draft and report it, without retrying at every check.
 7. MUST: Make scheduling, changing the time and unscheduling undoable from the app's undo stack with the time the draft had before.
 

@@ -260,7 +260,7 @@ private struct NextWorkflowCard: View {
 }
 
 /// Another workflow, with its count and key.
-private struct WorkflowCard: View {
+struct WorkflowCard: View {
     let summary: WorkflowSummary
     let start: () -> Void
 
@@ -296,12 +296,17 @@ private struct WorkflowCard: View {
         // Reminders still to come (Triage's *Remind me later*).
         let reminders = s.kind == .triage && s.later > 0
             ? " · \(s.later) reminder\(s.later == 1 ? "" : "s") to come" : ""
+        // Waiting: sent mail Kaluta has still to look at. Until it has,
+        // nothing found is not nothing waiting.
+        let unchecked = s.kind == .waiting && s.later > 0
+            ? "\(s.later) sent email\(s.later == 1 ? "" : "s") still to check" : nil
+        if n == 0, let unchecked { return "Not checked yet · " + unchecked }
         if n == 0 { return "Nothing waiting" + reminders }
         switch s.kind {
         case .triage: return "\(n) new conversation\(n == 1 ? "" : "s")" + reminders
         case .replies: return "\(n) waiting on your answer"
         case .tasks: return "\(n) for today" + (s.later > 0 ? " · \(s.later) later this week" : "")
-        case .waiting: return "\(n) with no answer"
+        case .waiting: return "\(n) with no answer" + (unchecked.map { " · " + $0 } ?? "")
         case .reading: return "\(n) due today"
         case .agents: return "\(n) waiting on you"
         case .teach: return "\(n) to decide"

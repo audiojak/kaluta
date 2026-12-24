@@ -50,6 +50,18 @@ struct PaletteTests {
             #expect(model.listCommand(for: key) != nil, "\(key) runs a command")
         }
         #expect(model.listCommand(for: "l") == nil && model.listCommand(for: "b") == nil, "pickers stay with the list")
+        // W answers only while a notice asks why; then it asks for the field.
+        let why = try #require(model.listCommand(for: "w"))
+        #expect(why.unavailable != nil && why.title == "Tell Kaluta Why")
+        let account = try #require(model.openAccountID)
+        model.undo.show("Moved to the Inbox.", accountID: account)
+        model.reasonRequest = AppModel.ReasonRequest(noticeID: try #require(model.undo.notice?.id), proposalID: 1, threadID: "t")
+        let asked = model.reasonAsked
+        let ready = try #require(model.listCommand(for: "w"))
+        #expect(ready.unavailable == nil)
+        ready.run()
+        #expect(model.reasonAsked == asked + 1)
+        model.reasonRequest = nil
         #expect(commands.contains { $0.title == "Go to Inbox" })
         // Workflows are listed only while they are on, and starting one
         // from the mail view shows it (the window was left on mail).

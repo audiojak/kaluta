@@ -1,0 +1,96 @@
+# The atlas: every screen the snapshot options can reach.
+# name | extra arguments (scripts/remote-shots.sh snap)
+# Mail window
+mail-inbox | -KalutaSnapshotSelectFirst YES
+mail-inbox-none-selected |
+mail-inbox-third | -KalutaSnapshotSelectIndex 3
+mail-kaluta-column | -KalutaSnapshotSelectFirst YES -KalutaSnapshotAgentPanel YES
+mail-kaluta-answer | -KalutaSnapshotSelectFirst YES -KalutaSnapshotAgentPrompt What_is_Taylor_asking_for
+mail-proposal | -KalutaSnapshotSelectFirst YES -KalutaSnapshotProposal Archive_12_newsletters
+mail-archive-undo | -KalutaSnapshotSelectFirst YES -KalutaSnapshotArchive YES
+mail-search | -KalutaSnapshotSearch contract
+mail-starred | -KalutaSnapshotMailbox @starred
+mail-unread | -KalutaSnapshotMailbox @unread
+mail-attachments | -KalutaSnapshotMailbox @attachments
+mail-archive | -KalutaSnapshotMailbox @archive
+mail-stale | -KalutaSnapshotSelectFirst YES -KalutaSnapshotStaleMail 30
+# Composer
+compose-new | -KalutaSnapshotCompose new
+compose-reply | -KalutaSnapshotSelectFirst YES -KalutaSnapshotCompose reply
+compose-forward | -KalutaSnapshotSelectFirst YES -KalutaSnapshotCompose forward
+# Tasks
+tasks | -KalutaSnapshotTaskList YES
+task-dialog | -KalutaSnapshotSelectFirst YES -KalutaSnapshotTask YES
+# Dashboard and workflows
+dashboard | -KalutaDemoWorkflows YES
+dashboard-stale | -KalutaDemoWorkflows YES -KalutaSnapshotStaleMail 30
+wf-triage | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow triage
+wf-replies | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow replies
+wf-tasks | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow tasks
+wf-waiting | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow waiting
+wf-reading | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow reading
+wf-teach | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow teach
+wf-triage-agent-waiting | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow triage -KalutaSnapshotAgentWaiting YES
+wf-replies-say | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow replies -KalutaSnapshotWorkflowSay Thursday_works
+wf-replies-say-empty | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow replies -KalutaSnapshotWorkflowSay ""
+wf-replies-cc | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow replies -KalutaSnapshotWorkflowSay Thursday_works -KalutaSnapshotWorkflowCc je
+# Knowledge
+knows | -KalutaSnapshotMailbox @knows
+guide | -KalutaSnapshotMailbox @guide
+guide-category | -KalutaSnapshotGuide category
+guide-decisions | -KalutaSnapshotGuide decisions
+guide-analysis | -KalutaSnapshotGuide analysis
+guide-banner | -KalutaSnapshotGuidePrompt banner
+guide-invite | -KalutaSnapshotGuidePrompt invite
+guide-ready | -KalutaSnapshotGuidePrompt ready
+facts | -KalutaSnapshotGuide facts
+facts-proposed | -KalutaSnapshotGuide facts-proposed
+contacts-list | -KalutaSnapshotContacts list
+contact-page | -KalutaSnapshotContacts page
+contact-ask | -KalutaSnapshotContacts ask
+contact-addtag | -KalutaSnapshotContacts addtag
+contact-tags | -KalutaSnapshotContacts tags
+contact-pastmail | -KalutaSnapshotContacts pastmail
+contact-dive | -KalutaSnapshotContacts dive
+contact-fact | -KalutaSnapshotContacts fact
+contact-newtask | -KalutaSnapshotContacts newtask
+contact-learning | -KalutaSnapshotContacts learning
+contact-settings | -KalutaSnapshotContacts settings
+contact-agentsettings | -KalutaSnapshotContacts agentsettings
+# Routines and Clean Up
+routines | -KalutaSnapshotRoutine claudeCloud
+cleanup-sender | -KalutaSnapshotCleanUp sender
+cleanup-people | -KalutaSnapshotCleanUp people
+cleanup-subject | -KalutaSnapshotCleanUp subject
+cleanup-lists | -KalutaSnapshotCleanUp mailingList
+cleanup-time | -KalutaSnapshotCleanUp time
+cleanup-social | -KalutaSnapshotCleanUp social
+cleanup-promotions | -KalutaSnapshotCleanUp promotions
+cleanup-size | -KalutaSnapshotCleanUp size
+cleanup-all-mail | -KalutaSnapshotCleanUp sender -KalutaSnapshotCleanUpScope all
+cleanup-progress | -KalutaSnapshotCleanUp sender -KalutaSnapshotCleanUpProgress YES
+cleanup-unsubscribe | -KalutaSnapshotCleanUp mailingList -KalutaSnapshotCleanUpUnsubscribe one
+cleanup-archive-undo | -KalutaSnapshotCleanUp sender -KalutaSnapshotCleanUpArchive YES
+cleanup-loading | -KalutaSnapshotCleanUp sender -KalutaSnapshotCleanUpLoad loading
+cleanup-ask | -KalutaSnapshotCleanUp sender -KalutaSnapshotCleanUpLoad ask
+# Agent mailboxes and the rules server
+agent-create | -KalutaSnapshotAgentMailbox create
+agent-agentmail | -KalutaSnapshotAgentMailbox agentmail
+agent-path | -KalutaSnapshotAgentMailbox path
+agent-add | -KalutaSnapshotAgentMailbox add
+agent-pane | -KalutaSnapshotAgentMailbox pane
+agent-verify | -KalutaSnapshotAgentMailbox verify
+agent-banner | -KalutaSnapshotAgentMailbox banner
+agent-domain | -KalutaSnapshotAgentMailbox domain
+agent-two | -KalutaSnapshotAgentMailbox two
+rules-sheet | -KalutaSnapshotRulesServer sheet
+rules-status | -KalutaSnapshotRulesServer status
+rules-error | -KalutaSnapshotRulesServer error
+rules-facts | -KalutaSnapshotRulesServer facts
+rules-connect | -KalutaSnapshotRulesServer connect-connector
+rules-agents | -KalutaSnapshotRulesServer agents
+rules-reports | -KalutaSnapshotRulesServer reports
+# Other
+feedback-bug | -KalutaSnapshotFeedback bug
+feedback-idea | -KalutaSnapshotFeedback idea
+sync-debugger | -KalutaSnapshotSyncDebugger YES

@@ -25,7 +25,7 @@ const BATCH: usize = 10;
 /// Sent messages read a day per account (the check's cap).
 pub(crate) const DAILY_CAP: u32 = 100;
 /// How far back the first check reads.
-const LOOK_BACK_MS: Millis = 14 * 86_400_000;
+pub(crate) const LOOK_BACK_MS: Millis = 14 * 86_400_000;
 const BODY_CAP: usize = 2_000;
 const REASON_CAP: usize = 160;
 
@@ -62,8 +62,14 @@ pub struct WaitingCheckInfo {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct WaitingInfo {
     pub thread_id: String,
-    /// Who it waits on: the first recipient's name, else address.
+    /// Whom it waits on, by name (else address): everyone the message
+    /// asked, or those still to answer when each is waited on by
+    /// themselves ("Ana, Ben and 3 others").
     pub who: String,
+    /// Those asked who have answered, when each is waited on by themselves.
+    pub answered_by: Vec<String>,
+    /// A delivery failure came back since the message was sent.
+    pub bounced: bool,
     /// When the message waited on was sent.
     pub since: i64,
     /// Why the check thought it expects an answer.
@@ -253,10 +259,12 @@ impl Core {
     }
 }
 
-fn info(w: store::WaitingRow, reason: String, who: String) -> WaitingInfo {
+fn info(w: store::WaitingRow, reason: String, standing: &store::Standing) -> WaitingInfo {
     WaitingInfo {
         thread_id: w.thread_id,
-        who,
+        who: standing.who().unwrap_or_default(),
+        answered_by: if standing.each { standing.answered.iter().map(|a| a.name.clone()).collect() } else { vec![] },
+        bounced: standing.bounced,
         since: w.since,
         reason,
         nudges: serde_json::from_str(&w.nudges_json).unwrap_or_default(),
@@ -277,8 +285,8 @@ impl Core {
                         .prepare_cached("SELECT reason FROM waiting_checks WHERE message_id = ?1")?
                         .query_row([&w.message_id], |r| r.get::<_, String>(0))
                         .unwrap_or_default();
-                    let who = store::who(c, &w.message_id)?.unwrap_or_default();
-                    Ok(Some(info(w, reason, who)))
+                    let standing = store::standing(c, &w.message_id, w.since)?;
+                    Ok(Some(info(w, reason, &standing)))
                 })
                 .await?)
         })

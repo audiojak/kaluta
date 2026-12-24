@@ -877,7 +877,7 @@ struct WorkflowRail: View {
         case "later": "Check again later"
         case "nudged": "Nudged"
         case .some: "Done"
-        case nil: WaitingLine.waited(wait, now: now)
+        case nil: wait.bounced ? "Bounced · \(WaitingLine.waited(wait, now: now))" : WaitingLine.waited(wait, now: now)
         }
     }
 
@@ -1073,13 +1073,30 @@ struct WaitingLine: View {
                 .font(TypeRole.workflowKey).fontWeight(.semibold)
                 .padding(.horizontal, Space.m).padding(.vertical, Space.hair)
                 .background(Tone.workflow(kind).opacity(0.14), in: Capsule())
-            if !wait.reason.isEmpty {
+            if let standing = Self.standing(wait) {
+                // What came back that is not an answer, and who has
+                // answered when each person is waited on.
+                Label(standing, systemImage: wait.bounced ? "exclamationmark.arrow.triangle.2.circlepath" : "checkmark")
+                    .font(TypeRole.workflowContext)
+                    .foregroundStyle(.secondary)
+            } else if !wait.reason.isEmpty {
                 Label(wait.reason, systemImage: "sparkle")
                     .font(TypeRole.workflowContext)
                     .foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// What is known of the wait beyond its days: a delivery failure, and
+    /// who has answered so far. Nil when there is neither.
+    static func standing(_ wait: WaitingInfo) -> String? {
+        var parts: [String] = []
+        if wait.bounced { parts.append("A delivery failure came back") }
+        if !wait.answeredBy.isEmpty {
+            parts.append("\(wait.answeredBy.formatted(.list(type: .and))) answered")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// "9 days", "1 day", "today".
@@ -1175,7 +1192,7 @@ struct WorkflowEndView: View {
             VStack(spacing: Space.xxxl) {
                 CompletionRing(kind: session.kind, celebrating: earned, animated: earned)
                 VStack(spacing: Space.s) {
-                    Text(Self.headline(session)).font(TypeRole.workflowHeadline)
+                    Text(Self.headline(session, unchecked: unchecked)).font(TypeRole.workflowHeadline)
                     if let line = Self.subline(score) {
                         Text(line).font(TypeRole.workflowContent).foregroundStyle(.secondary)
                     }
@@ -1211,7 +1228,15 @@ struct WorkflowEndView: View {
         }
     }
 
-    static func headline(_ session: WorkflowSession) -> String {
+    /// Waiting: the sent mail Kaluta has still to check.
+    private var unchecked: Int {
+        guard session.kind == .waiting else { return 0 }
+        return Int(model.workflowOverview?.workflows.first { $0.kind == .waiting }?.later ?? 0)
+    }
+
+    static func headline(_ session: WorkflowSession, unchecked: Int = 0) -> String {
+        // An empty set before Kaluta has looked says so.
+        if session.total == 0, unchecked > 0 { return "Kaluta has not checked your sent mail yet." }
         guard session.total > 0 else { return "Nothing waiting here." }
         // Ended by skipping what was left: not everything is decided.
         if let left = leftForLater(session.score) { return left }

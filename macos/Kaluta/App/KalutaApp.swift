@@ -299,6 +299,9 @@ struct MailCommands: Commands {
             Divider() // menu
             Button("New Task from Email…") { Task { await model.openTaskDialog() } }
                 .disabled(!mailKey || model.taskTarget == nil)
+            // The reason field in the notice that asks why (W in the list).
+            Button("Tell Kaluta Why") { model.reasonAsked += 1 }
+                .disabled(!mailKey || model.reasonRequest == nil)
             Button("Create Tasks…") { Task { await model.openBulkTasks() } }
                 .disabled(!mailKey || model.isTaskList || model.threads.rows.isEmpty)
             // The page of the person the conversation is with (spec §14.16).

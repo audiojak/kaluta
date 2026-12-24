@@ -1,0 +1,111 @@
+// Sends keys and clicks to one process and finds its windows, for
+// scripts/shots/walk.sh. Events are posted to the process itself, never
+// to whatever is in front, so nothing else on the Mac receives them.
+//
+//   kdrive windows PID            front to back: id x y width height
+//   kdrive size PID W H           move the front window to 80,60 and size it
+//   kdrive activate PID
+//   kdrive key PID SPEC           return, esc, down, cmd+k, shift+r, j, 3, /
+//   kdrive type PID TEXT
+//   kdrive click PID X Y          points from the front window's top left
+import AppKit
+import ApplicationServices
+
+let args = CommandLine.arguments
+guard args.count >= 3, let pidValue = Int32(args[2]) else {
+    FileHandle.standardError.write(Data("usage: kdrive windows|size|activate|key|type|click PID …\n".utf8))
+    exit(2)
+}
+let pid = pid_t(pidValue)
+
+func windows() -> [(id: Int, bounds: CGRect)] {
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    return list.compactMap { w in
+        guard (w[kCGWindowOwnerPID as String] as? Int32) == pid,
+              (w[kCGWindowLayer as String] as? Int) == 0,
+              let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+              let id = w[kCGWindowNumber as String] as? Int else { return nil }
+        let rect = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
+        return rect.width > 100 && rect.height > 60 ? (id, rect) : nil
+    }
+}
+
+let keyCodes: [String: CGKeyCode] = [
+    "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11,
+    "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21,
+    "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28, "0": 29, "]": 30, "o": 31,
+    "u": 32, "[": 33, "i": 34, "p": 35, "l": 37, "j": 38, "'": 39, "k": 40, ";": 41, "\\": 42,
+    ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, "`": 50,
+    "return": 36, "tab": 48, "space": 49, "delete": 51, "esc": 53,
+    "left": 123, "right": 124, "down": 125, "up": 126,
+]
+
+func post(_ event: CGEvent?) {
+    event?.postToPid(pid)
+    usleep(40_000)
+}
+
+switch args[1] {
+case "windows":
+    for w in windows() {
+        print(w.id, Int(w.bounds.minX), Int(w.bounds.minY), Int(w.bounds.width), Int(w.bounds.height))
+    }
+case "activate":
+    NSRunningApplication(processIdentifier: pid)?.activate()
+    usleep(300_000)
+case "size":
+    guard args.count == 5, let w = Double(args[3]), let h = Double(args[4]) else { exit(2) }
+    let app = AXUIElementCreateApplication(pid)
+    var value: CFTypeRef?
+    AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
+    guard let first = (value as? [AXUIElement])?.first else {
+        FileHandle.standardError.write(Data("kdrive: no window\n".utf8)); exit(1)
+    }
+    var origin = CGPoint(x: 80, y: 60)
+    var size = CGSize(width: w, height: h)
+    if let p = AXValueCreate(.cgPoint, &origin) { AXUIElementSetAttributeValue(first, kAXPositionAttribute as CFString, p) }
+    if let s = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(first, kAXSizeAttribute as CFString, s) }
+case "key":
+    guard args.count == 4 else { exit(2) }
+    var flags: CGEventFlags = []
+    var name = ""
+    for part in args[3].lowercased().split(separator: "+", omittingEmptySubsequences: false) {
+        switch part {
+        case "cmd": flags.insert(.maskCommand)
+        case "shift": flags.insert(.maskShift)
+        case "alt", "opt": flags.insert(.maskAlternate)
+        case "ctrl": flags.insert(.maskControl)
+        default: name = String(part)
+        }
+    }
+    if args[3] == "+" || args[3].hasSuffix("++") { name = "=" ; flags.insert(.maskShift) }
+    guard let code = keyCodes[name] else {
+        FileHandle.standardError.write(Data("kdrive: no key \(args[3])\n".utf8)); exit(2)
+    }
+    let source = CGEventSource(stateID: .hidSystemState)
+    for down in [true, false] {
+        let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
+        event?.flags = flags
+        post(event)
+    }
+case "type":
+    guard args.count == 4 else { exit(2) }
+    let source = CGEventSource(stateID: .hidSystemState)
+    for scalar in args[3].utf16 {
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
+            var unit = scalar
+            event?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit)
+            post(event)
+        }
+    }
+case "click":
+    guard args.count == 5, let x = Double(args[3]), let y = Double(args[4]), let front = windows().first else { exit(2) }
+    let point = CGPoint(x: front.bounds.minX + x, y: front.bounds.minY + y)
+    let source = CGEventSource(stateID: .hidSystemState)
+    for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+        post(CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left))
+    }
+default:
+    exit(2)
+}

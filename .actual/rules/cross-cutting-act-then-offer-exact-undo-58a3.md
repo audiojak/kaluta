@@ -9,7 +9,7 @@ metadata:
     source:
       origin: local
       path: docs/adr/0006-exact-undo.md
-      digest: sha256:ac963cd48e0fa1cce58d3a7a642839af5359efdd7081d7da81f11cdc0550e558
+      digest: sha256:97cc8fea7b68b982dea4f9f4f57dfaea85ee24e7360a7c1faf1bee09ada2345e
   scope:
     root: .
     paths:
@@ -31,4 +31,4 @@ Scope: applies to `crates/mail-store/src/undo.rs`, `crates/mail-store/src/outbox
 - **R-58A30DDA-003** MUST: Run the outbox strictly in order, so an undo never reaches the server before the action it reverses.
 - **R-58A30DDA-004** SHOULD NOT: Add confirmation dialogs for actions that can be undone; confirm only what cannot be undone.
 - **R-58A30DDA-005** MUST NOT: Put agent and routine actions on the user's undo stack; they have the activity log and a run's Undo.
-- **R-58A30DDA-006** MUST: Hold a send in the outbox for the Undo Send delay (default 10 s), and send held messages at once on quitting.
+- **R-58A30DDA-006** MUST: Hold a send in the outbox for the Undo Send delay (default 10 s), and send held messages at once on quitting; a campaign's paced sends are not held (ADR 0027), the screen says so before Send, and Undo stops what has not gone.

@@ -1,0 +1,70 @@
+# Job 4: find one conversation from last month and act on it.
+# Run: scripts/remote-shots.sh walk docs/design-review/2026-12/walks/04-find.walk docs/design-review/2026-12/img/04
+launch
+wait 3
+key esc
+key m
+wait 2
+key /
+wait 1
+type contract review
+wait 2
+shot 01-results
+# Return and Down from the search field.
+key return
+key down
+wait 1
+shot 02-return-down
+# Tab goes to the sidebar, Tab again to the list (FocusCycle.swift).
+key tab
+wait 1
+shot 03-tab-sidebar
+key tab
+key j
+key j
+key j
+wait 1
+shot 04-selected
+key space
+wait 1
+shot 05-space
+key e
+wait 1
+shot 06-archived
+key cmd+z
+wait 1
+shot 07-undone
+key esc
+wait 1
+shot 08-esc
+key m
+wait 1
+shot 09-mail-again
+quit
+# The palette.
+launch
+wait 3
+key esc
+key m
+wait 2
+key cmd+k
+wait 1
+shot 10-palette
+type contract
+wait 1
+shot 11-palette-typed
+key return
+wait 3
+shot 12-asked
+quit
+# Return on a selected result.
+launch
+wait 3
+key esc
+key m
+wait 2
+key j
+key return
+wait 2
+shotall 13-return-opens
+quit

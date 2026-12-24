@@ -1,0 +1,49 @@
+# Job 13: answer a batch of inbound messages of one kind, each with its
+# own paragraph. First the Replies workflow, then a label as the set
+# with Kaluta asked to draft for all of it.
+launch
+wait 3
+key esc
+wait 45
+shot 01-dashboard
+key 2
+wait 2
+shot 02-replies-first
+key return
+wait 1
+shot 03-answers
+key 1
+wait 2
+shot 04-email
+key tab
+type Offer no call before agreement
+wait 1
+shot 05-tell
+key return
+wait 2
+shot 06-changed
+key cmd+return
+wait 2
+shot 07-next
+key esc
+wait 1
+key m
+wait 1
+key /
+type label:Customers
+key return
+wait 1
+key tab
+key tab
+key cmd+a
+wait 1
+shot 08-label-as-set
+key cmd+k
+type Draft a reply to each of these
+key return
+wait 4
+shot 09-kaluta-one-draft
+key cmd+4
+wait 1
+shot 10-drafts
+quit

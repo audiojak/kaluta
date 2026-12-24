@@ -1,0 +1,60 @@
+# Job 11: send the same ask to thirty people found by a search.
+# Today's app, to find where it gives out: search, select all, try to
+# write to the selection, ask Kaluta, then address a message by hand.
+launch
+wait 3
+key esc
+wait 1
+key m
+wait 1
+key /
+type contract
+key return
+wait 1
+shot 01-search
+key tab
+key tab
+key cmd+a
+wait 1
+shot 02-all-selected
+key r
+wait 1
+shot 03-reply-does-nothing
+key cmd+k
+type Draft an email to each of these people asking a favour
+key return
+wait 4
+shot 04-kaluta-drafts-one
+key cmd+n
+wait 2
+shot 05-new-message-empty
+type ree
+wait 1
+shot 06-completing
+key return
+type kendall
+key return
+type hayden
+key return
+wait 1
+key tab
+type A favour to ask
+key tab
+type /
+wait 1
+shot 07-no-snippets
+key esc
+key alt+shift+cmd+d
+wait 1
+shot 08-send-when
+key esc
+click 727 66
+wait 1
+shot 09-cc-bcc
+key shift+cmd+d
+wait 2
+shotall 10-after-send
+key cmd+3
+wait 1
+shot 11-sent
+quit
