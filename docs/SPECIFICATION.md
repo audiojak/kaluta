@@ -3320,7 +3320,11 @@ direction *Paper* is an optional theme, never the default.
   `p` open the next and the previous message and make it the one Reply
   answers.)* Attachments strip with Quick Look
   (`QLPreviewPanel`) and drag-out.
-- Agent prompt: "Ask Claude…"/"Ask Codex…" with the provider switcher. The
+- Agent prompt: "Ask Kaluta…" with the provider switcher *(amended
+  2026-10-11, principle 17: the interface says Kaluta wherever it means
+  the AI, and names Claude Code or Codex only where the backend is
+  chosen or audited, in setup errors, and where it says which program
+  mail goes to; before, "Ask Claude…"/"Ask Codex…")*. The
   field is never disabled, so ⌘K always lands in it and words can be typed
   ahead; *Send* (and Return) wait for a ready agent, and a line under the
   field says why it is not ("Claude Code isn't installed", "needs you to
