@@ -22,6 +22,9 @@ extension TypeRole {
     static let workflowKey = Font.system(size: 13)
     /// A score tile's figure.
     static let workflowFigure = Font.system(size: 34, weight: .semibold).monospacedDigit()
+    /// A figure of the week on Today: quieter than a job's count is loud,
+    /// so the week never outshouts the day.
+    static let workflowWeekFigure = Font.system(size: 24, weight: .semibold).monospacedDigit()
     /// A verification code in the Agents workflow, to read off at a glance.
     static let workflowCode = Font.system(size: 56, weight: .semibold, design: .monospaced)
 }
@@ -29,6 +32,11 @@ extension TypeRole {
 extension WorkflowKind {
     /// In the start screen's order.
     static let all: [WorkflowKind] = [.triage, .replies, .tasks, .waiting, .reading, .agents, .teach, .followups]
+
+    /// One of the day's jobs, with a card on Today and a share of its
+    /// minutes. Agents and Teach Kaluta are places in the sidebar (design
+    /// review 2026-12, the Dashboard with figures).
+    var isJob: Bool { self != .agents && self != .teach }
 
     var title: String {
         switch self {
@@ -40,6 +48,15 @@ extension WorkflowKind {
         case .agents: "Agents"
         case .teach: "Teach Kaluta"
         case .followups: "Follow-ups"
+        }
+    }
+
+    /// Its name where a card is narrow.
+    var shortTitle: String {
+        switch self {
+        case .waiting: "Waiting"
+        case .reading: "Reading"
+        default: title
         }
     }
 
@@ -97,6 +114,21 @@ extension Tone {
 
     /// Cards and fields on a workflow's ground.
     static let workflowSurface = Color(nsColor: .textBackgroundColor)
+
+    /// A colour mark on a control with nothing behind it: still its
+    /// colour, plainly quieter than a live one.
+    static let quietMarkOpacity = 0.5
+}
+
+/// A plain button that does not dim its label when disabled: the label
+/// draws its own quiet state in colours that can still be read. The
+/// system's dimming of a disabled plain button cannot be.
+struct QuietWhenDisabledButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? Self.pressedOpacity : 1)
+    }
+
+    static let pressedOpacity = 0.75
 }
 
 /// A key the command answers to, drawn on its control ("E", "⌘Return").

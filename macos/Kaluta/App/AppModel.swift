@@ -489,6 +489,8 @@ final class AppModel {
     }
     /// The start screen's counts, estimates and Done today.
     var workflowOverview: WorkflowOverview?
+    /// The week on Today: figures over time (ADR 0029).
+    var weekFigures: WeekFigures?
     /// Why Kaluta's background work is waiting for an agent, when it is
     /// (`AgentWaitingNotice`).
     var agentWaiting: String? { agentWaitingShown ?? workflowOverview?.agentWaiting }

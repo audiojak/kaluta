@@ -10,6 +10,9 @@
 #   key SPEC                       return, esc, down, cmd+k, shift+r, j, 3, /
 #   type TEXT                      the rest of the line
 #   click X Y                      points from the front window's top left
+#   say NAME                       what the app says to assistive software, to NAME-<appearance>.txt
+#   press TEXT                     press the control whose spoken words hold TEXT,
+#                                  wherever it is (no position to get wrong)
 #   hkey SPEC                      a real key press (reaches a popover or a second window)
 #   htype TEXT                     text typed the same way (reaches a panel such as the palette)
 #   hclick X Y [right]             a real click (reaches tables and the sidebar)
@@ -36,6 +39,13 @@ fi
 K=build/shots/kdrive
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 STEPS="$(cat)"
+# (Read into a variable first: under pipefail, grep -q closing the pipe
+# early would make the test fail.)
+CONSOLE="$(/usr/sbin/ioreg -n Root -d1)"
+if [[ "$CONSOLE" == *'"CGSSessionScreenIsLocked"=Yes'* ]]; then
+  echo "walk: the screen is locked: no picture can be taken and the app shows no windows; unlock it and run again" >&2
+  exit 6
+fi
 PID=""
 DATA=""
 
@@ -56,6 +66,17 @@ trap stop EXIT
 
 front() { "$K" windows "$PID" </dev/null | head -1 | cut -d' ' -f1; }
 
+# Where this shell may not picture the screen (no Screen Recording
+# permission), the demo pictures its own windows instead.
+SELF=""
+"$K" canshoot 0 </dev/null || SELF=1
+selfshot() {
+  rm -f "$OUT/.shots/$1".done "$OUT/.shots/$1"-*.png
+  "$K" shot "$PID" "$1" </dev/null
+  for _ in $(seq 1 40); do [[ -f "$OUT/.shots/$1.done" ]] && return 0; sleep 0.25; done
+  echo "FAILED $1 (the app did not answer)"; return 1
+}
+
 for AP in $APPEARANCES; do
   # The app takes its appearance from the system outside snapshot mode
   # (-AppleInterfaceStyle is not honoured), and this script does not
@@ -72,7 +93,7 @@ for AP in $APPEARANCES; do
         style=()
         "$OURS" -KalutaDataDirectory "$DATA" -KalutaDemo YES -KalutaFakeAgents YES \
           -KalutaDemoWorkflows YES -ApplePersistenceIgnoreState YES \
-          -KalutaDemoArrivalSeconds 3600 ${style[@]+"${style[@]}"} "$@" \
+          -KalutaDemoArrivalSeconds 3600 -KalutaWalkShots "$OUT/.shots" ${style[@]+"${style[@]}"} "$@" \
           </dev/null >/dev/null 2>"$OUT/app-$AP.log" &
         PID=$!
         for _ in $(seq 1 60); do [[ -n "$(front)" ]] && break; sleep 0.5; done
@@ -86,6 +107,8 @@ for AP in $APPEARANCES; do
       type) "$K" type "$PID" "$*" </dev/null; sleep 0.4 ;;
       click) "$K" click "$PID" "$1" "$2" </dev/null; sleep 0.6 ;;
       htype) "$K" htype "$PID" "$*" </dev/null || echo "walk: htype failed"; sleep 0.4 ;;
+      say) "$K" say "$PID" </dev/null > "$OUT/$1-$AP.txt" || echo "walk: say $1 failed" ;;
+      press) "$K" press "$PID" "$*" </dev/null || echo "walk: press $* failed"; sleep 0.8 ;;
       hkey) "$K" hkey "$PID" "$1" </dev/null || echo "walk: hkey $1 failed"; sleep 0.6 ;;
       hclick) "$K" hclick "$PID" "$@" </dev/null || echo "walk: hclick $* failed"; sleep 0.6 ;;
       hscroll) "$K" hscroll "$PID" "$@" </dev/null || echo "walk: hscroll $* failed"; sleep 0.8 ;;
@@ -98,8 +121,18 @@ for AP in $APPEARANCES; do
       screen) screencapture -x "$OUT/$1-$AP.png" </dev/null || echo "FAILED $1-$AP" ;;
       shot)
         kill -0 "$PID" 2>/dev/null || { echo "walk: the app is gone before shot $1" >&2; exit 5; }
-        screencapture -x -o -l "$(front)" "$OUT/$1-$AP.png" </dev/null || echo "FAILED $1-$AP" ;;
+        if [[ -n "$SELF" ]]; then
+          selfshot "$1" && mv "$OUT/.shots/$1-1.png" "$OUT/$1-$AP.png" 2>/dev/null || echo "FAILED $1-$AP"
+        else
+          screencapture -x -o -l "$(front)" "$OUT/$1-$AP.png" </dev/null || echo "FAILED $1-$AP"
+        fi ;;
       shotall)
+        if [[ -n "$SELF" ]]; then
+          selfshot "$1" && for f in "$OUT/.shots/$1"-*.png; do
+            n="${f##*-}"; mv "$f" "$OUT/$1-${n%.png}-$AP.png"
+          done
+          continue
+        fi
         n=0
         while read -r id _; do
           n=$((n + 1)); screencapture -x -o -l "$id" "$OUT/$1-$n-$AP.png" </dev/null

@@ -38,6 +38,7 @@ mod facts;
 mod facts_io;
 mod feedback;
 pub mod ffi;
+mod figures;
 mod followups;
 mod forward_rules;
 mod granola;

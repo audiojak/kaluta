@@ -86,6 +86,8 @@ extension AppModel {
     func refreshWorkflowOverview() async {
         guard let core else { return }
         workflowOverview = try? await core.workflowOverview()
+        // Also keeps the record: the day's first look opens its row.
+        weekFigures = try? await core.weekFigures()
         catchUp = try? await core.catchUp()
         meetingBriefs = (try? await core.meetingBriefs()) ?? []
         for brief in meetingBriefs { notifier.scheduleBrief(brief, accountID: openAccountID) }

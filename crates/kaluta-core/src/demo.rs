@@ -38,6 +38,8 @@ impl Core {
                 mail_store::demo_contacts::generate(&db, now)?;
                 // A conversation long enough for the reader to fold.
                 let long = mail_store::demo_long::generate(&db, now)?;
+                // Two weeks of days, so Today's week is not an empty section.
+                mail_store::demo_figures::generate(&db, &crate::figures::days_before(now, 13), now)?;
                 db.write_blocking(|tx| mail_store::read::set_sync_state(tx, "account_email", mail_store::demo::ME))?;
                 Ok(bulk.messages + written.messages + long.messages)
             })

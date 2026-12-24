@@ -20,6 +20,7 @@ import os
 ///                                       -KalutaFakeAgents YES)
 ///   -KalutaSnapshotProposal <summary>  show a sample approval card
 ///   -KalutaSnapshotWidth <points>      resize the main window first
+///   -KalutaSnapshotHeight <points>     and make it this tall (a long page, whole)
 ///   -KalutaSnapshotArchive YES         archive the selection first (shows
 ///                                       the undo notice)
 ///   -KalutaSnapshotAgentPanel YES      open the empty agent column and
@@ -114,8 +115,52 @@ enum Snapshot {
     /// A snapshot run: no prompts that would cover what is captured.
     static var isRequested: Bool { UserDefaults.standard.string(forKey: "KalutaSnapshot") != nil }
 
+    /// The walk's pictures (scripts/shots/walk.sh), where the script's
+    /// shell may not picture the screen: with `-KalutaWalkShots DIR` on
+    /// the demo, the app writes its own visible windows to
+    /// `DIR/NAME-<n>.png`, front first, then `DIR/NAME.done`, each time
+    /// the notification `org.kaluta.walk.shot` names a picture. The
+    /// folder is fixed at launch and the name is cut to letters, digits
+    /// and hyphens, so a notification cannot write anywhere else.
+    private static var walkObserver: NSObjectProtocol?
+
+    static func walkShotsIfRequested() {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: "KalutaDemo"), let folder = defaults.string(forKey: "KalutaWalkShots") else { return }
+        let directory = URL(filePath: folder, directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        walkObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("org.kaluta.walk.shot"), object: nil, queue: .main
+        ) { note in
+            let name = String((note.object as? String ?? "").filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(80))
+            guard !name.isEmpty else { return }
+            Task { @MainActor in
+                let front = NSApp.keyWindow?.windowNumber
+                let windows = NSApp.windows
+                    .filter { $0.isVisible && $0.frame.width > 1 }
+                    .sorted { ($0.windowNumber == front ? 0 : 1, $0.windowNumber) < ($1.windowNumber == front ? 0 : 1, $1.windowNumber) }
+                var count = 0
+                for window in windows {
+                    var image: CGImage?
+                    do {
+                        image = try await WindowCapture.composited(window)
+                    } catch {
+                        // The picture then misses what only the window server draws.
+                        FileHandle.standardError.write(Data("walk shot \(name): drawn, not composited (\(error)); frame \(window.frame)\n".utf8))
+                        image = WindowCapture.drawn(window)
+                    }
+                    guard let image, let png = WindowCapture.png(image) else { continue }
+                    count += 1
+                    try? png.write(to: directory.appending(path: "\(name)-\(count).png"))
+                }
+                try? Data("\(count)\n".utf8).write(to: directory.appending(path: "\(name).done"))
+            }
+        }
+    }
+
     static func scheduleIfRequested(delegate: AppDelegate) {
         let defaults = UserDefaults.standard
+        walkShotsIfRequested()
         guard let path = defaults.string(forKey: "KalutaSnapshot") else { return }
         let delay = defaults.object(forKey: "KalutaSnapshotDelay") as? Double
             ?? Double(defaults.string(forKey: "KalutaSnapshotDelay") ?? "") ?? 3
@@ -133,10 +178,17 @@ enum Snapshot {
             // Some AppKit animations (split view items) only run in the
             // active app.
             NSApp.activate()
-            if let width = Double(defaults.string(forKey: "KalutaSnapshotWidth") ?? ""),
+            let width = Double(defaults.string(forKey: "KalutaSnapshotWidth") ?? "")
+            let height = Double(defaults.string(forKey: "KalutaSnapshotHeight") ?? "")
+            if width != nil || height != nil,
                let main = NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) }) {
                 var frame = main.frame
-                frame.size.width = width
+                if let width { frame.size.width = width }
+                // Taller from the top edge down, so the title bar stays put.
+                if let height {
+                    frame.origin.y += frame.size.height - height
+                    frame.size.height = height
+                }
                 // Never saved into the user's preferences.
                 AppDelegate.forgetWindowState(main)
                 main.setFrame(frame, display: true)
