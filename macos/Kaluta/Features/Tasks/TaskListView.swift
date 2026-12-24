@@ -31,6 +31,8 @@ struct TaskListView: View {
             }
         }
         .listStyle(.inset)
+        // The page's ground shows through (one surface, oagc-0y3a.12).
+        .scrollContentBackground(.hidden)
         .focused($focused)
         // Focus comes in from the sidebar (Tab), as for the thread list;
         // taking it on appear stole the arrows from the sidebar.

@@ -58,6 +58,16 @@ extension AppModel {
                         unavailable: reasonRequest == nil ? "Nothing is asking why just now" : nil) {
                 self.reasonAsked += 1
             },
+            // In a long conversation: on to the next message, or back,
+            // opening it (out of its fold if it is in one).
+            MailCommand(id: "next-message", title: "Next Message in the Conversation", keys: "N", listKey: "n",
+                        unavailable: showsConversation ? nil : "Open a conversation first") {
+                self.reader.stepMessage(by: 1)
+            },
+            MailCommand(id: "previous-message", title: "Previous Message in the Conversation", keys: "P", listKey: "p",
+                        unavailable: showsConversation ? nil : "Open a conversation first") {
+                self.reader.stepMessage(by: -1)
+            },
             MailCommand(id: "contact", title: "Show Contact", unavailable: taskTarget == nil ? "Select a conversation first" : nil) {
                 self.showContactOfSelection()
             },
@@ -75,7 +85,15 @@ extension AppModel {
             MailCommand(id: "agent", title: agent.isPresented ? "Hide Agent" : "Show Agent", keys: "⌥⌘I") {
                 self.agent.isPresented.toggle()
             },
+            // As View › Show/Hide Sidebar: the split view answers it.
+            MailCommand(id: "sidebar", title: "Show or Hide the Sidebar", keys: "⌃⌘S") {
+                NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+            },
         ]
+        if groupingOffered {
+            commands.append(MailCommand(id: "group", title: isGrouped ? "Show the List by Date" : "Group the List by What Is Needed",
+                                        keys: "G", listKey: "g", unavailable: groupingUnavailable) { self.toggleGrouping() })
+        }
         // Only while workflows are on: off, the window never shows one.
         commands += (workflowsEnabled ? WorkflowKind.all : []).map { kind in
             // From the mail view: the window shows a workflow only on the
@@ -86,8 +104,29 @@ extension AppModel {
             }
         }
         commands += snippetCommands(paletteSnippets)
+        // Every place in the sidebar (ADR 0028 line 9: it hides when the
+        // window is narrow). Choosing one leaves Today, as a click does.
+        if workflowsEnabled {
+            commands.append(MailCommand(id: "go-today", title: "Go to Today", keys: "⌘0") {
+                self.workflowSession = nil
+                self.showStart()
+            })
+        }
+        commands += [
+            MailCommand(id: "text-bigger", title: "Make Text Bigger", keys: "⌘+",
+                        unavailable: textStep(bigger: true) == nil ? "The text is at its largest" : nil) { self.stepText(bigger: true) },
+            MailCommand(id: "text-smaller", title: "Make Text Smaller", keys: "⌘−",
+                        unavailable: textStep(bigger: false) == nil ? "The text is at its smallest" : nil) { self.stepText(bigger: false) },
+            MailCommand(id: "text-actual", title: "Actual Text Size",
+                        unavailable: textScale == 1 ? "The text is at its actual size" : nil) { self.textScale = 1 },
+        ]
+        // One list with the View menu (ADR 0025): the same places, the same keys.
+        commands += MailCommands.pageShortcuts.map { page in
+            MailCommand(id: "go-\(page.id)", title: "Go to \(page.title)", keys: page.keys) { self.chooseMailbox(page.id) }
+        }
         commands += (mailboxes.systemMailboxes + mailboxes.labels).map { mailbox in
-            MailCommand(id: "go-\(mailbox.id)", title: "Go to \(mailbox.name)") { self.selectedMailboxID = mailbox.id }
+            MailCommand(id: "go-\(mailbox.id)", title: "Go to \(mailbox.name)",
+                        keys: MailCommands.shortcut(for: mailbox.id)) { self.chooseMailbox(mailbox.id) }
         }
         return commands
     }

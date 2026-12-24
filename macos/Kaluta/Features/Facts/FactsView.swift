@@ -44,6 +44,8 @@ struct FactsList: View {
             }
         }
         .listStyle(.inset)
+        // The page's ground shows through (one surface, oagc-0y3a.12).
+        .scrollContentBackground(.hidden)
         .onDeleteCommand {
             if let fact = store.selected { Task { await model.deleteFact(fact) } }
         }
@@ -149,7 +151,7 @@ struct FactDetail: View {
         }
     }
 
-    private static let readingWidth: CGFloat = 720
+    private static let readingWidth = Measure.reading
 }
 
 /// A fact's *Share with Cloud Agents* switch, on an agent mailbox's Facts

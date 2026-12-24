@@ -16,6 +16,8 @@ pub mod contact_learn;
 pub mod contact_page;
 mod db;
 pub mod demo;
+pub mod demo_contacts;
+pub mod demo_long;
 pub mod demo_workflows;
 pub mod drafts;
 pub mod embeddings;

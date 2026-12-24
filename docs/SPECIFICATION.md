@@ -50,7 +50,7 @@ The short version. Everything below elaborates on these.
 | Workflows | *(Amendment 2026-10-11, ADR 0018.)* The window opens on a start screen (the *Dashboard*; *What's next* until 2026-11-04); seven full-window workflows (Triage, Replies, Tasks, Waiting on others, Weekly reading, Agents, Teach Kaluta; an eighth, Follow-ups, with Granola connected, §14.14), one item at a time, one command layer for keys, buttons and voice; the mail app is one key away (§14.13) |
 | Forwarding rules | *(Amendment 2026-11-14, ADR 0021; built 2026-11-14.)* Kaluta proposes a rule when mail from one sender with one subject prefix is always forwarded to one address; an accepted rule forwards new matches automatically or asks each time, as the user chose when accepting it; matching is code in the core, never an agent (§14.15) |
 | Contact facts | *(Amendment 2026-11-25, ADR 0026; built 2026-11-25.)* Facts, open topics, commitments and tags (from a list the user keeps) about each person the user corresponds with, learned from the mail between them (received mail included) by a daily job, off until the user turns it on when first opening Contacts, and by a deep dive the user starts for one contact; high-risk items are held for the user by rules in code the agent cannot lower; used in drafting only when that contact is a recipient; the contact's page also shows the user's waits on them and tasks from their mail, by query (§14.16) |
-| One window | *(Amendment 2026-12-14, ADR 0028; decided, not built.)* The main window is a sidebar and one column; a conversation opens in the list's place; Today is the first page; Esc only closes (§14.3) |
+| One window | *(Amendment 2026-12-14, ADR 0028; built 2026-12-14.)* The main window is a sidebar and one column; a conversation opens in the list's place; Today is the first page; Esc only closes (§14.3) |
 | Campaigns | *(Amendment 2026-12-14, ADR 0027; decided, not built.)* One ask to many people from the user's own mailbox, each person in one state, sent through one paced queue and followed to an aim by a daily round (§14.17) |
 | Figures over time | *(Amendment 2026-12-14, ADR 0029; decided, not built.)* One row of counts and durations per account per day, compared in words with the week before; never a score (§14.13) |
 | Issue tracking | beads (`bd`) in the repo |
@@ -2063,7 +2063,8 @@ offers a choice for each ready agent: Codex lists its account's models;
 Claude's CLI lists none, so Kaluta offers its aliases (`fable`, `opus`,
 `sonnet`), each the latest model of its family.
 
-Speed and spend are controlled by effort, not by model. Each background
+Speed and spend are controlled by effort, and for the low-effort tasks
+by model too (below). Each background
 task has a level, sent as `--effort` to Claude and as the turn's `effort`
 to Codex (dropped for the session if the model refuses the level):
 
@@ -2075,6 +2076,18 @@ to Codex (dropped for the session if the model refuses the level):
 
 The map is `AgentTask::effort` in `crates/kaluta-core/src/guide_run.rs`,
 fixed in code; nothing in the background runs at high.
+
+*(Amendment 2026-12-21.)* **Quick tasks have a model of their own.** A
+session at low effort asks for the agent's *quick tasks* model, a second
+choice in Settings › Agents: *Kaluta's choice* (the default), *Same as
+other work*, or any model the agent offers. Kaluta's choice is Claude's
+`sonnet` alias; for Codex, which has no alias for the latest of a family,
+the first model its account lists whose id ends `-luna`, and the model
+other work uses when it lists none. Measured on the demo Inbox
+(2026-12-19, `docs/plans/stage-b-2026-12.md`): these were the quickest at
+triage and sorted mail as the larger models did; the CLI's `haiku` alias
+named an old model that was the slowest, so it is not offered. Sessions
+at medium effort and the user's own keep the agent's model.
 
 ### 9.9 Background work waiting for an agent
 
@@ -3221,7 +3234,7 @@ Every target in §1.3 traces to one of these rules.
   `CoreEvent` stream and re-queries only what its hint says changed.
 - **CoreClient** is a `Sendable` wrapper around the UniFFI `Core` object
   and is the *only* file that imports `KalutaCore`.
-- Windows: main window (`NavigationSplitView` three-column), composer
+- Windows: main window (`NavigationSplitView`: a sidebar and one column), composer
   windows (`WindowGroup` keyed by draft id), Settings (`Settings` scene).
 
 ### 14.3 Main window
@@ -3230,8 +3243,10 @@ Every target in §1.3 traces to one of these rules.
 the *Dashboard* (§14.13); everything below is the mail view, one key (Esc or M)
 away, unchanged except where §14.13 says.)*
 
-*(Amended 2026-12-14, ADR 0028; decided, not built. Until it is built the
-window is as described below.)* The main window becomes a sidebar and one
+*(Amended 2026-12-14, ADR 0028; built 2026-12-14, see the last
+amendment of this section. Where an older paragraph below describes a
+list beside a reader, or Esc moving between the Dashboard and Mail, this
+one stands.)* The main window becomes a sidebar and one
 column. Every place (Today, a mailbox, search results, tasks, a campaign,
 a knowledge page) is a page in that column. A conversation opens in the
 list's place; Esc returns to the list with its selection and scroll as
@@ -3294,7 +3309,16 @@ direction *Paper* is an optional theme, never the default.
   a SwiftUI header (subject, message count, remote-images banner) above it.
   *(Amended in M1: the plan was a SwiftUI header plus a web view per
   message; one document avoids measuring each web view's height and costs
-  one load per selection.)* Attachments strip with Quick Look
+  one load per selection.)*
+  *(Amendment 2026-12-17: a long conversation opens on the message it
+  is opened for. A run of more than four collapsed messages keeps its
+  first and last as rows and folds the rest into one row, "9 earlier
+  messages", a `<details>` around them that a click opens. The reader
+  starts at the first open message, the oldest unread or else the
+  latest, scrolled only as far as shows it, and when the page is built
+  again as bodies arrive it keeps its place and what was opened. `n` and
+  `p` open the next and the previous message and make it the one Reply
+  answers.)* Attachments strip with Quick Look
   (`QLPreviewPanel`) and drag-out.
 - Agent prompt: "Ask Claude…"/"Ask Codex…" with the provider switcher. The
   field is never disabled, so ⌘K always lands in it and words can be typed
@@ -3416,6 +3440,136 @@ issue; the sections they touch read with these:
   whenever there is room, with their icons or, narrower, without; only
   then icons alone. Words on the toolbars wait for the one-window
   toolbar (ADR 0028).
+
+**Amended 2026-12-14 (ADR 0028 lines 2 to 4; design review 2026-12,
+step B4, `oagc-0y3a.4`; a preview, off by default).** *Settings ›
+General › Window › One column* arranges the mail window as a sidebar
+and one column. With it on:
+
+- Return, or a plain click, opens the selected conversation in the
+  list's place (not in a window of its own). The list stays under it,
+  so Esc returns to the same row and scroll.
+- A bar over the conversation says where Esc goes back to, which
+  conversation this is and who is next: "Esc Inbox · 3 of 150 · Next:
+  Logan Schmidt J".
+- J and K move to the next and previous conversation without returning
+  to the list. The open conversation is the list's selection, so every
+  command (E, U, S, R, A, F, L, B, T, ⌫, the toolbar, the menus, the
+  palette) acts on it; archiving goes on to the next one, and the
+  notice shows over the conversation. Arrows, Space and Page Down
+  scroll the reader.
+- Esc closes what was opened last: Kaluta's answer sheet, then the
+  conversation. From the list it still goes to the Dashboard until
+  Today is a page in the sidebar (step B6).
+- Choosing another mailbox, searching, or the conversation leaving the
+  list with nothing after it, closes the conversation.
+
+**Amended 2026-12-14 (step B5, `oagc-0y3a.5`).** In the one-column
+preview a conversation's row is one line where the column is 900 points
+or wider: sender (150 points), subject, preview with any label chips,
+then attachment or star, message count and date; about fifteen show in
+a 1200 by 760 window where six did. A narrower column gives two lines
+(sender, count and date; subject and preview). On one line an unread
+row shows its dot where a read one shows the replied mark. The three
+columns keep the four-line row. Each page in the column has a header
+with its title and count in place of the window's title: "Inbox ·
+Primary · 94 unread", and for a mailbox that says nothing of unread
+mail, how many conversations it holds.
+
+**Amended 2026-12-14 (step B4, second part).** Every page in the
+column works the same way. Tasks, the Writing Guide, Facts and Contacts
+show their list across the column; Return, or choosing a row with the
+mouse, opens what is selected in the list's place (a task's
+conversation, a category's entries, a fact, a contact) under the bar
+"Esc Facts", and Esc goes back. The arrow keys only move. J, K and the
+single mail keys belong to mailboxes; on other pages the open page
+keeps its own keys. What Kaluta Knows is a list only: its rows open in
+Facts and the Writing Guide as before. At 900 points wide and narrower
+the sidebar hides; ⌃⌘S or the toolbar button shows it beside the
+column (not over it), and the palette reaches every place in it. With
+the setting off nothing changes.
+
+**Amended 2026-12-14 (ADR 0028 lines 4 and 5; step B6,
+`oagc-0y3a.6`).** In the one-column preview, with the workflows on,
+the Dashboard is **Today**: the first row in the sidebar and a page in
+the column, with the sidebar, the toolbar's search and Kaluta's prompt
+around it. The window opens on Today at every launch (the three-column
+window still remembers Mail for the rest of the day). Choosing any
+place in the sidebar leaves Today, also the mailbox that was selected
+before; M goes to the Inbox; ⌘0 is Today and ⌥⌘0 Mail. Esc never moves
+between places: on Today and from a list it does nothing, and it still
+closes Kaluta's sheet and an open conversation. A workflow still takes
+the whole window with the sidebar hidden, and comes back to Today. With
+the setting off the Dashboard is the separate start screen it was.
+
+**Amended 2026-12-14 (ADR 0028 line 6; step B7, `oagc-0y3a.7`).** In
+the one-column preview G, the header's *Group* button, or the palette
+groups a mailbox by what is needed and puts it back by date; the choice
+is kept per mailbox and is off by default. The groups come only from
+the triage suggestions Kaluta has already written (§14.13), read from
+the store; nothing is asked of an agent and nothing is guessed:
+
+- **Answer**: the suggestion says a reply is needed (a quick reply, or
+  a task that needs one).
+- **Decide**: a task to make, or mail Kaluta suggests leaving in the
+  Inbox.
+- **Read when you can**: mail Kaluta suggests archiving.
+- **Not looked at yet**: no suggestion exists.
+
+*(Amendment 2026-12-18: before a mailbox is grouped, each row with a
+suggestion carries its group as a tag before its labels: Answer,
+Decide, Read; a row with no suggestion carries none. Grouped, the
+header's control reads "Grouped by what is needed" on a tint, and the
+headings are in ink and bold. G, C and / also work while the keyboard
+is in the sidebar; the keys that act on the selected conversation do
+not.)*
+
+Each group is a heading with its count; empty groups are not shown;
+within a group the order is the mailbox's. J and K, the place bar
+("Inbox · Answer · 2 of 150") and what is selected after an archive
+follow the order shown. When no loaded conversation has a suggestion
+the button is disabled and says why ("Kaluta has not looked at this
+mail yet", or that no agent is ready), G does nothing, and the list
+stays by date. Not yet built: a *Waiting on others* group, moving a
+conversation to another group as a correction, and the Dashboard's
+*Next* opening the Inbox grouped.
+
+**Amended 2026-12-14 (step B9, `oagc-0y3a.9`).** The one window is
+the window. *Settings › General › Window › One column* is gone, and
+with it the list beside the reader, the four-line row and the separate
+start screen; "the one-column preview" in the amendments above now
+means the app. The Dashboard is named **Today** everywhere: the sidebar,
+*View › Today* (⌘0), a workflow's header (*‹ Today*) and its end (*Back
+to Today*). Esc never goes from a list to Today or from Today to Mail;
+M goes to the Inbox. With the workflows off there is no Today and the
+window opens on the Inbox. ⌘K opens the palette on every page of the
+column, Today included, and it lists every place in the sidebar (*Go to
+Today*, *Tasks*, *Writing Guide*, *Facts*, *What Kaluta Knows*,
+*Contacts* and each mailbox); choosing one leaves Today. A link in a
+workflow still opens its conversation in a window of its own.
+
+**Amended 2026-12-14 (step B8, `oagc-0y3a.8`).** Dark is checked page
+by page, not derived. Text keeps at least 4.5:1 on its ground in light
+and dark. Three values failed that and are now chosen: the reader's
+grey text (dates, addresses, collapsed previews, quoted text) is mixed
+from the page's own ink and ground (62%) instead of the system's
+GrayText; a row's message count is the accent colour moved toward the
+text colour; the Writing Guide's *nothing yet* is secondary, not
+tertiary. Rules stay hairlines at about 1.4:1, the value the design
+system sets for a rule.
+
+**Amended 2026-12-14 (step B10, `oagc-0y3a.10`; decided 2026-12-14
+that Paper is never the default).** Settings › General › Window has
+*Look*: Standard, the default, and Paper. A look is a second set of
+values for the same tokens and adds none of its own. Paper sets: the
+page's ground and its rules (warm, with chosen light and dark values
+that follow the system's appearance); a serif for titles, for the
+subject in a list row and for a message's own text (16 points, 1.55
+leading); and the reader's ink and second ink. Mail that brings its own
+styles keeps its own face, and its white card in dark. Paper shows in
+full only in the one-column window. Not yet in Paper: the sidebar and
+toolbar, Today, the answer sheet's ground, Kaluta's green, unread as
+weight alone, the radius of 4, and the composer.
 
 ### 14.4 Message rendering **(Verified)**
 
@@ -3620,6 +3774,17 @@ the agent's title and the count: "Needs a reply · 12 conversations") that
 behaves exactly like the main list, pending approval cards with
 Review/Reject/Approve, and a Cancel button. Drafts created by the agent open
 in the composer for review with a "Created by Claude" badge.
+
+**Amended 2026-12-14 (ADR 0028 line 7; design review 2026-12, step B3,
+`oagc-0y3a.3`).** Kaluta has no column beside the reader. Its
+conversation opens as an *answer sheet* over the lower part of the
+reader's column, at most the reading measure wide; the prompt stays in
+its strip under the reader, so a follow-up is typed just below the
+answer. The sheet's header can give it the whole column or close it.
+Esc closes the sheet and does nothing else; only with no sheet open
+does Esc go to the Dashboard. The reader is never narrower than 480
+points; the list and the sidebar give way first. *Show Agent* and
+*Hide Agent* (⌥⌘I) open and close the sheet.
 
 ### 14.6a Acknowledgement and undo **(Amendment 2026-09-27)**
 
@@ -4930,8 +5095,10 @@ there is something to offer.
 
 ### 14.13 Workflows **(Amendment 2026-10-11)**
 
-*(Amended 2026-12-14; decided, not built.)* ADR 0028: the Dashboard
-becomes *Today*, the first page of the one window (§14.3). ADR 0029: the
+*(Amended 2026-12-14.)* ADR 0028 (built 2026-12-14): the Dashboard
+is *Today*, the first page of the one window (§14.3); where this
+section says Dashboard, or Esc between it and Mail, §14.3 stands.
+ADR 0029 (decided, not built): the
 app writes one row per account per day (`daily_figures`), once, for the
 day before, at the first launch of a day: the estimate as it stood,
 minutes spent, new, cleared, carried, replies owed and the age of the
@@ -5425,7 +5592,14 @@ For each, Kaluta suggests one decision with a one-line reason:
 Conversations waiting on the user's answer **that have no task** (a
 conversation with a task belongs to Tasks): people's mail that asks the
 user something, not answered in Triage (left in the Inbox, skipped, or
-arrived outside a set). Each item: the email with its questions
+arrived outside a set). *(Amendment 2026-12-21.)* Whether a conversation
+needs a reply is Kaluta's read of it, the triage suggestion's
+`needs_reply`, which the mail list's *Answer* group also uses, so the two
+agree; a conversation not read yet, or changed since, counts when its
+latest message's subject or preview has a question mark (the only rule
+until now, which missed questions asked past the preview and requests
+with no question mark). People's mail only, from the last 14 days. Each
+item: the email with its questions
 highlighted, *What do you want to say?*, then the editable email; Send
 and archive. *Archive* (E), as in Triage, when no reply is needed.
 Kaluta writes no draft before the user has said something, except the

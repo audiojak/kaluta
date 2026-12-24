@@ -8,7 +8,7 @@ Pictures are named NAME-light.png and NAME-dark.png; a NAME with a
 """
 import html, pathlib, sys
 
-GROUPS = [("dashboard", "Dashboard"), ("wf-", "Workflows"), ("mail-", "Mail window"),
+GROUPS = [("today", "Today"), ("wf-", "Workflows"), ("mail-", "Mail window"),
           ("compose", "Writing"), ("task", "Tasks"), ("guide", "Writing guide"),
           ("facts", "Facts"), ("knows", "What Kaluta knows"), ("contact", "Contacts"),
           ("routine", "Routines"), ("cleanup", "Clean up"), ("agent", "Agents"),

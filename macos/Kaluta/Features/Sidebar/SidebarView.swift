@@ -10,19 +10,24 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var model = model
+        // Only where the shortcuts would do something.
+        let hints = model.shortcutHints.shown && model.placeKeysWork
         // Laid out like Mail: Favorites, then the account's own mailboxes
         // with its labels under them, then Routines; sync status at the
         // foot. The account switcher sits in the sidebar's title bar.
-        List(selection: $model.selectedMailboxID) {
+        // One window: on Today no mailbox is the place, and choosing one
+        // (also the one selected before) leaves Today.
+        List(selection: Binding(get: { model.showsToday ? nil : model.selectedMailboxID },
+                                set: { model.chooseMailbox($0) })) {
             Section("Favorites") {
                 // Home, while the workflows are on (spec §14.13): the
-                // Dashboard is a click away from any mailbox.
+                // Today is a click away from any mailbox.
                 if model.workflowsEnabled {
                     Button { model.showStart() } label: {
                         Label {
                             HStack(spacing: Space.s) {
                                 VStack(alignment: .leading, spacing: Space.hair) {
-                                    Text("Dashboard")
+                                    Text("Today")
                                     // A set left part done: the mail window
                                     // says so (design review 2026-12, J10-2).
                                     if let open = Self.openWorkflow(model.workflowSession) {
@@ -33,16 +38,18 @@ struct SidebarView: View {
                                     }
                                 }
                                 Spacer(minLength: 0)
-                                // Esc here, as Esc there comes back to Mail.
-                                Keycap(key: "Esc")
                             }
                         } icon: {
                             Image(systemName: "square.grid.2x2")
                         }
                     }
                     .buttonStyle(.plain)
-                    .hoverHelp(Self.openWorkflow(model.workflowSession).map { "Back to \($0) (Esc or ⌘0)" }
-                        ?? "The Dashboard: today's workflows and the Inbox (Esc or ⌘0)")
+                    .listRowBackground(TodayRowBackground(shown: model.showsToday))
+                    .accessibilityAddTraits(model.showsToday ? .isSelected : [])
+                    .hoverHelp(Self.openWorkflow(model.workflowSession).map { "Back to \($0) (⌘0)" }
+                        ?? "Today: the day's workflows and what is waiting (⌘0)")
+                    // As a badge, so it lines up with the mailboxes' own.
+                    .badge(model.shortcutHints.shown ? Text("⌘0") : nil)
                 }
                 ForEach(model.mailboxes.favorites, id: \.id) { mailbox in
                     MailboxRow(mailbox: mailbox)
@@ -51,7 +58,7 @@ struct SidebarView: View {
                 // Tasks made from email (spec §14.8); the badge counts those
                 // due today or overdue.
                 Label("Tasks", systemImage: "checklist")
-                    .badge(model.tasks.dueCount)
+                    .badge(Self.badge(AppModel.tasksMailboxID, count: model.tasks.dueCount, hints: hints))
                     .tag(AppModel.tasksMailboxID)
                     .hoverHelp("Tasks you made from email, by when they are due")
                 // The writing guide AI drafts follow (spec §14.9): the badge
@@ -64,7 +71,7 @@ struct SidebarView: View {
                 } icon: {
                     Image(systemName: "text.book.closed")
                 }
-                .badge(model.analysis.rulesWaiting)
+                .badge(Self.badge(AppModel.guideMailboxID, count: model.analysis.rulesWaiting, hints: hints))
                 .tag(AppModel.guideMailboxID)
                 .hoverHelp("The rules and style your AI drafts follow, and the rules proposed for it")
                 // Facts AI drafts may use (spec §14.11), with those proposed.
@@ -76,17 +83,18 @@ struct SidebarView: View {
                 } icon: {
                     Image(systemName: "person.text.rectangle")
                 }
-                .badge(model.analysis.factProposals.count)
+                .badge(Self.badge(AppModel.factsMailboxID, count: model.analysis.factProposals.count, hints: hints))
                 .tag(AppModel.factsMailboxID)
                 .hoverHelp("Facts about you that AI drafts may use, and the facts proposed from your mail")
                 // The people the user corresponds with (spec §14.16); the
                 // badge counts what is held for review.
                 Label("Contacts", systemImage: "person.2")
-                    .badge(model.contacts.held)
+                    .badge(Self.badge(AppModel.contactsMailboxID, count: model.contacts.held, hints: hints))
                     .tag(AppModel.contactsMailboxID)
                     .hoverHelp("What you know about the people you write to: what is open between you, who owes whom what, and their tags")
                 // Facts and guide entries in one list (spec §14.11 amendment 2026-11-18).
                 Label("What Kaluta Knows", systemImage: "brain")
+                    .badge(Self.badge(AppModel.knowsMailboxID, count: 0, hints: hints))
                     .tag(AppModel.knowsMailboxID)
                     .hoverHelp("Everything AI drafts rely on, facts and writing guide together, and whom each is for")
             }
@@ -144,6 +152,16 @@ struct SidebarView: View {
     }
 
     /// "Tasks · 2 of 3 · a reply unfinished": the set left part done, if any.
+    /// The shortcut that goes to a mailbox, as the View menu has it
+    /// (⌘1 Inbox … ⌘6 Trash); nil for a place without one.
+    static func shortcut(for mailboxID: String) -> String? { MailCommands.shortcut(for: mailboxID) }
+
+    /// A row's badge: its count; while ⌘ is held, its shortcut instead.
+    static func badge(_ id: String, count: Int, hints: Bool) -> Text? {
+        if hints, let keys = shortcut(for: id) { return Text(keys) }
+        return count > 0 ? Text(count, format: .number) : nil
+    }
+
     static func openWorkflow(_ session: WorkflowSession?) -> String? {
         guard let session, !session.isFinished, session.total > 0 else { return nil }
         return openWorkflow(title: session.kind.title, decided: session.decided, total: session.total,
@@ -226,6 +244,7 @@ private struct LabelTreeRow: View {
 }
 
 private struct MailboxRow: View {
+    @Environment(AppModel.self) private var model
     let mailbox: MailboxInfo
     var title: String?
     var tint: Color?
@@ -240,8 +259,13 @@ private struct MailboxRow: View {
             Image(systemName: tint == nil ? mailbox.kind.symbolName : "tag.fill")
                 .foregroundStyle(tint ?? .secondary)
         }
-            .badge(badgeCount)
+            .badge(badge)
             .tag(mailbox.id)
+    }
+
+    /// The count; while ⌘ is held, the mailbox's shortcut in its place.
+    private var badge: Text? {
+        SidebarView.badge(mailbox.id, count: badgeCount, hints: model.shortcutHints.shown && model.placeKeysWork && title == nil)
     }
 
     /// Unread for most mailboxes; Drafts shows its total like Mail does.
@@ -294,6 +318,20 @@ private struct SidebarFooter: View {
             // Sized by the content: nothing to say, no bar.
             Rectangle().fill(.bar)
                 .overlay(alignment: .top) { InsetRule(inset: 0) }
+        }
+    }
+}
+
+/// One window: Today's row in the sidebar, marked as the place shown the
+/// way the list marks a selected mailbox.
+private struct TodayRowBackground: View {
+    let shown: Bool
+
+    var body: some View {
+        if shown {
+            RoundedRectangle(cornerRadius: Radius.control)
+                .fill(.quaternary)
+                .padding(.horizontal, Space.s)
         }
     }
 }

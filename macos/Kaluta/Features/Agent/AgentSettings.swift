@@ -7,7 +7,7 @@ import SwiftUI
 struct AgentSettings: View {
     @Environment(AppModel.self) private var model
     /// How Kaluta keeps its own work quick and cheap, whatever the model.
-    static let effortNote = "Kaluta sets how hard the agent works by task, not by model: quick for sorting mail in the background, more for writing answers and learning how you write. What you ask for yourself uses the agent's own setting."
+    static let effortNote = "Kaluta sets how hard the agent works by task: quick for sorting mail in the background, more for writing answers and learning how you write. What you ask for yourself uses the agent's own setting."
 
     @State private var providers: [AgentProviderInfo] = []
     @State private var checking = false
@@ -176,6 +176,14 @@ struct AgentModelSection: View {
     @State private var loading = true
     @State private var chosen = ""
     @State private var fallback: AgentModelFallback?
+    /// The quick tasks' model: "" for Kaluta's pick, `sameAsOtherWork`,
+    /// or a model.
+    @State private var quick = ""
+    /// Kaluta's pick for quick tasks; nil: the model other work uses.
+    @State private var quickDefault: String?
+
+    /// The stored choice that means the model chosen above.
+    static let sameAsOtherWork = "same"
 
     var body: some View {
         Section {
@@ -196,6 +204,22 @@ struct AgentModelSection: View {
                 model.setAgentModel(new.isEmpty ? nil : new, for: provider.id)
                 fallback = nil
             }
+            Picker("Quick tasks", selection: $quick) {
+                Text(Self.quickPickTitle(quickDefault, models: models)).tag("")
+                Text("Same as other work").tag(Self.sameAsOtherWork)
+                ForEach(models, id: \.id) { m in
+                    Text(m.name).tag(m.id)
+                }
+                if !quick.isEmpty, quick != Self.sameAsOtherWork, !models.contains(where: { $0.id == quick }) {
+                    Text(quick).tag(quick)
+                }
+            }
+            .disabled(loading)
+            .hoverHelp("The model Kaluta asks \(provider.name) for when it sorts mail in the background")
+            .onChange(of: quick) { _, new in
+                guard !loading else { return }
+                model.setAgentQuickModel(new.isEmpty ? nil : new, for: provider.id)
+            }
         } header: {
             Text("\(provider.name) model")
         } footer: {
@@ -204,15 +228,28 @@ struct AgentModelSection: View {
                     Label(Self.fallbackNote(fallback, agent: provider.name), systemImage: "exclamationmark.triangle")
                 }
                 Text(Self.note(for: provider))
+                Text(Self.quickNote)
             }
             .foregroundStyle(.secondary)
         }
         .task {
             chosen = model.agentModel(for: provider.id) ?? ""
+            quick = model.agentQuickModel(for: provider.id) ?? ""
+            quickDefault = await model.core?.agentQuickDefault(provider: provider.id)
             fallback = model.core?.agentModelFallback(provider: provider.id)
             models = await model.core?.agentModels(provider: provider.id) ?? []
             loading = false
         }
+    }
+
+    /// What quick tasks are, and why they have a model of their own.
+    static let quickNote = "Quick tasks are the sorting Kaluta does ahead of you: suggestions for new mail, what is to read, whether mail you wait on was answered. A smaller model does them faster and uses less of your plan."
+
+    /// "Kaluta's choice (Sonnet (latest))"; with no pick, it is the model
+    /// other work uses.
+    nonisolated static func quickPickTitle(_ pick: String?, models: [AgentModelInfo]) -> String {
+        guard let pick else { return "Kaluta's choice (same as other work)" }
+        return "Kaluta's choice (\(models.first { $0.id == pick }?.name ?? pick))"
     }
 
     /// What the choice means. Claude offers families, not versions: each

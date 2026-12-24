@@ -66,6 +66,7 @@ private struct GeneralSettings: View {
     @AppStorage(NewMailNotifier.notifyKey, store: CoreClient.appDefaults()) private var notify = true
     @AppStorage(NewMailNotifier.badgeKey, store: CoreClient.appDefaults()) private var badge = true
     @AppStorage(Updater.betaKey, store: CoreClient.appDefaults()) private var betas = false
+    @AppStorage(Theme.key, store: CoreClient.appDefaults()) private var theme = Theme.standard.rawValue
     @AppStorage(AppModel.workflowsEnabledKey, store: CoreClient.appDefaults()) private var workflows = false
     @AppStorage(WorkflowSound.playSoundsKey, store: CoreClient.appDefaults()) private var sounds = true
     @AppStorage(AppModel.triageByPriorityKey, store: CoreClient.appDefaults()) private var triageByPriority = true
@@ -88,9 +89,16 @@ private struct GeneralSettings: View {
                     .font(TypeRole.caption)
                     .foregroundStyle(.secondary)
             }
+            Section("Window") {
+                Picker("Look", selection: $theme) {
+                    ForEach(Theme.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .hoverHelp("Paper is a warm ground, hairlines and a serif for what is read")
+                .onChange(of: theme) { model.theme = Theme.current }
+            }
             Section("Workflows") {
-                Toggle("Open on the Dashboard (preview)", isOn: $workflows)
-                    .hoverHelp("Open Kaluta on the Dashboard, with the daily workflows; Mail is one key (Esc or M) away")
+                Toggle("Open on Today (preview)", isOn: $workflows)
+                    .hoverHelp("Open Kaluta on Today, with the daily workflows; the Inbox is one key (M) away")
                     .onChange(of: workflows) { model.workflowsSettingChanged() }
                 Stepper(value: $waitingDays, in: 1...30) {
                     Text("Waiting on others after \(waitingDays) day\(waitingDays == 1 ? "" : "s") without an answer")

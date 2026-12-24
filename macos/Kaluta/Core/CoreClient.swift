@@ -76,6 +76,16 @@ final class CoreClient: Sendable {
         isScratchRun && UserDefaults.standard.bool(forKey: "KalutaDemoWorkflows")
     }
 
+    /// The look chosen in Settings › General › Window (`Theme.key`), or
+    /// asked for by a snapshot on a scratch data directory
+    /// (`-KalutaTheme paper`). Anything else is the standard look.
+    static var theme: Theme {
+        if isScratchRun, let asked = UserDefaults.standard.string(forKey: "KalutaTheme").flatMap(Theme.init(rawValue:)) {
+            return asked
+        }
+        return appDefaults().string(forKey: Theme.key).flatMap(Theme.init(rawValue:)) ?? .standard
+    }
+
     /// How often the workflow demo's mail arrives (`-KalutaDemoArrivalSeconds`).
     static var demoArrivalSeconds: UInt32 {
         let seconds = UserDefaults.standard.integer(forKey: "KalutaDemoArrivalSeconds")
@@ -1688,6 +1698,17 @@ final class CoreClient: Sendable {
     /// the CLI's own setting.
     func setAgentModel(provider: String, model: String?) {
         try? core.setAgentModel(provider: provider, model: model)
+    }
+
+    /// The model `provider`'s quick tasks ask for: a model, "same" for
+    /// the one other work uses, or nil for Kaluta's pick.
+    func setAgentQuickModel(provider: String, model: String?) {
+        try? core.setAgentQuickModel(provider: provider, model: model)
+    }
+
+    /// Kaluta's pick for `provider`'s quick tasks; nil: none of its own.
+    func agentQuickDefault(provider: String) async -> String? {
+        (try? await core.agentQuickDefault(provider: provider)) ?? nil
     }
 
     /// The models `provider`'s account can use; empty where it lists none.

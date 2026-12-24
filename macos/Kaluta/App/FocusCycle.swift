@@ -18,6 +18,26 @@ final class FocusCycle {
     /// The reader's web view: it scrolls itself once it has the keyboard.
     @ObservationIgnored weak var readerView: NSView?
     @ObservationIgnored private var monitor: Any?
+    /// One window: what had the keyboard when a conversation opened from
+    /// a page that is not a mailbox (Tasks), to give it back on Esc.
+    @ObservationIgnored private weak var cameFrom: NSResponder?
+
+    /// The keyboard goes to the reader; where it was is remembered.
+    func enterReader(model: AppModel) {
+        if let window = readerView?.window ?? listView?.window ?? sidebarView?.window,
+           region(of: window.firstResponder) != .reader {
+            cameFrom = window.firstResponder
+        }
+        move(to: .reader, model: model)
+    }
+
+    /// Back where the keyboard was before `enterReader`, if that view is
+    /// still in the window.
+    func leaveReader() {
+        defer { cameFrom = nil }
+        guard let view = cameFrom as? NSView, let window = view.window else { return }
+        window.makeFirstResponder(view)
+    }
 
     func register(_ view: NSView, as region: Region) {
         switch region {
@@ -79,6 +99,12 @@ final class FocusCycle {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak model] event in
             nonisolated(unsafe) let pressed = event
             let taken = MainActor.assumeIsolated {
+                if let self, let model, self.textSizeKey(pressed, model: model) { return true }
+                // One window: an open conversation's keys (Esc, J, K, E …).
+                if let self, let model, self.conversationKey(pressed, model: model) { return true }
+                // G, C and / from the sidebar, where a click leaves the keyboard.
+                if let self, let model, self.pageKeyFromSidebar(pressed, model: model) { return true }
+                if let self, let model, self.inboxKeyFromToday(pressed, model: model) { return true }
                 // While tags are offered under the field, the keys are theirs.
                 if let self, let model, self.leavesSearch(pressed),
                    TagCompletion.groups(for: model.searchText, tags: model.contacts.tags).isEmpty {
@@ -144,5 +170,68 @@ struct FocusRegionProbe: NSViewRepresentable {
             while let current = view, !(current is NSTableView || current is NSScrollView) { view = current.superview }
             if let found = view { MainActor.assumeIsolated { cycle?.register(found, as: region) } }
         }
+    }
+}
+
+/// While ⌘ is held on its own, the sidebar shows each place's shortcut
+/// where its count was (⌘0 Today, ⌘1 Inbox …). After a short hold, so a
+/// quick ⌘C does not flash them; gone at the next key or when ⌘ lifts.
+@MainActor
+@Observable
+final class ShortcutHints {
+    private(set) var shown = false
+    /// How long ⌘ is held before the shortcuts show.
+    static let hold: Duration = .milliseconds(350)
+    @ObservationIgnored private var pending: Task<Void, Never>?
+    @ObservationIgnored private var monitors: [Any] = []
+    @ObservationIgnored private var resigned: NSObjectProtocol?
+
+    /// True when ⌘ is the only modifier down.
+    static func commandAlone(_ flags: NSEvent.ModifierFlags) -> Bool {
+        flags.intersection([.command, .shift, .option, .control]) == .command
+    }
+
+    func flagsChanged(_ flags: NSEvent.ModifierFlags, after hold: Duration = ShortcutHints.hold) {
+        pending?.cancel()
+        guard Self.commandAlone(flags) else { shown = false; return }
+        guard !shown else { return }
+        pending = Task { [weak self] in
+            try? await Task.sleep(for: hold)
+            if !Task.isCancelled { self?.shown = true }
+        }
+    }
+
+    /// A key went down, or the app lost the keyboard: the hold is over.
+    func hide() {
+        pending?.cancel()
+        shown = false
+    }
+
+    /// For pictures: as if ⌘ had been held.
+    func showNow() { shown = true }
+
+    func start() {
+        stop()
+        if let flags = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { [weak self] event in
+            let now = event.modifierFlags
+            MainActor.assumeIsolated { self?.flagsChanged(now) }
+            return event
+        }) { monitors.append(flags) }
+        if let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.hide() }
+            return event
+        }) { monitors.append(keys) }
+        resigned = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hide() }
+        }
+    }
+
+    func stop() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
+        if let resigned { NotificationCenter.default.removeObserver(resigned) }
+        resigned = nil
+        hide()
     }
 }

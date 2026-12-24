@@ -62,6 +62,14 @@ pub(crate) struct AgentHub {
     /// The model chosen for each agent in Settings › Agents, by provider
     /// id; none: the CLI's own setting.
     pub(crate) models: RwLock<HashMap<String, String>>,
+    /// The model chosen for each agent's quick tasks (spec §9.8), by
+    /// provider id: a model, or [`sessions::QUICK_SAME`] for the model its
+    /// other work uses; none: Kaluta picks (`quick_defaults`).
+    pub(crate) quick_models: RwLock<HashMap<String, String>>,
+    /// Kaluta's own pick for each agent's quick tasks, once worked out
+    /// this launch; `None`: it has none, and quick tasks use the model
+    /// other work does.
+    pub(crate) quick_defaults: Mutex<HashMap<String, Option<String>>>,
     pub(crate) text: RwLock<Option<Arc<dyn TextExtractor>>>,
     pub(crate) resources: RwLock<sessions::AgentResources>,
     pub(crate) runtime: OnceLock<sessions::AgentRuntime>,

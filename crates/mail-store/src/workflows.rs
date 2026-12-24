@@ -245,13 +245,8 @@ fn label_rowid(conn: &Connection, gmail_id: &str) -> StoreResult<i64> {
 /// Inbox conversations whose latest message is someone else's and arrived
 /// at or after `since`; `asking`: only those from people whose latest
 /// message asks something and that have no open task (Replies).
-fn inbox_candidates(conn: &Connection, since: Millis, asking: bool, limit: u32) -> StoreResult<Vec<Candidate>> {
-    let rows = inbox_rows(conn, "m.internal_date >= ?3", since, limit)?;
-    Ok(rows
-        .into_iter()
-        .filter(|(c, asks, tasked)| !asking || (c.person && *asks && !*tasked))
-        .map(|(c, ..)| c)
-        .collect())
+fn inbox_candidates(conn: &Connection, since: Millis, limit: u32) -> StoreResult<Vec<Candidate>> {
+    Ok(inbox_rows(conn, "m.internal_date >= ?3", since, limit)?.into_iter().map(|(c, ..)| c).collect())
 }
 
 /// What came in since the user last looked (spec §14.13 amendment
@@ -259,7 +254,7 @@ fn inbox_candidates(conn: &Connection, since: Millis, asking: bool, limit: u32) 
 /// else's, from `since`; and how many of them the triage job suggested
 /// answering or making a task of. No new inference.
 pub fn catch_up(conn: &Connection, since: Millis) -> StoreResult<(u32, u32)> {
-    let new = inbox_candidates(conn, since, false, 5_000)?;
+    let new = inbox_candidates(conn, since, 5_000)?;
     let mut needs_you = 0;
     for c in &new {
         if suggestion(conn, &c.thread_id)?.is_some_and(|s| s.kind == "reply" || s.kind == "task") {
@@ -323,7 +318,7 @@ fn inbox_rows(
 /// first, newest first; then automated mail grouped by sender, the
 /// sender with the newest mail first.
 pub fn triage_candidates(conn: &Connection, since: Millis, limit: u32) -> StoreResult<Vec<Candidate>> {
-    let all = inbox_candidates(conn, since, false, limit)?;
+    let all = inbox_candidates(conn, since, limit)?;
     let (people, automated): (Vec<Candidate>, Vec<Candidate>) = all.into_iter().partition(|c| c.person);
     let mut groups: Vec<(String, Vec<Candidate>)> = Vec::new();
     for c in automated {
@@ -359,11 +354,22 @@ pub fn triage_new(
 }
 
 /// Replies' set (spec §14.13): people's conversations in the Inbox from
-/// the last `days` days whose latest message asks the user something and
-/// that have no open task. (Until triage suggestions exist, "asks" is a
-/// question mark in the latest message's subject or snippet.)
+/// the last `days` days that need the user's reply and have no open
+/// task. Whether one needs a reply is Kaluta's read of it (its triage
+/// suggestion's `needs_reply`, as the mail list's *Answer* group has it);
+/// for a conversation not read yet, or changed since, a question mark in
+/// the latest message's subject or preview.
 pub fn replies_candidates(conn: &Connection, now: Millis, days: i64, limit: u32) -> StoreResult<Vec<Candidate>> {
-    inbox_candidates(conn, now - days * DAY_MS, true, limit)
+    let mut out = Vec::new();
+    for (c, asks, tasked) in inbox_rows(conn, "m.internal_date >= ?3", now - days * DAY_MS, limit)? {
+        if !c.person || tasked {
+            continue;
+        }
+        if suggestion(conn, &c.thread_id)?.map_or(asks, |s| s.needs_reply) {
+            out.push(c);
+        }
+    }
+    Ok(out)
 }
 
 /// An open task due on or before a day.
@@ -892,6 +898,56 @@ mod tests {
         assert!(!ids.contains(&"demowf-renewal".to_owned()), "a task takes it to Tasks");
         assert!(!ids.contains(&"demowf-standup".to_owned()), "asks nothing");
         assert!(!ids.contains(&"demowf-outage".to_owned()), "not a person");
+    }
+
+    /// Kaluta's read of a conversation decides, where it has one: a
+    /// request with no question mark is in, a question that needs no
+    /// answer is out; the question mark stands in until it is read.
+    #[test]
+    fn replies_follow_what_kaluta_read() {
+        let Store(_, db) = &store("replies-read");
+        crate::demo_workflows::generate(db, NOW).unwrap();
+        let ids = || -> Vec<String> {
+            db.read_blocking(move |c| replies_candidates(c, NOW, 14, 500))
+                .unwrap()
+                .into_iter()
+                .map(|c| c.thread_id)
+                .collect()
+        };
+        let before = ids();
+        assert!(before.contains(&"demowf-board-prep".to_owned()), "a question mark, not read yet: {before:?}");
+        assert!(!before.contains(&"demowf-intro".to_owned()), "no question mark, not read yet: {before:?}");
+        db.write_blocking(move |tx| {
+            for (thread, needs_reply) in [("demowf-board-prep", false), ("demowf-intro", true), ("demowf-outage", true)]
+            {
+                let c = inbox_candidate(tx, thread)?.expect("in the demo Inbox");
+                save_suggestion(
+                    tx,
+                    &SuggestionRow {
+                        thread_id: c.thread_id,
+                        message_id: c.message_id,
+                        kind: "leave".into(),
+                        seconds: None,
+                        reason: String::new(),
+                        answers_json: "[]".into(),
+                        task_json: None,
+                        agent: None,
+                        created_at: NOW,
+                        summary: String::new(),
+                        category: String::new(),
+                        needs_reply,
+                        options_json: "[]".into(),
+                        answers_by: "triage".into(),
+                    },
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        let after = ids();
+        assert!(after.contains(&"demowf-intro".to_owned()), "read as needing a reply: {after:?}");
+        assert!(!after.contains(&"demowf-board-prep".to_owned()), "read as needing none: {after:?}");
+        assert!(!after.contains(&"demowf-outage".to_owned()), "still not a person: {after:?}");
     }
 
     #[test]

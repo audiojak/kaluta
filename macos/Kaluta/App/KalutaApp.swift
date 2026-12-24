@@ -31,6 +31,9 @@ struct KalutaApp: App {
         .defaultLaunchBehavior(.presented)
         .commands {
             MailCommands(model: model)
+            // View › Show/Hide Sidebar (⌃⌘S): without it the shortcut the
+            // narrow window relies on did nothing (oagc-0y3a.15).
+            SidebarCommands()
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates() }
                     .disabled(!updater.canCheckForUpdates)
@@ -144,7 +147,7 @@ struct MailCommands: Commands {
     /// The mail view is on screen: not the start screen, a workflow or
     /// Review mode, whose own keys act on their items, never on the list
     /// behind them.
-    private var mailShown: Bool { mailKey && !model.showsWorkflows && model.reviewMode == nil }
+    private var mailShown: Bool { mailKey && !model.showsWorkflows && !model.showsToday && model.reviewMode == nil }
     private var noTargets: Bool { !mailShown || model.actionTargets.isEmpty }
     /// The message Reply and Forward act on: in a message window, its own
     /// conversation's; else the one being read in the mail window.
@@ -230,21 +233,44 @@ struct MailCommands: Commands {
         CommandGroup(before: .sidebar) {
             if model.workflowsEnabled {
                 // The Dashboard and the mail view (spec §14.13).
-                Button("Dashboard") { model.workflowSession = nil; model.showStart() }
+                Button("Today") { model.workflowSession = nil; model.showStart() }
                     .keyboardShortcut("0")
-                    .disabled(!mailKey || model.showsWorkflows && model.workflowSession == nil)
+                    .disabled(!mailKey || model.showsToday || model.showsWorkflows && model.workflowSession == nil)
                 Button("Mail") { model.showMail() }
                     .keyboardShortcut("0", modifiers: [.command, .option])
-                    .disabled(!mailKey || !model.showsWorkflows)
+                    .disabled(!mailKey || !(model.showsWorkflows || model.showsToday))
                 Divider() // menu
             }
-            // Only where the mail list shows; on a task form ⌘1–⌘3 add the
-            // email to a task it may belong to (spec §14.8).
+            // From Today too, which they leave as a click on the row does;
+            // on a task form ⌘1–⌘3 add the email to a task it may belong
+            // to (spec §14.8).
             ForEach(Array(Self.mailboxShortcuts.enumerated()), id: \.offset) { index, item in
-                Button(item.title) { model.selectedMailboxID = item.id }
+                Button(item.title) { model.chooseMailbox(item.id) }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
-                    .disabled(!mailShown || model.taskDraft != nil)
+                    .disabled(!mailKey || !model.placeKeysWork)
+                    .hoverHelp("Go to \(item.title) (⌘\(index + 1))")
             }
+            Divider() // menu
+            // The sidebar's other places, in its order.
+            ForEach(Self.pageShortcuts, id: \.id) { page in
+                Button(page.title) { model.chooseMailbox(page.id) }
+                    .keyboardShortcut(page.key, modifiers: page.modifiers)
+                    .disabled(!mailKey || !model.placeKeysWork)
+                    .hoverHelp("Go to \(page.title) (\(page.keys))")
+            }
+            Divider() // menu
+            // The list's and the reader's text, as in a browser.
+            Button("Make Text Bigger") { model.stepText(bigger: true) }
+                .keyboardShortcut("+")
+                .disabled(!mailKey || model.textStep(bigger: true) == nil)
+                .hoverHelp("Make the mail list's and the message's text bigger (⌘+)")
+            Button("Make Text Smaller") { model.stepText(bigger: false) }
+                .keyboardShortcut("-")
+                .disabled(!mailKey || model.textStep(bigger: false) == nil)
+                .hoverHelp("Make the mail list's and the message's text smaller (⌘−)")
+            Button("Actual Text Size") { model.textScale = 1 }
+                .disabled(!mailKey || model.textScale == 1)
+                .hoverHelp("Put the mail list's and the message's text back to its usual size")
             Divider() // menu
             Button("Check for New Mail") { model.core?.syncNow() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
@@ -269,6 +295,15 @@ struct MailCommands: Commands {
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(noReplyTarget || model.isArchive)
                 .hoverHelp(model.isArchive ? AppModel.cannotSendReason : "")
+            Divider() // menu
+            // N and P in an open conversation (single keys are the
+            // list's, so the menu shows none: they would take typing).
+            Button("Next Message in the Conversation") { model.reader.stepMessage(by: 1) }
+                .disabled(!model.showsConversation)
+                .hoverHelp(model.showsConversation ? "Open the message after the one being read (N)" : "Open a conversation first")
+            Button("Previous Message in the Conversation") { model.reader.stepMessage(by: -1) }
+                .disabled(!model.showsConversation)
+                .hoverHelp(model.showsConversation ? "Open the message before the one being read (P)" : "Open a conversation first")
             Divider() // menu
             Button("Archive") { model.archiveSelection() }
                 .keyboardShortcut("a", modifiers: [.command, .control])
@@ -333,6 +368,32 @@ struct MailCommands: Commands {
         ("Inbox", "INBOX"), ("Starred", "STARRED"), ("Sent", "SENT"),
         ("Drafts", "DRAFT"), ("Archive", "@archive"), ("Trash", "TRASH"),
     ]
+
+    /// A sidebar place that is not a mailbox, and the keys that go to it.
+    struct PageShortcut {
+        let title: String
+        let id: String
+        let key: KeyEquivalent
+        let modifiers: EventModifiers
+        /// As the menu and the sidebar show it.
+        let keys: String
+    }
+
+    /// The digits left after the mailboxes, in sidebar order; then a
+    /// letter with ⌃⌘ for the two that the digits do not reach.
+    static let pageShortcuts: [PageShortcut] = [
+        .init(title: "Tasks", id: AppModel.tasksMailboxID, key: "7", modifiers: .command, keys: "⌘7"),
+        .init(title: "Writing Guide", id: AppModel.guideMailboxID, key: "8", modifiers: .command, keys: "⌘8"),
+        .init(title: "Facts", id: AppModel.factsMailboxID, key: "9", modifiers: .command, keys: "⌘9"),
+        .init(title: "Contacts", id: AppModel.contactsMailboxID, key: "c", modifiers: [.control, .command], keys: "⌃⌘C"),
+        .init(title: "What Kaluta Knows", id: AppModel.knowsMailboxID, key: "k", modifiers: [.control, .command], keys: "⌃⌘K"),
+    ]
+
+    /// The keys that go to a sidebar place, mailbox or page; nil without.
+    static func shortcut(for id: String) -> String? {
+        if let index = mailboxShortcuts.firstIndex(where: { $0.id == id }) { return "⌘\(index + 1)" }
+        return pageShortcuts.first { $0.id == id }?.keys
+    }
 }
 
 extension FocusedValues {
