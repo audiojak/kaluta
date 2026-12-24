@@ -18,6 +18,13 @@
 //   kdrive hscroll PID X Y DX DY [steps]   a trackpad scroll, with phases
 //   kdrive hdrag PID X1 Y1 X2 Y2 [ms]      press, move, release
 //   kdrive hswipe PID X Y left|right [points]   a row swipe on a table
+//   kdrive shot PID NAME          ask the demo to picture its own windows
+//                                 (-KalutaWalkShots); for a shell that may
+//                                 not picture the screen
+//   kdrive press PID TEXT         press the demo's control whose spoken words
+//                                 hold TEXT, wherever it is on the screen
+//   kdrive say PID                what the app says to assistive software, as text
+//   kdrive canshoot PID           exit 0 if this shell may picture the screen
 import AppKit
 import ApplicationServices
 
@@ -240,6 +247,62 @@ case "hswipe":
         }
         usleep(20_000)
     }
+case "shot":
+    guard args.count == 4 else { exit(2) }
+    DistributedNotificationCenter.default().postNotificationName(
+        Notification.Name("org.kaluta.walk.shot"), object: args[3], userInfo: nil, deliverImmediately: true)
+case "say", "press":
+    // What the app says to assistive software, read from outside it; and
+    // a press on the control whose words hold TEXT, wherever it is.
+    func attribute(_ e: AXUIElement, _ name: String) -> AnyObject? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(e, name as CFString, &value) == .success ? value : nil
+    }
+    func words(_ e: AXUIElement) -> [String] {
+        var parts = [(attribute(e, kAXRoleAttribute) as? String ?? "").replacingOccurrences(of: "AX", with: "")]
+        for name in [kAXDescriptionAttribute, kAXTitleAttribute, kAXValueAttribute] {
+            if let text = attribute(e, name) as? String, !text.isEmpty, !parts.contains(text) {
+                parts.append(text.replacingOccurrences(of: "\n", with: " "))
+            }
+        }
+        return parts
+    }
+    func children(_ e: AXUIElement) -> [AXUIElement] {
+        (attribute(e, kAXChildrenAttribute) as? [AXUIElement] ?? []).filter { !CFEqual($0, e) }
+    }
+    func say(_ e: AXUIElement, _ depth: Int) {
+        guard depth < 60, attribute(e, kAXRoleAttribute) as? String != "AXMenuBar" else { return }
+        let parts = words(e)
+        if parts.count > 1 { print(String(repeating: "  ", count: min(depth, 12)) + parts.joined(separator: " | ")) }
+        for child in children(e) { say(child, depth + 1) }
+    }
+    func find(_ e: AXUIElement, _ wanted: String, _ depth: Int) -> AXUIElement? {
+        guard depth < 60, attribute(e, kAXRoleAttribute) as? String != "AXMenuBar" else { return nil }
+        var actions: CFArray?
+        AXUIElementCopyActionNames(e, &actions)
+        if (actions as? [String] ?? []).contains(kAXPressAction),
+           words(e).dropFirst().joined(separator: " | ").lowercased().contains(wanted) { return e }
+        for child in children(e) { if let found = find(child, wanted, depth + 1) { return found } }
+        return nil
+    }
+    let app = AXUIElementCreateApplication(pid)
+    // On a locked screen the system shows no windows to this reader.
+    guard !(attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []).isEmpty else {
+        FileHandle.standardError.write(Data("kdrive: the app shows no windows (is the screen locked?)\n".utf8)); exit(1)
+    }
+    if args[1] == "say" { say(app, 0); break }
+    guard args.count == 4 else { exit(2) }
+    // The newest window first: a popover or sheet before what is under it.
+    let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+    guard let found = windows.lazy.compactMap({ find($0, args[3].lowercased(), 0) }).first else {
+        FileHandle.standardError.write(Data("kdrive: nothing to press says \(args[3])\n".utf8)); exit(1)
+    }
+    guard AXUIElementPerformAction(found, kAXPressAction as CFString) == .success else {
+        FileHandle.standardError.write(Data("kdrive: \(words(found).joined(separator: " | ")) refused the press\n".utf8)); exit(1)
+    }
+    print("pressed", words(found).joined(separator: " | "))
+case "canshoot":
+    exit(CGPreflightScreenCaptureAccess() ? 0 : 1)
 default:
     exit(2)
 }
