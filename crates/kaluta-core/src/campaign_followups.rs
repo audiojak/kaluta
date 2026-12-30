@@ -224,7 +224,7 @@ impl Core {
             }
         };
         // A reply on the campaign's own message, to this person alone.
-        let mut draft = self.reply_draft(message_id, false).await?;
+        let mut draft = self.reply_draft(message_id.0, false).await?;
         draft.to = vec![AddressInfo { name: (name != email).then_some(name), email: email.clone() }];
         draft.cc.clear();
         draft.bcc.clear();

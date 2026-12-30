@@ -5,7 +5,7 @@
 //! checked just before it goes: a person who answered by any route is
 //! left out, and a check that cannot be made is a send not made.
 
-use mail_domain::Millis;
+use mail_domain::{MessageId, Millis, ThreadId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::campaigns;
@@ -64,7 +64,7 @@ pub struct Person {
     pub left_out: bool,
     pub outcome: Option<String>,
     /// The conversation it goes on, and its subject.
-    pub thread_id: Option<String>,
+    pub thread_id: Option<ThreadId>,
     pub subject: String,
 }
 
@@ -88,7 +88,7 @@ pub struct Progress {
 pub enum Check {
     /// Nothing stands in its way: the message to reply on, whom to, and
     /// the text.
-    Send { message_id: String, email: String, name: String, body: String },
+    Send { message_id: MessageId, email: String, name: String, body: String },
     /// Not sent, and the outcome recorded.
     Skip(&'static str),
     /// The check could not be made: not sent.
@@ -203,7 +203,7 @@ pub fn get(conn: &Connection, id: i64) -> StoreResult<Option<FollowUp>> {
                 read_at: r.get(5)?,
                 left_out: r.get(6)?,
                 outcome: r.get(7)?,
-                thread_id: r.get(8)?,
+                thread_id: r.get::<_, Option<String>>(8)?.map(ThreadId),
                 subject: r.get(9)?,
             })
         })?
@@ -498,14 +498,14 @@ pub fn check(tx: &Transaction, id: i64, email: &str, now: Millis) -> StoreResult
         record(tx, id, email, "stopped", now)?;
         return Ok(Check::Skip("stopped"));
     }
-    type Member = (Option<String>, Option<Millis>, i64, Option<Millis>, String, bool);
+    type Member = (Option<MessageId>, Option<Millis>, i64, Option<Millis>, String, bool);
     let member: Option<Member> = tx
         .prepare_cached(
             "SELECT message_id, sent_at, step, handled_at, state, by_user FROM campaign_members
               WHERE campaign_id = ?1 AND email = ?2",
         )?
         .query_row(params![f.campaign_id, email], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+            Ok((r.get::<_, Option<String>>(0)?.map(MessageId), r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
         })
         .optional()?;
     let Some((Some(message_id), Some(sent_at), step, handled_at, state, by_user)) = member else {
@@ -518,7 +518,7 @@ pub fn check(tx: &Transaction, id: i64, email: &str, now: Millis) -> StoreResult
     if by_user {
         return skip(tx, outcome_of(&state));
     }
-    let standing = waiting::standing(tx, &message_id, sent_at)?;
+    let standing = waiting::standing(tx, &message_id.0, sent_at)?;
     let Some(who) = standing.asked.iter().find(|a| a.email.eq_ignore_ascii_case(email)) else {
         return unchecked(tx, "the campaign's message to them is not on this Mac");
     };
@@ -764,7 +764,7 @@ mod tests {
         // Fay is still silent: her text, with her name, on the campaign's message.
         let fay = db.write_blocking(move |tx| check(tx, f, "fay@example.com", NOW)).unwrap();
         let Check::Send { message_id, body, .. } = fay else { panic!("{fay:?}") };
-        assert_eq!(message_id, "c-fay-0");
+        assert_eq!(message_id.0, "c-fay-0");
         assert!(body.starts_with("Hello Fay,\n\n"), "{body}");
         // Handed to the outbox and gone: she is at step 1, silent from now.
         db.write_blocking(move |tx| {
