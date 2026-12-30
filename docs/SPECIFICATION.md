@@ -51,7 +51,7 @@ The short version. Everything below elaborates on these.
 | Forwarding rules | *(Amendment 2026-11-14, ADR 0021; built 2026-11-14.)* Kaluta proposes a rule when mail from one sender with one subject prefix is always forwarded to one address; an accepted rule forwards new matches automatically or asks each time, as the user chose when accepting it; matching is code in the core, never an agent (§14.15) |
 | Contact facts | *(Amendment 2026-11-25, ADR 0026; built 2026-11-25.)* Facts, open topics, commitments and tags (from a list the user keeps) about each person the user corresponds with, learned from the mail between them (received mail included) by a daily job, off until the user turns it on when first opening Contacts, and by a deep dive the user starts for one contact; high-risk items are held for the user by rules in code the agent cannot lower; used in drafting only when that contact is a recipient; the contact's page also shows the user's waits on them and tasks from their mail, by query (§14.16) |
 | One window | *(Amendment 2026-12-14, ADR 0028; built 2026-12-14.)* The main window is a sidebar and one column; a conversation opens in the list's place; Today is the first page; Esc only closes (§14.3) |
-| Campaigns | *(Amendment 2026-12-14, ADR 0027; built as far as adopting a campaign already sent and its page.)* One ask to many people from the user's own mailbox, each person in one state, sent through one paced queue and followed to an aim by a daily round (§14.17) |
+| Campaigns | *(Amendment 2026-12-14, ADR 0027; built as far as adopting a campaign already sent, its page and its round of replies.)* One ask to many people from the user's own mailbox, each person in one state, sent through one paced queue and followed to an aim by a daily round (§14.17) |
 | Figures over time | *(Amendment 2026-12-14, ADR 0029; decided, not built.)* One row of counts and durations per account per day, compared in words with the week before; never a score (§14.13) |
 | Issue tracking | beads (`bd`) in the repo |
 
@@ -6550,7 +6550,7 @@ writes to from two accounts is two contacts.
   topmost `Authentication-Results` naming `mx.google.com`; other
   providers store nothing, which reads as *none*.
 
-### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; built as far as step C4)**
+### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; built as far as step C5)**
 
 A campaign is one ask to many people, sent as the user from their own
 mailbox and followed to an aim. Detail and screens:
@@ -6606,8 +6606,31 @@ answer); its page shows the aim, the counts with their bases, and the
 people in lists by state, and a person opens their conversation in the
 list's place. Which message in a conversation is the campaign's: the
 campaign began at the earliest of the conversations' last sends, and in
-each conversation it is the user's first message from then on. Not yet
-built: the round, follow-ups, the queue, starting one, Today's cards.
+each conversation it is the user's first message from then on.
+
+**Built (2026-12-30, step C5): the round.** A person is *owed an
+answer* when they wrote after the user last wrote in the campaign's
+conversation with them, or last dealt with them in a round. The round is
+a workflow kind (§14.13) over every running campaign: its set is the
+replies owed when it starts, one a conversation, fixed for the day and
+resumed like any set. It is started from a campaign's page (*Answer N
+Replies*), the palette or the Message menu (*Answer Campaign Replies*);
+it has no card on Today yet and is not in the day's minutes. Each reply
+is read in the conversation it arrived in, which may be a new one. On
+its screen: *Reply* (Return) opens the writer, and the reply ends on its
+own editable screen as every reply does; *No answer needed* (E) and
+*Tomorrow* (L); *Skip for now* (S). Answered or needing none, the
+conversation leaves the Inbox and the person is owed nothing until they
+write again; put off, they are in tomorrow's round. One key says where
+the reply puts its person, and the same key takes it back: Y *agreed*, Q
+*a question owed*, D *declined*, X *asked to stop*, which asks first and
+is then kept for the account. A state the user gave stays when the
+person writes again; they are in the round all the same, marked *Wrote
+again* on the page. The round ends on *That's the round* with where each
+campaign stands (agreed against the aim, still to answer, still to hear
+from). A reply the round holds is in neither Triage nor Replies. Kaluta
+does not yet propose the state from the reply. Not yet built:
+follow-ups, the queue, starting one, Today's cards.
 
 ## 15. Security Model and Threat Model
 

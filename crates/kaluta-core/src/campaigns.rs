@@ -42,6 +42,22 @@ pub struct Campaign {
     /// Everyone in it, and how many in each state, in the page's order.
     pub people: u32,
     pub counts: Vec<CampaignCount>,
+    /// Replies owed an answer: the round's next set from this campaign.
+    pub to_answer: u32,
+}
+
+/// The reply on screen in the round: whose it is and where they stand.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CampaignReply {
+    pub campaign_id: i64,
+    pub campaign: String,
+    pub aim: String,
+    pub email: String,
+    /// Their name, else their address.
+    pub name: String,
+    pub state: String,
+    /// The user gave the state; else it follows the mail.
+    pub by_user: bool,
 }
 
 /// One person in a campaign.
@@ -61,6 +77,8 @@ pub struct CampaignPerson {
     pub last_said: String,
     /// Why they were left out.
     pub note: String,
+    /// They wrote after the user last wrote to them or dealt with them.
+    pub owed: bool,
 }
 
 /// A campaign's page: the campaign and its people, by state.
@@ -78,8 +96,9 @@ pub struct CampaignAdopted {
     pub skipped: u32,
 }
 
-fn campaign(row: store::CampaignRow, counts: Vec<(String, u32)>) -> Campaign {
+fn campaign(row: store::CampaignRow, counts: Vec<(String, u32)>, to_answer: u32) -> Campaign {
     Campaign {
+        to_answer,
         id: row.id,
         name: row.name,
         aim: row.aim,
@@ -91,6 +110,72 @@ fn campaign(row: store::CampaignRow, counts: Vec<(String, u32)>) -> Campaign {
         people: counts.iter().map(|(_, n)| n).sum(),
         counts: counts.into_iter().map(|(state, count)| CampaignCount { state, count }).collect(),
     }
+}
+
+/// Bring every running campaign up to date with the mail.
+pub(crate) fn refresh_running(tx: &mail_store::Transaction, now: Millis) -> mail_store::StoreResult<()> {
+    for row in store::list(tx)?.iter().filter(|r| r.status == "running") {
+        store::refresh(tx, row.id, now)?;
+    }
+    Ok(())
+}
+
+/// Conversations without those the campaigns' round holds: a campaign's
+/// replies appear there and not in Triage or Replies (ADR 0027).
+pub(crate) fn without_round(
+    conn: &mail_store::Connection,
+    found: Vec<mail_store::workflows::Candidate>,
+) -> mail_store::StoreResult<Vec<mail_store::workflows::Candidate>> {
+    let round = store::round(conn)?;
+    Ok(found.into_iter().filter(|c| !round.iter().any(|r| r.thread_id == c.thread_id)).collect())
+}
+
+/// A round's item was decided (`None`: the decision undone). Answered or
+/// done, its people are owed nothing until they write again; put off, they
+/// stay owed. Returns whether the set is a round.
+pub(crate) fn on_decided(
+    tx: &mail_store::Transaction,
+    set_id: i64,
+    key: &str,
+    decision: Option<&str>,
+    now: Millis,
+) -> mail_store::StoreResult<bool> {
+    let Some(set) = mail_store::workflows::get_set(tx, set_id)? else { return Ok(false) };
+    if set.kind != crate::workflows::WorkflowKind::Campaign.key() {
+        return Ok(false);
+    }
+    let Some(thread) = key.strip_prefix("thread:") else { return Ok(true) };
+    match decision {
+        Some("later") | Some("elsewhere") => {}
+        Some(_) => {
+            store::handle(tx, thread, true, now)?;
+        }
+        None => {
+            store::handle(tx, thread, false, now)?;
+        }
+    }
+    Ok(true)
+}
+
+/// An open round's items that are owed nothing any more (answered from
+/// the mail list or another mail client): decided `elsewhere`.
+pub(crate) fn decide_dealt_elsewhere(
+    tx: &mail_store::Transaction,
+    set_id: i64,
+    now: Millis,
+) -> mail_store::StoreResult<usize> {
+    let Some(set) = mail_store::workflows::get_set(tx, set_id)? else { return Ok(0) };
+    let decided: Vec<String> = mail_store::workflows::decisions(tx, set_id)?.into_iter().map(|d| d.item).collect();
+    let round = store::round(tx)?;
+    let mut n = 0;
+    for key in set.items.iter().filter(|k| !decided.contains(k)) {
+        let Some(thread) = key.strip_prefix("thread:") else { continue };
+        if !round.iter().any(|r| r.thread_id == thread) {
+            mail_store::workflows::decide(tx, set_id, key, "elsewhere", now, 0)?;
+            n += 1;
+        }
+    }
+    Ok(n)
 }
 
 fn not_found(id: i64) -> CoreError {
@@ -113,8 +198,8 @@ impl Core {
                     }
                     rows.into_iter()
                         .map(|row| {
-                            let counts = store::counts(tx, row.id)?;
-                            Ok(campaign(row, counts))
+                            let (counts, owed) = (store::counts(tx, row.id)?, store::owed(tx, row.id)?);
+                            Ok(campaign(row, counts, owed))
                         })
                         .collect()
                 })
@@ -146,10 +231,11 @@ impl Core {
                             state_at: m.state_at,
                             last_said: m.last_said,
                             note: m.note,
+                            owed: m.owed,
                         })
                         .collect();
-                    let counts = store::counts(tx, id)?;
-                    Ok(Some(CampaignPage { campaign: campaign(row, counts), people }))
+                    let (counts, owed) = (store::counts(tx, id)?, store::owed(tx, id)?);
+                    Ok(Some(CampaignPage { campaign: campaign(row, counts, owed), people }))
                 })
                 .await?;
             page.ok_or_else(|| not_found(id))
@@ -222,14 +308,36 @@ impl Core {
             let found = db
                 .read(move |c| {
                     let Some(row) = store::get(c, id)? else { return Ok(None) };
-                    let counts = store::counts(c, id)?;
-                    Ok(Some(campaign(row, counts)))
+                    let (counts, owed) = (store::counts(c, id)?, store::owed(c, id)?);
+                    Ok(Some(campaign(row, counts, owed)))
                 })
                 .await?;
             found.ok_or_else(|| not_found(id))
         })
         .await?;
         Ok(CampaignAdopted { campaign, skipped: made.skipped })
+    }
+
+    /// The campaign reply a conversation is, for the round's screen: whose
+    /// it is and the state they are in. `None` when it is in no campaign.
+    pub async fn campaign_reply(&self, thread_id: String) -> Result<Option<CampaignReply>, CoreError> {
+        let db = self.db()?;
+        runtime::run(async move {
+            Ok(db
+                .read(move |c| {
+                    Ok(store::on_thread(c, &thread_id)?.map(|r| CampaignReply {
+                        campaign_id: r.campaign_id,
+                        campaign: r.campaign,
+                        aim: r.aim,
+                        email: r.email,
+                        name: r.name,
+                        state: r.state,
+                        by_user: r.by_user,
+                    }))
+                })
+                .await?)
+        })
+        .await
     }
 
     /// Give a person a state (`agreed`, `question`, `declined`,
@@ -362,5 +470,69 @@ mod tests {
         block_on(core.campaign_set_running(c.id, false)).unwrap();
         let all = block_on(core.campaigns()).unwrap();
         assert_eq!((all[0].name.as_str(), all[1].running), ("Design partners", false), "running first");
+    }
+
+    #[test]
+    fn the_round_is_a_fixed_set_and_each_answer_moves_its_person() {
+        use crate::workflows::WorkflowKind;
+        let core = core("round");
+        block_on(core.debug_seed_workflow_demo(20)).unwrap();
+        let c = block_on(core.campaigns()).unwrap().remove(0);
+        assert_eq!(c.to_answer, 4);
+        let overview = block_on(core.workflow_overview()).unwrap();
+        let card = overview.workflows.iter().find(|w| w.kind == WorkflowKind::Campaign).expect("the round's card");
+        assert_eq!((card.count, card.later, card.preview.len()), (4, 5, 4), "four to answer, five still to hear from");
+
+        // A known count, fixed on entry; each item is a person's conversation.
+        let set = block_on(core.start_workflow(WorkflowKind::Campaign)).unwrap();
+        assert_eq!(set.items.len(), 4);
+        let threads: Vec<String> = set.items.iter().map(|i| i.thread_id.clone().unwrap()).collect();
+        let who = block_on(core.campaign_reply(threads[0].clone())).unwrap().expect("a campaign's reply");
+        assert_eq!((who.campaign.as_str(), who.state.as_str(), who.by_user), ("Design partners", "to_answer", false));
+        assert_eq!(block_on(core.campaign_reply("no-such-thread".into())).unwrap(), None);
+
+        // A campaign's replies are the round's, not Triage's or Replies':
+        // one of them in the Inbox is in neither.
+        let db = core.db().unwrap();
+        let thread = threads[0].clone();
+        block_on(db.write(move |tx| {
+            tx.execute(
+                "INSERT OR IGNORE INTO thread_labels (thread_id, label_id)
+                 SELECT t.id, l.id FROM threads t, labels l WHERE t.gmail_id = ?1 AND l.gmail_id = 'INBOX'",
+                [&thread],
+            )?;
+            Ok(())
+        }))
+        .unwrap();
+        for kind in [WorkflowKind::Triage, WorkflowKind::Replies] {
+            let other = block_on(core.start_workflow(kind)).unwrap();
+            assert!(other.items.iter().all(|i| i.thread_id.as_ref() != Some(&threads[0])), "{kind:?}");
+        }
+
+        // Done with no answer sent: answered, and owed nothing.
+        block_on(core.decide_workflow_item(set.id, set.items[0].key.clone(), "done".into(), 1_000)).unwrap();
+        let after = block_on(core.campaigns()).unwrap().remove(0);
+        assert_eq!((after.to_answer, of(&after, "to_answer"), of(&after, "answered")), (3, 3, of(&c, "answered") + 1));
+        // Undone: to answer again.
+        assert!(block_on(core.undo_workflow_decision(set.id, set.items[0].key.clone())).unwrap());
+        assert_eq!(block_on(core.campaigns()).unwrap()[0].to_answer, 4);
+
+        // The outcome given on the round's screen, then the reply sent.
+        block_on(core.campaign_set_state(c.id, who.email.clone(), Some("agreed".into()))).unwrap();
+        block_on(core.decide_workflow_item(set.id, set.items[0].key.clone(), "reply".into(), 1_000)).unwrap();
+        // Put off: still owed tomorrow.
+        block_on(core.decide_workflow_item(set.id, set.items[1].key.clone(), "later".into(), 1_000)).unwrap();
+        let after = block_on(core.campaigns()).unwrap().remove(0);
+        assert_eq!((after.to_answer, of(&after, "agreed")), (3, of(&c, "agreed") + 1));
+
+        // Resumed: the same set, and the round has an end.
+        let again = block_on(core.start_workflow(WorkflowKind::Campaign)).unwrap();
+        assert!(again.resumed && again.id == set.id && again.items.len() == 4);
+        for item in again.items.iter().filter(|i| i.decision.is_none()) {
+            block_on(core.decide_workflow_item(set.id, item.key.clone(), "done".into(), 1_000)).unwrap();
+        }
+        let score = block_on(core.finish_workflow(set.id)).unwrap();
+        assert_eq!((score.kind, score.items, score.decided), (WorkflowKind::Campaign, 4, 4));
+        assert_eq!(block_on(core.campaigns()).unwrap()[0].to_answer, 1, "the one put off");
     }
 }

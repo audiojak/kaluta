@@ -357,6 +357,7 @@ struct WorkflowCard: View {
         case .agents: return "\(n) waiting on you"
         case .teach: return "\(n) to decide"
         case .followups: return "\(n) meeting\(n == 1 ? "" : "s") to follow up"
+        case .campaign: return "\(n) repl\(n == 1 ? "y" : "ies") to answer"
         }
     }
 

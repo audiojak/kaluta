@@ -25,7 +25,11 @@ extension AppModel {
 
     /// A workflow has the window. The start screen does not take it
     /// (ADR 0028 line 5): it is Today, a page in the column.
-    var showsWorkflows: Bool { workflowsEnabled && home == .start && workflowSession != nil }
+    var showsWorkflows: Bool {
+        guard let session = workflowSession else { return false }
+        // The campaigns' round is started from a campaign's page, in Mail.
+        return session.kind == .campaign || workflowsEnabled && home == .start
+    }
 
     /// Today, the first page in the sidebar, is in the column.
     var showsToday: Bool { workflowsEnabled && home == .start && workflowSession == nil }
@@ -177,6 +181,7 @@ extension AppModel {
     /// Back to the start screen; the set stays open to resume today.
     func leaveWorkflow() {
         if workflowSession?.kind == .agents { Task { try? await core?.markAgentsLooked() } }
+        if workflowSession?.kind == .campaign { Task { await campaignsChanged() } }
         withAnimation(Self.workflowMotion) { workflowSession = nil }
         Task { await refreshWorkflowOverview() }
     }
@@ -200,7 +205,10 @@ extension AppModel {
         guard let core, let threadID = threadID(of: item) else { return }
         // Kaluta's suggestion, with the answers it wrote ahead (Triage,
         // Replies, and a task's reply).
-        if [.triage, .replies, .tasks].contains(session.kind), session.suggestions[threadID] == nil {
+        if session.kind == .campaign {
+            session.campaignReplies[threadID] = (try? await core.campaignReply(threadID)) ?? nil
+        }
+        if [.triage, .replies, .tasks, .campaign].contains(session.kind), session.suggestions[threadID] == nil {
             if let suggestion = try? await core.triageSuggestion(threadID) {
                 session.suggestions[threadID] = suggestion
             }
@@ -259,7 +267,7 @@ extension AppModel {
         }
         // An email that asks to meet: the free times Kaluta can offer, once
         // (spec §14.9). Nothing when the calendar is not connected.
-        if [.triage, .replies].contains(session.kind), session.freeTimes[threadID] == nil,
+        if [.triage, .replies, .campaign].contains(session.kind), session.freeTimes[threadID] == nil,
            WritingText.asksToMeet(session.bodies[threadID] ?? session.threads[threadID]?.thread.snippet ?? "") {
             let connected = (try? await core.calendarStatus())?.connected == true
             let found = connected ? try? await core.calendarFreeSlots() : nil
@@ -537,6 +545,9 @@ extension AppModel {
         case nil:
             break
         }
+        if session.confirmingStop != nil {
+            return [a(.primary, .primary, "Mark asked to stop"), a(.back, .quiet, "Cancel")]
+        }
         if let form = session.taskForm {
             return [a(.primary, .primary, form.isExisting ? "Save the task" : "Make the task"), a(.back, .quiet, "Cancel")]
         }
@@ -548,6 +559,15 @@ extension AppModel {
             return triageActions(session, a)
         case .replies:
             return [a(.replyNow, .primary), a(.task), a(.done), a(.skip, .quiet)]
+                + emailLinks(session, a, opens: true)
+        case .campaign:
+            // The person's state has its keys on the card, above the email.
+            let marks = Self.campaignMarks.map { mark -> WorkflowAction in
+                var action = a(mark.command, .plain, nil)
+                action.shown = false
+                return action
+            }
+            return [a(.replyNow, .primary), a(.done), a(.later), a(.skip, .quiet)] + marks
                 + emailLinks(session, a, opens: true)
         case .tasks:
             let replies: Bool = {
@@ -628,7 +648,7 @@ extension AppModel {
     /// The current item's answers written ahead (spec §14.13): Triage,
     /// Replies and Tasks; Waiting has its nudges.
     func readyAnswers(_ session: WorkflowSession) -> [TriageAnswer] {
-        guard [.triage, .replies, .tasks].contains(session.kind),
+        guard [.triage, .replies, .tasks, .campaign].contains(session.kind),
               let id = session.current.flatMap(threadID(of:)) else { return [] }
         return session.suggestions[id]?.answers ?? []
     }
@@ -930,7 +950,7 @@ extension AppModel {
         // when it arrived. Triage and Replies: send and archive. Tasks: a
         // finished task's email goes out of the Inbox with it (spec §14.13).
         let read = try? await core?.setRead([writer.threadID], true)
-        let archives = session.kind == .triage || session.kind == .replies || (session.kind == .tasks && finished)
+        let archives = [.triage, .replies, .campaign].contains(session.kind) || (session.kind == .tasks && finished)
         let token = archives ? try? await core?.archive([writer.threadID]) : nil
         // A held send shows Undo Send; one that went at once says so here,
         // as the mail window does, with the archive's Undo (J03-1).
@@ -956,6 +976,9 @@ extension AppModel {
         case .back where session.showsKeys:
             session.showsKeys = false
             return
+        case .back where session.confirmingStop != nil:
+            session.confirmingStop = nil
+            return
         case .back where session.showsConversation && session.writer == nil && session.taskForm == nil
             && session.choosingTime == nil:
             // Esc closes the conversation first; the next Esc leaves.
@@ -977,7 +1000,7 @@ extension AppModel {
             if let item = session.current, let id = threadID(of: item) { openInGmail(threadID: id) }
             return
         case .openInFull where (session.writer != nil || session.taskForm != nil)
-            && [.triage, .replies, .tasks, .waiting].contains(session.kind):
+            && [.triage, .replies, .tasks, .waiting, .campaign].contains(session.kind):
             if let item = session.current, let id = threadID(of: item) { openThreads([id]) }
             return
         default:
@@ -1060,10 +1083,24 @@ extension AppModel {
             if command == .back { session.noteDraft = nil } else { await saveNote(item, session: session) }
             return
         }
+        if let asked = session.confirmingStop {
+            session.confirmingStop = nil
+            if command == .primary { await markCampaignReply(asked, state: "asked_to_stop", session: session) }
+            return
+        }
         switch (session.kind, command) {
+        case (.campaign, .markAgreed), (.campaign, .markQuestion), (.campaign, .markDeclined), (.campaign, .markStop):
+            if let id = threadID(of: item), let mark = Self.campaignMarks.first(where: { $0.command == command }) {
+                await chooseCampaignMark(mark.state, threadID: id, session: session)
+            }
+        case (.campaign, .done):
+            await campaignNeedsNoAnswer(item, session: session)
+        case (.campaign, .later):
+            await decide(item, "later", session: session, notice: "Tomorrow")
         case (.triage, .task):
             await openTaskForm(item, session: session)
-        case (.triage, .openInFull), (.replies, .openInFull), (.tasks, .openInFull), (.waiting, .openInFull):
+        case (.triage, .openInFull), (.replies, .openInFull), (.tasks, .openInFull), (.waiting, .openInFull),
+             (.campaign, .openInFull):
             if let id = threadID(of: item) { openThreads([id]) }
         case (_, .openInGmail):
             if let id = threadID(of: item) { openInGmail(threadID: id) }
@@ -1084,7 +1121,8 @@ extension AppModel {
             await archiveCurrent(item, session: session)
         case (.triage, .later), (.triage, .remind):
             session.choosingTime = .remind
-        case (.triage, .replyNow), (.replies, .replyNow), (.tasks, .replyNow), (.waiting, .replyNow):
+        case (.triage, .replyNow), (.replies, .replyNow), (.tasks, .replyNow), (.waiting, .replyNow),
+             (.campaign, .replyNow):
             startWriting(item, session: session)
         case (_, .replyAll):
             startWriting(item, session: session, all: true)
@@ -1163,8 +1201,8 @@ extension AppModel {
 
     /// Record a decision and move on; ⌘Z undoes it (and `undoMail`, the
     /// mail change it made), putting the item back in the set.
-    private func decide(_ item: WorkflowItem, _ decision: String, session: WorkflowSession, notice: String?,
-                        undoMail: (@MainActor () async -> Void)? = nil, redoMail: (@MainActor () async -> Void)? = nil) async {
+    func decide(_ item: WorkflowItem, _ decision: String, session: WorkflowSession, notice: String?,
+                undoMail: (@MainActor () async -> Void)? = nil, redoMail: (@MainActor () async -> Void)? = nil) async {
         guard let core, let accountID = openAccountID else { return }
         let setID = session.workflowSet.id
         let millis = session.elapsedMillis
@@ -1705,7 +1743,7 @@ extension AppModel {
 
     private func secondsPerItem(_ kind: WorkflowKind) -> Int {
         guard let summary = workflowOverview?.workflows.first(where: { $0.kind == kind }), summary.count > 0 else {
-            return kind == .replies || kind == .tasks ? 120 : 30
+            return [.replies, .tasks, .campaign].contains(kind) ? 120 : 30
         }
         return Int(summary.estimateSecs / summary.count)
     }

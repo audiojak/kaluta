@@ -36,7 +36,8 @@ extension WorkflowKind {
     /// One of the day's jobs, with a card on Today and a share of its
     /// minutes. Agents and Teach Kaluta are places in the sidebar (design
     /// review 2026-12, the Dashboard with figures).
-    var isJob: Bool { self != .agents && self != .teach }
+    /// The campaigns' round is started from a campaign's page.
+    var isJob: Bool { self != .agents && self != .teach && self != .campaign }
 
     var title: String {
         switch self {
@@ -48,8 +49,12 @@ extension WorkflowKind {
         case .agents: "Agents"
         case .teach: "Teach Kaluta"
         case .followups: "Follow-ups"
+        case .campaign: "Campaign replies"
         }
     }
+
+    /// Where its Esc goes back to.
+    var backTitle: String { self == .campaign ? "Campaign" : "Today" }
 
     /// Its name where a card is narrow.
     var shortTitle: String {
@@ -71,6 +76,7 @@ extension WorkflowKind {
         case .agents: "See what your agents need"
         case .teach: "Teach Kaluta"
         case .followups: "Follow up on meetings"
+        case .campaign: "Answer campaign replies"
         }
     }
 
@@ -87,6 +93,7 @@ extension WorkflowKind {
         case .agents: "person.2.badge.gearshape"
         case .teach: "graduationcap"
         case .followups: "person.2.wave.2"
+        case .campaign: "point.3.connected.trianglepath.dotted"
         }
     }
 }
@@ -104,6 +111,7 @@ extension Tone {
         case .agents: Color(red: 0.290, green: 0.333, blue: 0.400) // graphite #4a5566
         case .teach: Color(red: 0.184, green: 0.490, blue: 0.231) // green #2f7d3b
         case .followups: Color(red: 0.690, green: 0.227, blue: 0.357) // rose #b03a5b
+        case .campaign: Color(red: 0.118, green: 0.420, blue: 0.690) // blue #1e6bb0
         }
     }
 

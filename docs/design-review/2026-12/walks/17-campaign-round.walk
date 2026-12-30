@@ -1,0 +1,51 @@
+# Stage C5: the campaigns' round. From the campaign's page, the day's
+# replies one at a time; a state given by its key; a reply opened on its
+# own editable screen; asked to stop confirmed first; the end.
+launch
+wait 3
+key esc
+wait 1
+hclick 110 471
+wait 2
+shot 01-page
+say 01-page
+press Answer 4 Replies
+wait 3
+shot 02-first-reply
+say 02-first-reply
+key y
+wait 1
+shot 03-agreed
+say 03-agreed
+key return
+wait 2
+shot 04-writing
+say 04-writing
+key esc
+wait 1
+key e
+wait 2
+shot 05-second-reply
+say 05-second-reply
+key x
+wait 1
+shot 06-confirm-stop
+say 06-confirm-stop
+key esc
+wait 1
+key l
+wait 2
+key q
+wait 1
+shot 07-question
+key e
+wait 2
+key e
+wait 3
+shot 08-the-end
+say 08-the-end
+key esc
+wait 2
+shot 09-page-after
+say 09-page-after
+quit

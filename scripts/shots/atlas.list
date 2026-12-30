@@ -48,6 +48,7 @@ facts | -KalutaSnapshotGuide facts
 facts-proposed | -KalutaSnapshotGuide facts-proposed
 contacts-list | -KalutaSnapshotContacts list
 campaign | -KalutaDemoWorkflows YES -KalutaSnapshotMailbox @campaign:1
+wf-campaign | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow campaign
 contact-page | -KalutaSnapshotContacts page
 contact-ask | -KalutaSnapshotContacts ask
 contact-addtag | -KalutaSnapshotContacts addtag

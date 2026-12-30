@@ -69,6 +69,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0050_triage_outcomes.sql"),
     include_str!("../migrations/0051_daily_figures.sql"),
     include_str!("../migrations/0052_campaigns.sql"),
+    include_str!("../migrations/0053_campaign_round.sql"),
 ];
 
 pub const READER_COUNT: usize = 4;

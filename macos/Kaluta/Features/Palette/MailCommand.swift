@@ -93,6 +93,13 @@ extension AppModel {
         // From a search of Sent: the conversations become a campaign (spec §14.17).
         commands.append(MailCommand(id: "make-campaign", title: "Make a Campaign from These…",
                                     unavailable: campaignUnavailable) { self.nameCampaign() })
+        // The campaigns' round (spec §14.17): shown once there is a campaign.
+        if !campaigns.list.isEmpty {
+            commands.append(MailCommand(id: "campaign-round", title: "Answer Campaign Replies",
+                                        unavailable: campaignRoundUnavailable) {
+                Task { await self.beginCampaignRound() }
+            })
+        }
         if groupingOffered {
             commands.append(MailCommand(id: "group", title: isGrouped ? "Show the List by Date" : "Group the List by What Is Needed",
                                         keys: "G", listKey: "g", unavailable: groupingUnavailable) { self.toggleGrouping() })

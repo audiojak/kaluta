@@ -116,7 +116,7 @@ final class CampaignsStore {
     /// Under the page's title: "14 people · 4 to answer".
     nonisolated static func subtitle(_ campaign: Campaign) -> String {
         var parts = [campaign.people == 1 ? "1 person" : "\(campaign.people.formatted()) people"]
-        let owed = count(campaign, ["to_answer"])
+        let owed = Int(campaign.toAnswer)
         if owed > 0 { parts.append("\(owed.formatted()) to answer") }
         if !campaign.running { parts.append("Ended") }
         return parts.joined(separator: " · ")

@@ -59,6 +59,23 @@ pub struct MemberRow {
     /// The start of what they last wrote since the campaign's message,
     /// in its conversation or another; empty when they have not.
     pub last_said: String,
+    /// They wrote after the user last wrote to them or dealt with them in
+    /// a round: the round's next set has them.
+    pub owed: bool,
+}
+
+/// One reply for the round: a person owed an answer in a running campaign.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoundItem {
+    pub campaign_id: i64,
+    pub campaign: String,
+    pub aim: String,
+    pub thread_id: String,
+    pub email: String,
+    /// Their name, else their address.
+    pub name: String,
+    pub state: String,
+    pub by_user: bool,
 }
 
 /// What adopting made.
@@ -118,7 +135,7 @@ pub fn counts(conn: &Connection, id: i64) -> StoreResult<Vec<(String, u32)>> {
 pub fn members(conn: &Connection, id: i64) -> StoreResult<Vec<MemberRow>> {
     let mut q = conn.prepare_cached(
         "SELECT m.email, COALESCE(NULLIF(m.name, ''), m.email), m.thread_id, m.message_id, m.state, m.by_user,
-                m.step, m.sent_at, m.state_at, m.note,
+                m.step, m.sent_at, m.state_at, m.note, m.owed,
                 COALESCE((SELECT x.snippet FROM messages x
                            WHERE x.is_sent_by_me = 0 AND x.is_draft = 0
                              AND x.from_email = m.email COLLATE NOCASE
@@ -139,7 +156,8 @@ pub fn members(conn: &Connection, id: i64) -> StoreResult<Vec<MemberRow>> {
                 sent_at: r.get(7)?,
                 state_at: r.get(8)?,
                 note: r.get(9)?,
-                last_said: r.get(10)?,
+                owed: r.get(10)?,
+                last_said: r.get(11)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -150,22 +168,25 @@ pub fn members(conn: &Connection, id: i64) -> StoreResult<Vec<MemberRow>> {
     Ok(rows)
 }
 
-/// The state what followed gives one of the people a message asked.
-fn state_of(s: &Standing, who: &Asked) -> &'static str {
+/// The state what followed gives one of the people a message asked, and
+/// whether they are owed an answer. `handled_at`: when a round last dealt
+/// with them without the user writing.
+fn state_of(s: &Standing, who: &Asked, handled_at: Option<Millis>) -> (&'static str, bool) {
     // Asked alone or with others who all see the answers: anyone's answer
     // in the conversation is theirs. Each on their own: only their own.
     let answered = s.answered.contains(who) || (!s.each && s.any_answer);
     if answered {
-        // Their answer has had the user's since, or still wants one. An
-        // answer in another conversation wants one until the user writes
-        // in the campaign's own.
-        if s.user_last_at >= s.last_answer_at { "answered" } else { "to_answer" }
+        // Their answer has had the user's since (or the user's decision
+        // that it needs none), or still wants one. An answer in another
+        // conversation wants one until the user writes in the campaign's
+        // own.
+        if s.user_last_at.max(handled_at) >= s.last_answer_at { ("answered", false) } else { ("to_answer", true) }
     } else if s.bounced && s.asked.len() == 1 {
-        "bounced"
+        ("bounced", false)
     } else if s.automatic && s.asked.len() == 1 {
-        "away"
+        ("away", false)
     } else {
-        "no_answer"
+        ("no_answer", false)
     }
 }
 
@@ -206,8 +227,8 @@ pub fn adopt(tx: &Transaction, name: &str, thread_ids: &[String], now: Millis) -
     )?;
     let mut add = tx.prepare_cached(
         "INSERT OR IGNORE INTO campaign_members
-                (campaign_id, email, name, thread_id, message_id, state, sent_at, state_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                (campaign_id, email, name, thread_id, message_id, state, sent_at, state_at, owed)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
     )?;
     let (mut people, mut replies, mut threads) = (0, 0, Vec::new());
     // Oldest send first, so a person met twice keeps their first conversation.
@@ -219,8 +240,8 @@ pub fn adopt(tx: &Transaction, name: &str, thread_ids: &[String], now: Millis) -
         let mut any = false;
         for who in &standing.asked {
             let name = if who.name == who.email { "" } else { who.name.as_str() };
-            let state = state_of(&standing, who);
-            if add.execute(params![id, who.email, name, thread, message, state, sent_at, now])? > 0 {
+            let (state, owed) = state_of(&standing, who, None);
+            if add.execute(params![id, who.email, name, thread, message, state, sent_at, now, owed])? > 0 {
                 people += 1;
                 any = true;
             }
@@ -240,15 +261,16 @@ pub fn adopt(tx: &Transaction, name: &str, thread_ids: &[String], now: Millis) -
 /// set, from what has followed since. Returns how many changed.
 pub fn refresh(tx: &Transaction, id: i64, now: Millis) -> StoreResult<u32> {
     let mut q = tx.prepare_cached(
-        "SELECT email, COALESCE(NULLIF(name, ''), email), message_id, sent_at, state FROM campaign_members
-          WHERE campaign_id = ?1 AND by_user = 0 AND message_id IS NOT NULL AND sent_at IS NOT NULL",
+        "SELECT email, message_id, sent_at, state, by_user, handled_at, owed FROM campaign_members
+          WHERE campaign_id = ?1 AND message_id IS NOT NULL AND sent_at IS NOT NULL AND state <> 'left_out'",
     )?;
-    let rows: Vec<(String, String, String, Millis, String)> = q
-        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+    type Row = (String, String, Millis, String, bool, Option<Millis>, bool);
+    let rows: Vec<Row> = q
+        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?
         .collect::<Result<_, _>>()?;
     let mut changed = 0;
     let mut standings: Vec<(String, Standing)> = Vec::new();
-    for (email, _, message, sent_at, state) in rows {
+    for (email, message, sent_at, state, by_user, handled_at, owed) in rows {
         if !standings.iter().any(|(m, _)| *m == message) {
             standings.push((message.clone(), waiting::standing(tx, &message, sent_at)?));
         }
@@ -256,11 +278,22 @@ pub fn refresh(tx: &Transaction, id: i64, now: Millis) -> StoreResult<u32> {
         // The message is gone from the store (deleted, or not yet synced
         // on this Mac): the state stays as it was.
         let Some(who) = standing.asked.iter().find(|a| a.email.eq_ignore_ascii_case(&email)) else { continue };
-        let now_state = state_of(standing, who);
-        if now_state != state {
+        let (now_state, now_owed) = state_of(standing, who, handled_at);
+        // A state the user gave stays; whether they are owed an answer
+        // still follows the mail.
+        if by_user {
+            if now_owed != owed {
+                tx.execute(
+                    "UPDATE campaign_members SET owed = ?3 WHERE campaign_id = ?1 AND email = ?2",
+                    params![id, email, now_owed],
+                )?;
+                changed += 1;
+            }
+        } else if now_state != state || now_owed != owed {
             tx.execute(
-                "UPDATE campaign_members SET state = ?3, state_at = ?4 WHERE campaign_id = ?1 AND email = ?2",
-                params![id, email, now_state, now],
+                "UPDATE campaign_members SET state = ?3, owed = ?4, state_at = CASE WHEN state = ?3 THEN state_at ELSE ?5 END
+                  WHERE campaign_id = ?1 AND email = ?2",
+                params![id, email, now_state, now_owed, now],
             )?;
             changed += 1;
         }
@@ -269,6 +302,106 @@ pub fn refresh(tx: &Transaction, id: i64, now: Millis) -> StoreResult<u32> {
         tx.execute("UPDATE campaigns SET updated_at = ?2 WHERE id = ?1", params![id, now])?;
     }
     Ok(changed)
+}
+
+/// The conversation a person's reply is read in: where they last wrote
+/// since the campaign's message (an answer may come as a new
+/// conversation), else the campaign's own.
+const REPLY_THREAD: &str = "COALESCE((SELECT t.gmail_id FROM messages x JOIN threads t ON t.id = x.thread_id
+                                       WHERE x.is_sent_by_me = 0 AND x.is_draft = 0
+                                         AND x.from_email = m.email COLLATE NOCASE
+                                         AND x.internal_date > COALESCE(m.sent_at, 0)
+                                       ORDER BY x.internal_date DESC, x.id DESC LIMIT 1), m.thread_id)";
+
+/// The replies owed across the running campaigns, for the round: one a
+/// conversation (the one the reply is in), the campaigns oldest first, in
+/// each the reply that has waited longest first.
+pub fn round(conn: &Connection) -> StoreResult<Vec<RoundItem>> {
+    let mut q = conn.prepare_cached(&format!(
+        "SELECT c.id, c.name, c.aim, {REPLY_THREAD}, m.email, COALESCE(NULLIF(m.name, ''), m.email), m.state,
+                m.by_user
+           FROM campaign_members m JOIN campaigns c ON c.id = m.campaign_id
+          WHERE c.status = 'running' AND m.owed = 1 AND m.thread_id IS NOT NULL
+          ORDER BY c.created_at, c.id, m.state_at, m.email"
+    ))?;
+    let mut out: Vec<RoundItem> = Vec::new();
+    for row in q.query_map([], round_item)? {
+        let row = row?;
+        if !out.iter().any(|r| r.thread_id == row.thread_id) {
+            out.push(row);
+        }
+    }
+    Ok(out)
+}
+
+fn round_item(r: &rusqlite::Row) -> rusqlite::Result<RoundItem> {
+    Ok(RoundItem {
+        campaign_id: r.get(0)?,
+        campaign: r.get(1)?,
+        aim: r.get(2)?,
+        thread_id: r.get(3)?,
+        email: r.get(4)?,
+        name: r.get(5)?,
+        state: r.get(6)?,
+        by_user: r.get(7)?,
+    })
+}
+
+/// The person a conversation stands for in a campaign (a running one
+/// first), owed an answer or not: the campaign's own conversation with
+/// them, or the one their reply is in.
+pub fn on_thread(conn: &Connection, thread_id: &str) -> StoreResult<Option<RoundItem>> {
+    Ok(conn
+        .prepare_cached(&format!(
+            "SELECT c.id, c.name, c.aim, ?1, m.email, COALESCE(NULLIF(m.name, ''), m.email), m.state, m.by_user
+               FROM campaign_members m JOIN campaigns c ON c.id = m.campaign_id
+              WHERE m.thread_id = ?1 OR {REPLY_THREAD} = ?1
+              ORDER BY c.status = 'ended', m.owed DESC, c.created_at, m.email LIMIT 1"
+        ))?
+        .query_row([thread_id], round_item)
+        .optional()?)
+}
+
+/// The round dealt with a conversation's people (answered, or decided
+/// that no answer is needed), or with `handled` false took that back.
+/// They are owed nothing until they write again. Returns how many people.
+pub fn handle(tx: &Transaction, thread_id: &str, handled: bool, now: Millis) -> StoreResult<usize> {
+    // By the campaign's own conversation or the one the reply is in.
+    let people: Vec<(i64, String)> = tx
+        .prepare_cached(&format!(
+            "SELECT m.campaign_id, m.email FROM campaign_members m WHERE m.thread_id = ?1 OR {REPLY_THREAD} = ?1"
+        ))?
+        .query_map([thread_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    for (id, email) in &people {
+        tx.execute(
+            "UPDATE campaign_members SET handled_at = ?3 WHERE campaign_id = ?1 AND email = ?2",
+            params![id, email, handled.then_some(now)],
+        )?;
+    }
+    let mut ids: Vec<i64> = people.iter().map(|(id, _)| *id).collect();
+    ids.dedup();
+    for id in ids {
+        refresh(tx, id, now)?;
+    }
+    Ok(people.len())
+}
+
+/// How many people across the running campaigns have not answered yet.
+pub fn still_to_hear(conn: &Connection) -> StoreResult<u32> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT COUNT(*) FROM campaign_members m JOIN campaigns c ON c.id = m.campaign_id
+              WHERE c.status = 'running' AND m.state = 'no_answer'",
+        )?
+        .query_row([], |r| r.get(0))?)
+}
+
+/// How many of a campaign's people are owed an answer.
+pub fn owed(conn: &Connection, id: i64) -> StoreResult<u32> {
+    Ok(conn
+        .prepare_cached("SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ?1 AND owed = 1")?
+        .query_row([id], |r| r.get(0))?)
 }
 
 /// The user gives a person a state (one of [`USER_STATES`]), or with
@@ -282,13 +415,15 @@ pub fn set_state(tx: &Transaction, id: i64, email: &str, state: Option<&str>, no
                 return Err(rusqlite::Error::InvalidParameterName(format!("not a state the user sets: {state}")).into());
             }
             tx.execute(
-                "UPDATE campaign_members SET state = ?3, by_user = 1, state_at = ?4
+                // Giving the outcome deals with what they wrote: owed
+                // nothing until they write again.
+                "UPDATE campaign_members SET state = ?3, by_user = 1, state_at = ?4, handled_at = ?4, owed = 0
                   WHERE campaign_id = ?1 AND email = ?2",
                 params![id, email, state, now],
             )?
         }
         None => tx.execute(
-            "UPDATE campaign_members SET by_user = 0, state = 'no_answer', state_at = ?3
+            "UPDATE campaign_members SET by_user = 0, state = 'no_answer', state_at = ?3, handled_at = NULL
               WHERE campaign_id = ?1 AND email = ?2",
             params![id, email, now],
         )?,
@@ -528,5 +663,55 @@ mod tests {
         db.write_blocking(move |tx| set_state(tx, id, "fay@example.com", None, NOW)).unwrap();
         assert!(states(db, id).contains(&("fay@example.com".to_owned(), "to_answer".to_owned())));
         assert!(!db.read_blocking(|c| asked_to_stop(c, "fay@example.com")).unwrap());
+    }
+
+    #[test]
+    fn the_round_has_those_owed_an_answer_until_they_are_dealt_with() {
+        let Store(_, db) = &store("round");
+        let threads = asked(db);
+        let id = db.write_blocking(move |tx| adopt(tx, "Design partners", &threads, NOW)).unwrap().id;
+        let round_of =
+            |db: &Db| -> Vec<String> { db.read_blocking(round).unwrap().into_iter().map(|r| r.email).collect() };
+        // Ana and Eli answered and have had no answer; Ben has had his.
+        assert_eq!(round_of(db), ["ana@example.com", "eli@example.com"]);
+        assert_eq!(db.read_blocking(move |c| owed(c, id)).unwrap(), 2);
+        let ana = db.read_blocking(|c| on_thread(c, "c-ana")).unwrap().unwrap();
+        assert_eq!(
+            (ana.campaign.as_str(), ana.email.as_str(), ana.state.as_str()),
+            ("Design partners", "ana@example.com", "to_answer")
+        );
+        assert_eq!(db.read_blocking(|c| on_thread(c, "c-in")).unwrap(), None);
+
+        // Eli's answer came as a new conversation: that is the one the
+        // round reads, and deals with him by.
+        let eli = db.read_blocking(round).unwrap().remove(1);
+        assert_eq!(eli.thread_id, "c-eli-new");
+        assert_eq!(db.read_blocking(|c| on_thread(c, "c-eli-new")).unwrap().unwrap().email, "eli@example.com");
+        assert_eq!(db.read_blocking(|c| on_thread(c, "c-eli")).unwrap().unwrap().email, "eli@example.com");
+        assert_eq!(db.write_blocking(|tx| handle(tx, "c-eli-new", true, NOW)).unwrap(), 1);
+        assert_eq!(round_of(db), ["ana@example.com"]);
+        db.write_blocking(|tx| handle(tx, "c-eli-new", false, NOW)).unwrap();
+
+        // Dealt with in the round with nothing sent: answered, and out of it.
+        assert_eq!(db.write_blocking(|tx| handle(tx, "c-ana", true, NOW)).unwrap(), 1);
+        assert_eq!(round_of(db), ["eli@example.com"]);
+        assert!(states(db, id).contains(&("ana@example.com".to_owned(), "answered".to_owned())));
+        // Taken back: to answer again.
+        db.write_blocking(|tx| handle(tx, "c-ana", false, NOW)).unwrap();
+        assert_eq!(round_of(db), ["ana@example.com", "eli@example.com"]);
+
+        // The user gives the outcome: dealt with, and the outcome stays...
+        db.write_blocking(move |tx| set_state(tx, id, "ana@example.com", Some("agreed"), NOW)).unwrap();
+        db.write_blocking(move |tx| refresh(tx, id, NOW)).unwrap();
+        assert_eq!(round_of(db), ["eli@example.com"]);
+        // ...and when she writes again she is in the round, still agreed.
+        message(db, "c-ana", 2, "ana@example.com", "", "Re: Would you be a design partner?", -1);
+        db.write_blocking(move |tx| refresh(tx, id, NOW + 2 * DAY)).unwrap();
+        assert_eq!(round_of(db), ["ana@example.com", "eli@example.com"]);
+        assert!(states(db, id).contains(&("ana@example.com".to_owned(), "agreed".to_owned())));
+
+        // An ended campaign has no round.
+        db.write_blocking(move |tx| set_running(tx, id, false, NOW)).unwrap();
+        assert!(round_of(db).is_empty());
     }
 }

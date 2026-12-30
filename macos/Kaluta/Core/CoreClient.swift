@@ -947,6 +947,11 @@ final class CoreClient: Sendable {
     }
 
     /// Give a person a state, or with nil hand it back to follow the mail.
+    /// The campaign reply a conversation is, for the round's screen.
+    func campaignReply(_ threadID: String) async throws(CoreClientError) -> CampaignReply? {
+        try await call { try await core.campaignReply(threadId: threadID) }
+    }
+
     func campaignSetState(_ id: Int64, email: String, state: String?) async throws(CoreClientError) {
         try await call { try await core.campaignSetState(id: id, email: email, state: state) }
     }
@@ -2445,6 +2450,7 @@ typealias Campaign = KalutaCore.Campaign
 typealias CampaignPage = KalutaCore.CampaignPage
 typealias CampaignPerson = KalutaCore.CampaignPerson
 typealias CampaignCount = KalutaCore.CampaignCount
+typealias CampaignReply = KalutaCore.CampaignReply
 typealias CampaignAdopted = KalutaCore.CampaignAdopted
 typealias WorkflowSummary = KalutaCore.WorkflowSummary
 typealias WorthLook = KalutaCore.WorthLook

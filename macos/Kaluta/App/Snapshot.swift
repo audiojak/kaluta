@@ -655,7 +655,8 @@ enum Snapshot {
             // A workflow by name (triage, replies, tasks, waiting…), with
             // -KalutaDemoWorkflows YES; the Dashboard needs only that.
             let workflows: [String: WorkflowKind] = ["triage": .triage, "replies": .replies, "tasks": .tasks,
-                                                     "waiting": .waiting, "reading": .reading, "teach": .teach]
+                                                     "waiting": .waiting, "reading": .reading, "teach": .teach,
+                                                     "campaign": .campaign]
             // -KalutaSnapshotStaleMail <hours>: as if mail was last checked
             // that long ago (the Dashboard's and a workflow's notice).
             if defaults.object(forKey: "KalutaSnapshotStaleMail") != nil, let model = delegate.model {

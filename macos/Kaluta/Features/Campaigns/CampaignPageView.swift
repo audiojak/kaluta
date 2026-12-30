@@ -10,7 +10,10 @@ struct CampaignPageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let page = model.campaigns.page {
-                CampaignSummary(campaign: page.campaign)
+                CampaignSummary(campaign: page.campaign, owed: page.campaign.running ? model.campaignRepliesOwed : 0,
+                                elsewhere: model.campaignRepliesOwed > Int(page.campaign.toAnswer)) {
+                    Task { await model.beginCampaignRound() }
+                }
                 people(page)
             } else if let error = model.campaigns.error {
                 ContentUnavailableView("This Campaign Could Not Be Read", systemImage: "exclamationmark.triangle",
@@ -62,6 +65,11 @@ struct CampaignPageView: View {
 /// the counts, each with its base (ADR 0027 line 12).
 private struct CampaignSummary: View {
     let campaign: Campaign
+    /// Replies the round would hold now, across the running campaigns.
+    let owed: Int
+    /// Some of them are another campaign's.
+    let elsewhere: Bool
+    let startRound: () -> Void
 
     var body: some View {
         let sent = Int(campaign.people) - CampaignsStore.count(campaign, CampaignsStore.unsent)
@@ -78,6 +86,13 @@ private struct CampaignSummary: View {
                 }
                 figure("\(answered.formatted()) of \(sent.formatted())", "answered, of those sent to")
                 if bounced > 0 { figure("\(bounced.formatted()) of \(sent.formatted())", "bounced") }
+            }
+            // What there is to do: the round (spec §14.17).
+            if owed > 0 {
+                Button(owed == 1 ? "Answer 1 Reply" : "Answer \(owed.formatted()) Replies", action: startRound)
+                    .buttonStyle(.borderedProminent)
+                    .hoverHelp(elsewhere ? "The replies to answer across your running campaigns, one at a time"
+                        : "The replies to answer, one at a time")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -107,6 +122,10 @@ private struct CampaignPersonRow: View {
                     Text(person.email).font(TypeRole.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: Space.m)
+                // Owed an answer though their state says otherwise.
+                if person.owed, person.state != "to_answer" {
+                    Text("Wrote again").font(TypeRole.caption).foregroundStyle(.secondary)
+                }
                 if person.byUser {
                     Text("Set by you").font(TypeRole.caption).foregroundStyle(.secondary)
                 }

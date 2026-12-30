@@ -8,7 +8,7 @@ steps were merged.
 | Step | Issue | State |
 |---|---|---|
 | C4 A campaign as a thing: the two tables, the label, the page | `oagc-kscm.4` | built 2026-12-30 |
-| C5 The round, as a workflow | `oagc-kscm.5` | not started |
+| C5 The round, as a workflow | `oagc-kscm.5` | built 2026-12-30 |
 | C6 The follow-up, with its review | `oagc-kscm.6` | not started |
 | C7 The queue: one cap, the send window, delayed, resume | `oagc-kscm.7` | not started; the default cap is the maintainer's to decide |
 | C8 Starting a campaign | `oagc-kscm.8` | not started |
@@ -92,3 +92,81 @@ nothing cut; the counts each say their base.
 - J and K do not step between people on the page; the arrows do.
 - The walk has no dark run (the walk driver is light only); dark is
   from the snapshot.
+
+## C5 (2026-12-30)
+
+The round: the day's replies to the running campaigns, one at a time.
+
+What was built:
+
+- **Store** (`migrations/0053_campaign_round.sql`, `campaigns.rs`): each
+  person has `owed` (they wrote after the user last wrote to them or
+  dealt with them) and `handled_at` (when a round last dealt with them
+  with nothing sent). `round` lists the replies owed across the running
+  campaigns, each by the conversation the reply is in; `handle` deals
+  with a conversation's people or takes that back; `on_thread` says
+  whose reply a conversation is. The workflow sets' table allows the new
+  kind.
+- **Core** (`workflows.rs`, `campaigns.rs`): the workflow kind
+  `Campaign`. Its set is `round`, fixed on entry; a decision other than
+  *later* deals with the person, undoing it takes that back; a resumed
+  set marks what was answered meanwhile as done elsewhere. Triage's and
+  Replies' sets leave out what the round holds. `campaign_reply` gives
+  the round's screen its person. A campaign carries `to_answer`.
+- **App** (`Features/Campaigns/CampaignRound.swift`, and the workflow
+  screens): the round is the Replies screen with a line above the email
+  (the campaign, the person, their state, the four state keys), its own
+  decisions (*No answer needed*, *Tomorrow*) and its own end. Started
+  from the page's *Answer N Replies*, the palette and the Message menu.
+  The window shows it from Mail as well as from Today, and Esc goes back
+  to the campaign.
+
+Decisions made in building, for the maintainer to overturn:
+
+- **One round for all running campaigns**, not one a campaign: a
+  workflow set is kept by kind and day, and one job a day is the design.
+  The card says which campaign each reply is to.
+- **The keys Y, Q, D and X.** 1 to 3 already pick Kaluta's answers on
+  this screen, so the states could not be numbered.
+- **Giving a state deals with the reply** (the person is owed nothing
+  until they write again), on the page or in the round.
+- **Answering or needing no answer archives the conversation**, as
+  Replies does.
+- **No card on Today** until C9; the core's overview already carries
+  the round's count (replies owed, and those still to hear from).
+
+Checks: `scripts/gate.sh` passes; `scripts/test-macos.sh` passes (538
+tests in 149 suites). The walk
+`docs/design-review/2026-12/walks/17-campaign-round.walk` runs in
+light: the page, *Answer 4 Replies*, Y, the writer opened and closed,
+*No answer needed*, X and its confirmation cancelled, *Tomorrow*, Q, the
+end, and the page after (one to answer, one with a question owed, three
+agreed). Pictures in `docs/design-review/2026-12/img/campaigns/`
+(`round-light.png`, `round-dark.png`, `round-walk-*.png`).
+
+The walk found one defect, fixed: a person whose answer came as a new
+conversation was shown the user's own message. The round now reads the
+conversation the reply is in, and deals with the person by it.
+
+Read against "Reviewing a picture", light and dark, by the author only
+(a workflow's screen is not one of the four that need a fresh reader):
+nothing cut, the state keys read as keys, the chosen state is the only
+filled one.
+
+### Left, and why
+
+- **Kaluta does not propose the state.** The design has it propose one
+  from the reply; that needs a read of each reply by the agent, which
+  belongs with the triage job. Filed.
+- **Ready answers** show only where Kaluta's triage job has already
+  looked at the conversation; the round does not ask for them itself.
+- The walk does not send a reply (the round's send is the Replies
+  send, walked in `03-replies.walk`); the core test covers what a sent
+  reply does to the person.
+- On the page a person still opens the campaign's own conversation,
+  not the one their reply is in.
+- A reply answered outside the round in a *new* conversation stays owed
+  until the round deals with it (an answer in the campaign's own
+  conversation is seen).
+- "The reply they last wrote" is their newest message since the
+  campaign's, whatever its subject.

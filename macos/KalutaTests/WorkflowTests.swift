@@ -44,7 +44,10 @@ struct WorkflowTests {
             // ⌘/ goes to the field under the email; / alone is typed there.
             (KeyEquivalent("/"), "/", .command, .tellChange),
             (KeyEquivalent("m"), "m", [], .note),
-            (KeyEquivalent("x"), "x", [], nil),
+            // The campaigns' round: where a reply puts its person.
+            (KeyEquivalent("y"), "y", [], .markAgreed),
+            (KeyEquivalent("x"), "x", [], .markStop),
+            (KeyEquivalent("z"), "z", [], nil),
         ]
         for (key, characters, modifiers, expected) in keys {
             #expect(WorkflowCommand.command(key: key, characters: characters, modifiers: modifiers) == expected,

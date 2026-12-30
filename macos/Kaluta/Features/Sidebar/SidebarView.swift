@@ -118,7 +118,7 @@ struct SidebarView: View {
                     ForEach(model.campaigns.list, id: \.id) { campaign in
                         Label(campaign.name, systemImage: "point.3.connected.trianglepath.dotted")
                             .foregroundStyle(campaign.running ? .primary : .secondary)
-                            .badge(CampaignsStore.count(campaign, ["to_answer"]))
+                            .badge(Int(campaign.toAnswer))
                             .tag(AppModel.campaignMailboxID(campaign.id))
                             .hoverHelp("\(campaign.name): \(CampaignsStore.subtitle(campaign))")
                     }
