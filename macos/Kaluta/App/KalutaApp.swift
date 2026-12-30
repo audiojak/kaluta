@@ -339,6 +339,9 @@ struct MailCommands: Commands {
                 .disabled(!mailKey || model.reasonRequest == nil)
             Button("Create Tasks…") { Task { await model.openBulkTasks() } }
                 .disabled(!mailKey || model.isTaskList || model.threads.rows.isEmpty)
+            // From a search of Sent (spec §14.17): it reads, and sends nothing.
+            Button("Make a Campaign from These…") { model.nameCampaign() }
+                .disabled(!mailKey || model.campaignUnavailable != nil)
             // The page of the person the conversation is with (spec §14.16).
             Button("Show Contact") { model.showContactOfSelection() }
                 .disabled(!mailKey || model.taskTarget == nil)

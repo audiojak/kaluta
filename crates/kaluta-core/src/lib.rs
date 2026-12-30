@@ -19,6 +19,7 @@ mod analysis_settings;
 mod archive;
 mod attachments;
 mod calendar;
+mod campaigns;
 mod cleanup;
 mod cloud_routines;
 mod compose;

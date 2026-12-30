@@ -931,6 +931,26 @@ final class CoreClient: Sendable {
         try await call { try await core.weekDecided() }
     }
 
+    /// The account's campaigns, running first (spec §14.17).
+    func campaigns() async throws(CoreClientError) -> [Campaign] {
+        try await call { try await core.campaigns() }
+    }
+
+    /// A campaign's page: the campaign and its people, by state.
+    func campaign(_ id: Int64) async throws(CoreClientError) -> CampaignPage {
+        try await call { try await core.campaign(id: id) }
+    }
+
+    /// Make a campaign of the conversations a search finds. Sends nothing.
+    func campaignAdopt(name: String, query: String) async throws(CoreClientError) -> CampaignAdopted {
+        try await call { try await core.campaignAdopt(name: name, query: query) }
+    }
+
+    /// Give a person a state, or with nil hand it back to follow the mail.
+    func campaignSetState(_ id: Int64, email: String, state: String?) async throws(CoreClientError) {
+        try await call { try await core.campaignSetState(id: id, email: email, state: state) }
+    }
+
     /// Today's open set of `kind`, resumed, or a new one fixed from now.
     func startWorkflow(_ kind: WorkflowKind) async throws(CoreClientError) -> WorkflowSet {
         try await call { try await core.startWorkflow(kind: kind) }
@@ -2421,6 +2441,11 @@ typealias WorkflowOverview = KalutaCore.WorkflowOverview
 typealias WeekFigures = KalutaCore.WeekFigures
 typealias DayFigure = KalutaCore.DayFigure
 typealias SuggestionDecided = KalutaCore.SuggestionDecided
+typealias Campaign = KalutaCore.Campaign
+typealias CampaignPage = KalutaCore.CampaignPage
+typealias CampaignPerson = KalutaCore.CampaignPerson
+typealias CampaignCount = KalutaCore.CampaignCount
+typealias CampaignAdopted = KalutaCore.CampaignAdopted
 typealias WorkflowSummary = KalutaCore.WorkflowSummary
 typealias WorthLook = KalutaCore.WorthLook
 typealias WrittenSince = KalutaCore.WrittenSince
@@ -2507,6 +2532,8 @@ enum CoreClientEvent: Sendable, Equatable {
     case factsChanged
     /// Contacts, their items or the tag list changed (spec §14.16).
     case contactsChanged
+    /// A campaign was made, ended, or a person changed state (spec §14.17).
+    case campaignsChanged
     /// An agent mailbox's publishing to a rules server moved on (spec §10.6).
     case rulesPublicationChanged
     case importProgress(ImportStatus)
@@ -2608,6 +2635,8 @@ private extension CoreClientEvent {
             self = .factsChanged
         case .contactsChanged:
             self = .contactsChanged
+        case .campaignsChanged:
+            self = .campaignsChanged
         case .rulesPublicationChanged:
             self = .rulesPublicationChanged
         case let .agentEvents(sessionId, events):

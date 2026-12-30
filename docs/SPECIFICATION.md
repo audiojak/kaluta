@@ -51,7 +51,7 @@ The short version. Everything below elaborates on these.
 | Forwarding rules | *(Amendment 2026-11-14, ADR 0021; built 2026-11-14.)* Kaluta proposes a rule when mail from one sender with one subject prefix is always forwarded to one address; an accepted rule forwards new matches automatically or asks each time, as the user chose when accepting it; matching is code in the core, never an agent (§14.15) |
 | Contact facts | *(Amendment 2026-11-25, ADR 0026; built 2026-11-25.)* Facts, open topics, commitments and tags (from a list the user keeps) about each person the user corresponds with, learned from the mail between them (received mail included) by a daily job, off until the user turns it on when first opening Contacts, and by a deep dive the user starts for one contact; high-risk items are held for the user by rules in code the agent cannot lower; used in drafting only when that contact is a recipient; the contact's page also shows the user's waits on them and tasks from their mail, by query (§14.16) |
 | One window | *(Amendment 2026-12-14, ADR 0028; built 2026-12-14.)* The main window is a sidebar and one column; a conversation opens in the list's place; Today is the first page; Esc only closes (§14.3) |
-| Campaigns | *(Amendment 2026-12-14, ADR 0027; decided, not built.)* One ask to many people from the user's own mailbox, each person in one state, sent through one paced queue and followed to an aim by a daily round (§14.17) |
+| Campaigns | *(Amendment 2026-12-14, ADR 0027; built as far as adopting a campaign already sent and its page.)* One ask to many people from the user's own mailbox, each person in one state, sent through one paced queue and followed to an aim by a daily round (§14.17) |
 | Figures over time | *(Amendment 2026-12-14, ADR 0029; decided, not built.)* One row of counts and durations per account per day, compared in words with the week before; never a score (§14.13) |
 | Issue tracking | beads (`bd`) in the repo |
 
@@ -6550,7 +6550,7 @@ writes to from two accounts is two contacts.
   topmost `Authentication-Results` naming `mx.google.com`; other
   providers store nothing, which reads as *none*.
 
-### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; decided, not built)**
+### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; built as far as step C4)**
 
 A campaign is one ask to many people, sent as the user from their own
 mailbox and followed to an aim. Detail and screens:
@@ -6587,6 +6587,27 @@ mailbox and followed to an aim. Detail and screens:
 - Counts are shown with their base, and a rate only above a stated base.
 - Not decided: campaigns from agent mailboxes (§7.9); reading the outcome
   from anywhere but mail.
+
+**Built (2026-12-30, step C4).** A campaign is made from a search of
+Sent: *Make a Campaign from These…* (the palette and the Message menu;
+greyed out with the reason unless the search has `in:sent` and found
+something). It reads and sends nothing. Each person the user's message
+in each conversation asked is in it once, in one state worked out from
+what followed, and worked out again on every look until the user sets
+it: *to answer* (they answered, by any route, and the user has not
+written since), *answered*, *no answer yet*, *away* (only an automatic
+reply), *bounced*. The states only the user gives (*agreed*, *a question
+owed*, *declined*, *asked to stop*, *left out*) are kept in the store and
+have no screen yet; they come with the round. *Asked to stop* is kept in
+its own table for the account. The conversations are labelled
+`Campaign/<name>`. Each campaign is a place in the sidebar under
+*Campaigns* (no campaign, no section; the badge counts replies to
+answer); its page shows the aim, the counts with their bases, and the
+people in lists by state, and a person opens their conversation in the
+list's place. Which message in a conversation is the campaign's: the
+campaign began at the earliest of the conversations' last sends, and in
+each conversation it is the user's first message from then on. Not yet
+built: the round, follow-ups, the queue, starting one, Today's cards.
 
 ## 15. Security Model and Threat Model
 

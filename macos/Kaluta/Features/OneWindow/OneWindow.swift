@@ -47,7 +47,7 @@ extension AppModel {
 
     /// The column shows mail: a mailbox or search results, not a page of
     /// its own (tasks, the guide, facts, contacts).
-    var isMailPage: Bool { !isGuide && !isFacts && !isKnows && !isContacts && !isTaskList }
+    var isMailPage: Bool { !isGuide && !isFacts && !isKnows && !isContacts && !isTaskList && !isCampaign }
 
     /// What is selected on the page in the column, whatever the page
     /// lists: a conversation, a task, a guide category, a fact, a contact.
@@ -59,11 +59,13 @@ extension AppModel {
         if isFacts { return facts.selection }
         if isContacts { return contacts.selection }
         if isTaskList { return tasks.selectedID.map { String($0) } }
+        if isCampaign { return campaigns.selection }
         return selectedThreadID
     }
 
-    /// The page lists mail or tasks: what opens from it is a conversation.
-    var pageOpensMail: Bool { isMailPage || isTaskList }
+    /// The page lists mail, tasks or a campaign's people: what opens from
+    /// it is a conversation.
+    var pageOpensMail: Bool { isMailPage || isTaskList || isCampaign }
 
     /// What is selected is open in the list's place: a conversation, or
     /// on another page its own (a category's entries, a fact, a contact).

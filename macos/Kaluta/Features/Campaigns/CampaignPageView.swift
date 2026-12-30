@@ -1,0 +1,170 @@
+import SwiftUI
+
+/// A campaign's page (ADR 0027, spec §14.17): what it is for and how it
+/// stands, then the people in lists by state. Choosing a person shows
+/// their conversation; Return opens it in the list's place.
+struct CampaignPageView: View {
+    @Environment(AppModel.self) private var model
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let page = model.campaigns.page {
+                CampaignSummary(campaign: page.campaign)
+                people(page)
+            } else if let error = model.campaigns.error {
+                ContentUnavailableView("This Campaign Could Not Be Read", systemImage: "exclamationmark.triangle",
+                                       description: Text(error))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // The page shown is this campaign's, however the column came to it.
+        .task(id: model.openCampaignID) {
+            if let id = model.openCampaignID, model.campaigns.page?.campaign.id != id {
+                await model.campaigns.loadPage(id)
+            }
+        }
+    }
+
+    private func people(_ page: CampaignPage) -> some View {
+        List(selection: Binding(get: { model.campaigns.selection }, set: { model.selectCampaignPerson($0) })) {
+            ForEach(CampaignsStore.sections(page)) { section in
+                Section {
+                    ForEach(section.people, id: \.email) { person in
+                        CampaignPersonRow(person: person)
+                            .background(FocusRegionProbe(cycle: model.focus, region: .list))
+                            .tag(person.email)
+                    }
+                } header: {
+                    HStack(spacing: Space.s) {
+                        Text(CampaignsStore.title(section.state))
+                        Text(section.people.count.formatted()).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .listStyle(.inset)
+        // The page's ground shows through, as on the other pages.
+        .scrollContentBackground(.hidden)
+        .focused($focused)
+        // Focus comes in from the sidebar (Tab), as for the thread list.
+        .onChange(of: model.threadListFocusRequests) {
+            focused = true
+            if model.campaigns.selection == nil, let first = page.people.first {
+                model.selectCampaignPerson(first.email)
+            }
+        }
+    }
+}
+
+/// The head of a campaign's page: its aim, the outcome against it, and
+/// the counts, each with its base (ADR 0027 line 12).
+private struct CampaignSummary: View {
+    let campaign: Campaign
+
+    var body: some View {
+        let sent = Int(campaign.people) - CampaignsStore.count(campaign, CampaignsStore.unsent)
+        let answered = CampaignsStore.count(campaign, CampaignsStore.answered)
+        let agreed = CampaignsStore.count(campaign, ["agreed"])
+        let bounced = CampaignsStore.count(campaign, ["bounced"])
+        VStack(alignment: .leading, spacing: Space.l) {
+            if !campaign.aim.isEmpty {
+                Text(campaign.aim).font(TypeRole.reading).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(alignment: .top, spacing: Space.page) {
+                if let aim = campaign.aimCount {
+                    figure("\(agreed.formatted()) of \(aim.formatted())", "agreed, of the aim")
+                }
+                figure("\(answered.formatted()) of \(sent.formatted())", "answered, of those sent to")
+                if bounced > 0 { figure("\(bounced.formatted()) of \(sent.formatted())", "bounced") }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // In line with the title above and the rows below.
+        .padding(.horizontal, Space.xl)
+        .padding(.vertical, Space.xl)
+    }
+
+    private func figure(_ value: String, _ caption: String) -> some View {
+        VStack(alignment: .leading, spacing: Space.hair) {
+            Text(value).font(TypeRole.figure)
+            Text(caption).font(TypeRole.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A person in a campaign: their name and address, and what they last said.
+private struct CampaignPersonRow: View {
+    let person: CampaignPerson
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.hair) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                Text(person.name).lineLimit(1)
+                if person.name != person.email {
+                    Text(person.email).font(TypeRole.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: Space.m)
+                if person.byUser {
+                    Text("Set by you").font(TypeRole.caption).foregroundStyle(.secondary)
+                }
+            }
+            if !detail.isEmpty {
+                Text(detail).font(TypeRole.meta).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.vertical, Space.xs)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Why they were left out, else what they last said.
+    private var detail: String { person.note.isEmpty ? person.lastSaid : person.note }
+}
+
+/// *Make a Campaign from These*: a name for the campaign a search of Sent
+/// would make, with what making it does and does not do.
+struct CampaignNameSheet: View {
+    @Environment(AppModel.self) private var model
+    let naming: CampaignsStore.Naming
+    @State private var name = ""
+    @State private var error: String?
+    @State private var making = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Dialog(title: "Make a Campaign from These",
+               message: "Kaluta reads what you sent and what followed, and puts each person in one state. It sends nothing. The conversations get a label, so they can be found in your mail service too.") {
+            TextField("What to call it", text: $name)
+                .textFieldStyle(.roundedBorder)
+                .focused($focused)
+                .onSubmit { Task { await make() } }
+            Text(found).font(TypeRole.meta).foregroundStyle(.secondary)
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle").font(TypeRole.meta).foregroundStyle(Tone.failure)
+            }
+        } buttons: {
+            CancelButton { model.campaigns.naming = nil }
+            Button("Make Campaign") { Task { await make() } }
+                .keyboardShortcut(.defaultAction)
+                .disabled(trimmed.isEmpty || making)
+                .hoverHelp("Make the campaign and show its page (Return)")
+        }
+        .onAppear { focused = true }
+    }
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
+
+    private var found: String {
+        let count = naming.found == 1 ? "1 conversation" : "\(naming.found.formatted()) conversations"
+        return naming.more ? "More than \(count) found: all of them are read" : "\(count) found"
+    }
+
+    private func make() async {
+        guard !trimmed.isEmpty, !making else { return }
+        making = true
+        error = await model.makeCampaign(named: trimmed, from: naming.query)
+        making = false
+    }
+}

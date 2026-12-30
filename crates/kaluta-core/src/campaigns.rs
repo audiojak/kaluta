@@ -1,0 +1,366 @@
+//! Campaigns (ADR 0027, spec §14.17): one ask to many people, each person
+//! in one state. Step C4: a campaign is adopted from a search of Sent, so
+//! it reads what was already sent and sends nothing; its conversations
+//! get a label the mail service can see; its page lists the people by
+//! state.
+
+use mail_domain::{LabelId, Millis, ThreadId};
+use mail_store::campaigns as store;
+use mail_sync::LocalChange;
+
+use crate::{Core, CoreError, CoreEvent, ErrorKind, runtime};
+
+/// Conversations read from a search when adopting: more is not a
+/// campaign from one mailbox (the mail service's own limit for a day).
+const MAX_ADOPTED: usize = 2_000;
+/// Conversations asked of the search at a time.
+const PAGE: u32 = 500;
+/// The campaign labels' parent, as the mail service shows them.
+const LABEL_PARENT: &str = "Campaign";
+
+/// How many of a campaign's people are in a state.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CampaignCount {
+    pub state: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Campaign {
+    pub id: i64,
+    pub name: String,
+    /// What it is for, in the user's words, and the count it is met at.
+    pub aim: String,
+    pub aim_count: Option<u32>,
+    /// `new` (a conversation with each person) or `reply` (on each
+    /// person's own earlier message).
+    pub kind: String,
+    /// The label its conversations carry, once made.
+    pub label_id: Option<String>,
+    pub running: bool,
+    pub created_at: Millis,
+    /// Everyone in it, and how many in each state, in the page's order.
+    pub people: u32,
+    pub counts: Vec<CampaignCount>,
+}
+
+/// One person in a campaign.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CampaignPerson {
+    pub email: String,
+    /// Their name, else their address.
+    pub name: String,
+    /// The conversation it happened in.
+    pub thread_id: Option<String>,
+    pub state: String,
+    /// The user set the state; else it follows the mail.
+    pub by_user: bool,
+    pub sent_at: Option<Millis>,
+    pub state_at: Millis,
+    /// The start of what they last wrote since; empty when nothing.
+    pub last_said: String,
+    /// Why they were left out.
+    pub note: String,
+}
+
+/// A campaign's page: the campaign and its people, by state.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CampaignPage {
+    pub campaign: Campaign,
+    pub people: Vec<CampaignPerson>,
+}
+
+/// What adopting a search made.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CampaignAdopted {
+    pub campaign: Campaign,
+    /// Conversations the search found with nothing sent by the user.
+    pub skipped: u32,
+}
+
+fn campaign(row: store::CampaignRow, counts: Vec<(String, u32)>) -> Campaign {
+    Campaign {
+        id: row.id,
+        name: row.name,
+        aim: row.aim,
+        aim_count: row.aim_count.and_then(|n| u32::try_from(n).ok()),
+        kind: row.kind,
+        label_id: row.label_id,
+        running: row.status == "running",
+        created_at: row.created_at,
+        people: counts.iter().map(|(_, n)| n).sum(),
+        counts: counts.into_iter().map(|(state, count)| CampaignCount { state, count }).collect(),
+    }
+}
+
+fn not_found(id: i64) -> CoreError {
+    CoreError::new(ErrorKind::NotFound, format!("no campaign {id}"))
+}
+
+#[uniffi::export]
+impl Core {
+    /// The account's campaigns, running first. Each running one is first
+    /// brought up to date with the mail.
+    pub async fn campaigns(&self) -> Result<Vec<Campaign>, CoreError> {
+        let db = self.db()?;
+        let now = mail_sync::now_millis();
+        runtime::run(async move {
+            Ok(db
+                .write(move |tx| {
+                    let rows = store::list(tx)?;
+                    for row in rows.iter().filter(|r| r.status == "running") {
+                        store::refresh(tx, row.id, now)?;
+                    }
+                    rows.into_iter()
+                        .map(|row| {
+                            let counts = store::counts(tx, row.id)?;
+                            Ok(campaign(row, counts))
+                        })
+                        .collect()
+                })
+                .await?)
+        })
+        .await
+    }
+
+    /// One campaign's page, brought up to date with the mail.
+    pub async fn campaign(&self, id: i64) -> Result<CampaignPage, CoreError> {
+        let db = self.db()?;
+        let now = mail_sync::now_millis();
+        runtime::run(async move {
+            let page = db
+                .write(move |tx| {
+                    let Some(row) = store::get(tx, id)? else { return Ok(None) };
+                    if row.status == "running" {
+                        store::refresh(tx, id, now)?;
+                    }
+                    let people = store::members(tx, id)?
+                        .into_iter()
+                        .map(|m| CampaignPerson {
+                            email: m.email,
+                            name: m.name,
+                            thread_id: m.thread_id,
+                            state: m.state,
+                            by_user: m.by_user,
+                            sent_at: m.sent_at,
+                            state_at: m.state_at,
+                            last_said: m.last_said,
+                            note: m.note,
+                        })
+                        .collect();
+                    let counts = store::counts(tx, id)?;
+                    Ok(Some(CampaignPage { campaign: campaign(row, counts), people }))
+                })
+                .await?;
+            page.ok_or_else(|| not_found(id))
+        })
+        .await
+    }
+
+    /// *Make a campaign from these*: the conversations a search finds
+    /// become a campaign, each person the user's message asked in the
+    /// state what followed gives them. Sends nothing. The conversations
+    /// are then labelled `Campaign/<name>`, so the mail service can see
+    /// what belongs to it.
+    pub async fn campaign_adopt(&self, name: String, query: String) -> Result<CampaignAdopted, CoreError> {
+        let name = name.trim().to_owned();
+        if name.is_empty() {
+            return Err(CoreError::new(ErrorKind::InvalidInput, "a campaign needs a name"));
+        }
+        let expr =
+            mail_store::search::parse(&query).map_err(|e| CoreError::new(ErrorKind::InvalidInput, e.to_string()))?;
+        let db = self.db()?;
+        let now = mail_sync::now_millis();
+        let (campaign_name, reader) = (name.clone(), db.clone());
+        let made = runtime::run(async move {
+            let mut threads: Vec<String> = Vec::new();
+            let mut cursor: Option<String> = None;
+            loop {
+                let (expr, after) = (expr.clone(), cursor.clone());
+                let page =
+                    reader.read(move |c| mail_store::search::search(c, &expr, now, after.as_deref(), PAGE)).await?;
+                threads.extend(page.rows.into_iter().map(|r| r.id.0));
+                cursor = page.next_cursor;
+                if cursor.is_none() || threads.len() >= MAX_ADOPTED {
+                    break;
+                }
+            }
+            threads.truncate(MAX_ADOPTED);
+            Ok(reader.write(move |tx| store::adopt(tx, &campaign_name, &threads, now)).await?)
+        })
+        .await?;
+        if made.people == 0 {
+            // Nothing sent to anyone: not a campaign. Take the empty row back.
+            let (db, id) = (self.db()?, made.id);
+            runtime::run(async move { Ok(db.write(move |tx| store::delete(tx, id)).await?) }).await?;
+            return Err(CoreError::new(
+                ErrorKind::InvalidInput,
+                "none of these conversations has a message you sent to someone",
+            ));
+        }
+
+        // Best effort: the campaign stands whether or not the label lands.
+        match self.create_label(format!("{LABEL_PARENT}/{name}"), None).await {
+            Ok(label) => {
+                let (db, id, label_id) = (self.db()?, made.id, label.id.clone());
+                runtime::run(async move { Ok(db.write(move |tx| store::set_label(tx, id, &label_id)).await?) }).await?;
+                let change = LocalChange::Labels {
+                    thread_ids: made.thread_ids.iter().cloned().map(ThreadId).collect(),
+                    add: vec![LabelId(label.id)],
+                    remove: vec![],
+                };
+                if let Err(e) = self.mutate_unrecorded(change).await {
+                    tracing::warn!(error = %e, "campaign label not added");
+                }
+            }
+            Err(e) => tracing::warn!(error = %e, "campaign label not made"),
+        }
+
+        self.account_events().emit(CoreEvent::CampaignsChanged);
+        let (db, id) = (self.db()?, made.id);
+        let campaign = runtime::run(async move {
+            let found = db
+                .read(move |c| {
+                    let Some(row) = store::get(c, id)? else { return Ok(None) };
+                    let counts = store::counts(c, id)?;
+                    Ok(Some(campaign(row, counts)))
+                })
+                .await?;
+            found.ok_or_else(|| not_found(id))
+        })
+        .await?;
+        Ok(CampaignAdopted { campaign, skipped: made.skipped })
+    }
+
+    /// Give a person a state (`agreed`, `question`, `declined`,
+    /// `asked_to_stop`, `left_out`), or with `None` hand it back to follow
+    /// the mail. *Asked to stop* is kept for the account.
+    pub async fn campaign_set_state(&self, id: i64, email: String, state: Option<String>) -> Result<(), CoreError> {
+        if let Some(state) = &state
+            && !store::USER_STATES.contains(&state.as_str())
+        {
+            return Err(CoreError::new(ErrorKind::InvalidInput, format!("{state} is not a state to set")));
+        }
+        let db = self.db()?;
+        let now = mail_sync::now_millis();
+        let found = runtime::run(async move {
+            Ok(db.write(move |tx| store::set_state(tx, id, &email, state.as_deref(), now)).await?)
+        })
+        .await?;
+        if !found {
+            return Err(CoreError::new(ErrorKind::NotFound, "that person is not in the campaign"));
+        }
+        self.account_events().emit(CoreEvent::CampaignsChanged);
+        Ok(())
+    }
+
+    /// Say what a campaign is for, and the count it is met at.
+    pub async fn campaign_set_aim(&self, id: i64, aim: String, count: Option<u32>) -> Result<(), CoreError> {
+        let db = self.db()?;
+        let now = mail_sync::now_millis();
+        runtime::run(
+            async move { Ok(db.write(move |tx| store::set_aim(tx, id, &aim, count.map(i64::from), now)).await?) },
+        )
+        .await?;
+        self.account_events().emit(CoreEvent::CampaignsChanged);
+        Ok(())
+    }
+
+    /// End a campaign, or set it running again. Its people keep their states.
+    pub async fn campaign_set_running(&self, id: i64, running: bool) -> Result<(), CoreError> {
+        let db = self.db()?;
+        let now = mail_sync::now_millis();
+        runtime::run(async move { Ok(db.write(move |tx| store::set_running(tx, id, running, now)).await?) }).await?;
+        self.account_events().emit(CoreEvent::CampaignsChanged);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use futures::executor::block_on;
+
+    use super::*;
+    use crate::CoreConfig;
+
+    struct Quiet;
+    impl crate::EventListener for Quiet {
+        fn on_event(&self, _account: Option<String>, _event: CoreEvent) {}
+    }
+
+    fn core(name: &str) -> Arc<Core> {
+        let dir = std::env::temp_dir().join(format!("kaluta-core-campaigns-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let core = Core::new(
+            CoreConfig { data_dir: dir.to_string_lossy().into_owned(), log_dir: None },
+            Arc::new(crate::secrets::MemorySecrets::default()),
+            Arc::new(Quiet),
+        )
+        .unwrap();
+        block_on(core.clone().open_account("demo".into())).unwrap();
+        core
+    }
+
+    fn of(c: &Campaign, state: &str) -> u32 {
+        c.counts.iter().find(|n| n.state == state).map_or(0, |n| n.count)
+    }
+
+    #[test]
+    fn the_demo_has_a_campaign_and_its_page_is_not_empty() {
+        let core = core("demo");
+        block_on(core.debug_seed_workflow_demo(20)).unwrap();
+        let all = block_on(core.campaigns()).unwrap();
+        assert_eq!(all.len(), 1);
+        let c = &all[0];
+        assert_eq!((c.name.as_str(), c.people, c.aim_count, c.running), ("Design partners", 14, Some(10), true));
+        assert_eq!((of(c, "to_answer"), of(c, "no_answer"), of(c, "agreed")), (4, 5, 2));
+        let page = block_on(core.campaign(c.id)).unwrap();
+        assert_eq!(page.people.len(), 14);
+        assert_eq!(page.people[0].state, "to_answer", "what there is to do comes first");
+        assert!(page.people.iter().all(|p| p.thread_id.is_some() && !p.name.contains('@')));
+        assert!(block_on(core.campaign(c.id + 99)).is_err());
+    }
+
+    #[test]
+    fn a_search_of_sent_is_adopted_labelled_and_sends_nothing() {
+        let core = core("adopt");
+        block_on(core.debug_seed_workflow_demo(20)).unwrap();
+        let sent = || block_on(core.list_threads("SENT".into(), None, 500)).unwrap().rows.len();
+        let before = sent();
+        let query = "in:sent subject:\"design partner\"".to_owned();
+        let made = block_on(core.campaign_adopt("  Partners again ".into(), query)).unwrap();
+        let c = made.campaign;
+        assert_eq!((c.name.as_str(), c.people, made.skipped), ("Partners again", 14, 0));
+        assert_eq!(c.counts.iter().map(|n| n.count).sum::<u32>(), 14, "each person has one state");
+        // The states are worked out from the mail, not copied from the demo's campaign.
+        assert_eq!((of(&c, "to_answer"), of(&c, "answered"), of(&c, "agreed")), (4, 3, 0));
+
+        // Its label is on every conversation (by the same change as any
+        // labelling, which is what goes to the mail service), and no send.
+        let label = c.label_id.clone().expect("label made");
+        let labels = block_on(core.list_mailboxes()).unwrap();
+        assert!(labels.iter().any(|l| l.id == label && l.name == "Campaign/Partners again"));
+        let page = block_on(core.campaign(c.id)).unwrap();
+        let labelled = block_on(core.list_threads(label.clone(), None, 500)).unwrap().rows;
+        assert_eq!(labelled.len(), 14, "every conversation is labelled");
+        assert!(page.people.iter().all(|p| labelled.iter().any(|t| Some(&t.id) == p.thread_id.as_ref())));
+        assert_eq!(sent(), before, "nothing was sent");
+
+        // The user's word is kept; a state that is not theirs is refused.
+        block_on(core.campaign_set_state(c.id, page.people[0].email.clone(), Some("agreed".into()))).unwrap();
+        assert!(block_on(core.campaign_set_state(c.id, page.people[0].email.clone(), Some("bounced".into()))).is_err());
+        assert!(block_on(core.campaign_set_state(c.id, "nobody@example.com".into(), Some("agreed".into()))).is_err());
+        assert_eq!(of(&block_on(core.campaign(c.id)).unwrap().campaign, "agreed"), 1);
+
+        // Nothing sent to anyone is not a campaign, and leaves none behind.
+        assert!(block_on(core.campaign_adopt("Empty".into(), "subject:\"no such subject anywhere\"".into())).is_err());
+        assert!(block_on(core.campaign_adopt(" ".into(), "in:sent".into())).is_err());
+        assert_eq!(block_on(core.campaigns()).unwrap().len(), 2);
+
+        block_on(core.campaign_set_running(c.id, false)).unwrap();
+        let all = block_on(core.campaigns()).unwrap();
+        assert_eq!((all[0].name.as_str(), all[1].running), ("Design partners", false), "running first");
+    }
+}

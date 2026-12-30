@@ -47,6 +47,7 @@ guide-ready | -KalutaSnapshotGuidePrompt ready
 facts | -KalutaSnapshotGuide facts
 facts-proposed | -KalutaSnapshotGuide facts-proposed
 contacts-list | -KalutaSnapshotContacts list
+campaign | -KalutaDemoWorkflows YES -KalutaSnapshotMailbox @campaign:1
 contact-page | -KalutaSnapshotContacts page
 contact-ask | -KalutaSnapshotContacts ask
 contact-addtag | -KalutaSnapshotContacts addtag

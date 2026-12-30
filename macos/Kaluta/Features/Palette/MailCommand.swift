@@ -90,6 +90,9 @@ extension AppModel {
                 NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
             },
         ]
+        // From a search of Sent: the conversations become a campaign (spec §14.17).
+        commands.append(MailCommand(id: "make-campaign", title: "Make a Campaign from These…",
+                                    unavailable: campaignUnavailable) { self.nameCampaign() })
         if groupingOffered {
             commands.append(MailCommand(id: "group", title: isGrouped ? "Show the List by Date" : "Group the List by What Is Needed",
                                         keys: "G", listKey: "g", unavailable: groupingUnavailable) { self.toggleGrouping() })

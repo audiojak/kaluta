@@ -223,6 +223,12 @@ pub struct Standing {
     pub each: bool,
     /// A delivery failure came back since the message was sent.
     pub bounced: bool,
+    /// An automatic reply (away, out of office) came back since then.
+    pub automatic: bool,
+    /// When the newest answer came, by any route.
+    pub last_answer_at: Option<Millis>,
+    /// When the user last wrote in the conversation.
+    pub user_last_at: Option<Millis>,
     /// The newest message in the conversation that is not automatic is the
     /// user's own.
     pub user_wrote_last: bool,
@@ -322,7 +328,7 @@ pub fn standing(conn: &Connection, message_id: &str, since: Millis) -> StoreResu
     let mut since_then = conn.prepare_cached(
         "SELECT m.thread_id = ?1,
                 ?2 <> '' AND (COALESCE(m.in_reply_to, '') = ?2 OR instr(m.references_json, ?2) > 0),
-                COALESCE(m.from_email, ''), m.subject
+                COALESCE(m.from_email, ''), m.subject, m.internal_date
            FROM messages m
           WHERE m.is_draft = 0 AND m.is_sent_by_me = 0 AND m.internal_date > ?3",
     )?;
@@ -339,9 +345,11 @@ pub fn standing(conn: &Connection, message_id: &str, since: Millis) -> StoreResu
             continue;
         }
         if is_automatic_reply(&subject) {
+            out.automatic = true;
             continue;
         }
         out.any_answer = true;
+        out.last_answer_at = out.last_answer_at.max(Some(r.get::<_, Millis>(4)?));
         if let Some(i) = asked_index {
             let who = out.asked[i].clone();
             if !out.answered.contains(&who) {
@@ -355,6 +363,11 @@ pub fn standing(conn: &Connection, message_id: &str, since: Millis) -> StoreResu
         "SELECT is_sent_by_me, COALESCE(from_email, ''), subject FROM messages
           WHERE thread_id = ?1 AND is_draft = 0 ORDER BY internal_date DESC, id DESC",
     )?;
+    out.user_last_at = conn
+        .prepare_cached(
+            "SELECT MAX(internal_date) FROM messages WHERE thread_id = ?1 AND is_draft = 0 AND is_sent_by_me = 1",
+        )?
+        .query_row([thread], |r| r.get(0))?;
     let mut rows = latest.query([thread])?;
     while let Some(r) = rows.next()? {
         let (mine, from, subject): (bool, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);

@@ -1,0 +1,36 @@
+# Stage C4: a campaign made from a search of Sent, its page, and a
+# person's conversation opened from it. Nothing is sent.
+launch
+wait 3
+key esc
+wait 1
+key m
+wait 1
+key /
+type in:sent design partner
+key return
+wait 2
+shot 01-search-of-sent
+key cmd+k
+wait 1
+type Make a Campaign
+wait 1
+shot 02-palette
+key return
+wait 2
+shotall 03-name
+type Partners, spring
+wait 1
+shotall 04-named
+key return
+wait 3
+shot 05-page
+say 05-page
+hclick 600 245
+wait 2
+shot 06-conversation
+say 06-conversation
+key esc
+wait 1
+shot 07-back-to-the-page
+quit
