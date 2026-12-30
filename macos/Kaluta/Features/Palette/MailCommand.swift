@@ -99,6 +99,11 @@ extension AppModel {
                                         unavailable: campaignRoundUnavailable) {
                 Task { await self.beginCampaignRound() }
             })
+            // A follow-up to those who have not answered: reviewed first.
+            commands.append(MailCommand(id: "campaign-follow-up", title: "Follow Up on This Campaign…",
+                                        unavailable: campaignFollowUpUnavailable) {
+                Task { await self.beginCampaignFollowUp() }
+            })
         }
         if groupingOffered {
             commands.append(MailCommand(id: "group", title: isGrouped ? "Show the List by Date" : "Group the List by What Is Needed",

@@ -11,7 +11,9 @@ struct CampaignPageView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let page = model.campaigns.page {
                 CampaignSummary(campaign: page.campaign, owed: page.campaign.running ? model.campaignRepliesOwed : 0,
-                                elsewhere: model.campaignRepliesOwed > Int(page.campaign.toAnswer)) {
+                                elsewhere: model.campaignRepliesOwed > Int(page.campaign.toAnswer),
+                                page: page, note: model.campaigns.followUpNote,
+                                followUp: { Task { await model.beginCampaignFollowUp() } }) {
                     Task { await model.beginCampaignRound() }
                 }
                 people(page)
@@ -21,6 +23,11 @@ struct CampaignPageView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // A follow-up's review (ADR 0027 line 4), over the campaign it is for.
+        .sheet(item: Binding(get: { model.campaigns.followUp },
+                             set: { if $0 == nil, model.campaigns.followUp != nil { model.closeCampaignFollowUp() } })) { followUp in
+            CampaignFollowUpSheet(followUp: followUp)
+        }
         // The page shown is this campaign's, however the column came to it.
         .task(id: model.openCampaignID) {
             if let id = model.openCampaignID, model.campaigns.page?.campaign.id != id {
@@ -69,10 +76,14 @@ private struct CampaignSummary: View {
     let owed: Int
     /// Some of them are another campaign's.
     let elsewhere: Bool
+    let page: CampaignPage
+    /// What the last follow-up action did, said once.
+    let note: String?
+    let followUp: () -> Void
     let startRound: () -> Void
 
     var body: some View {
-        let sent = Int(campaign.people) - CampaignsStore.count(campaign, CampaignsStore.unsent)
+        let sent = Int(campaign.sentTo)
         let answered = CampaignsStore.count(campaign, CampaignsStore.answered)
         let agreed = CampaignsStore.count(campaign, ["agreed"])
         let bounced = CampaignsStore.count(campaign, ["bounced"])
@@ -94,11 +105,36 @@ private struct CampaignSummary: View {
                     .hoverHelp(elsewhere ? "The replies to answer across your running campaigns, one at a time"
                         : "The replies to answer, one at a time")
             }
+            followUps
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // In line with the title above and the rows below.
         .padding(.horizontal, Space.xl)
         .padding(.vertical, Space.xl)
+    }
+
+    /// The follow-up: one that is due or under review, and how the last went.
+    @ViewBuilder private var followUps: some View {
+        if page.followUpOpen || page.followUpDue != nil || page.followUp != nil || note != nil {
+            VStack(alignment: .leading, spacing: Space.s) {
+                if page.followUpOpen {
+                    Button("Go On with the Follow-Up…", action: followUp)
+                        .hoverHelp("Take up the follow-up's review where you left it. Nobody has been written to")
+                } else if let due = page.followUpDue {
+                    Button(CampaignsStore.followUpTitle(due), action: followUp)
+                        .hoverHelp("Write and review a follow-up to those who have not answered. Nothing is sent from this button")
+                    Text(CampaignsStore.followUpReason(due))
+                        .font(TypeRole.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if let note {
+                    Text(note).font(TypeRole.meta).fixedSize(horizontal: false, vertical: true)
+                }
+                if let progress = page.followUp {
+                    Text(CampaignsStore.followUpProgress(progress))
+                        .font(TypeRole.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
     }
 
     private func figure(_ value: String, _ caption: String) -> some View {

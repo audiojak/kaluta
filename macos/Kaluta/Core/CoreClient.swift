@@ -952,6 +952,49 @@ final class CoreClient: Sendable {
         try await call { try await core.campaignReply(threadId: threadID) }
     }
 
+    /// Start reviewing the follow-up a campaign is due, or go on with the
+    /// one under review. Queues nobody and sends nothing.
+    func campaignFollowUpBegin(_ id: Int64) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpBegin(campaignId: id) }
+    }
+
+    func campaignFollowUpSetText(_ id: Int64, text: String) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpSetText(id: id, text: text) }
+    }
+
+    func campaignFollowUpApprove(_ id: Int64) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpApprove(id: id) }
+    }
+
+    func campaignFollowUpSetPart(_ id: Int64, email: String, namePart: String?, line: String?,
+                                 leftOut: Bool?) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call {
+            try await core.campaignFollowUpSetPart(id: id, email: email, namePart: namePart, line: line, leftOut: leftOut)
+        }
+    }
+
+    func campaignFollowUpSetDraft(_ id: Int64, email: String, text: String?) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpSetDraft(id: id, email: email, text: text) }
+    }
+
+    func campaignFollowUpRead(_ id: Int64, email: String) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpRead(id: id, email: email) }
+    }
+
+    func campaignFollowUpPartsShown(_ id: Int64) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpPartsShown(id: id) }
+    }
+
+    /// Queue a reviewed follow-up; refused, with what is missing, before
+    /// the review is complete. Sends nothing.
+    func campaignFollowUpQueue(_ id: Int64) async throws(CoreClientError) -> CampaignFollowUpQueued {
+        try await call { try await core.campaignFollowUpQueue(id: id) }
+    }
+
+    func campaignFollowUpDiscard(_ id: Int64) async throws(CoreClientError) {
+        try await call { try await core.campaignFollowUpDiscard(id: id) }
+    }
+
     func campaignSetState(_ id: Int64, email: String, state: String?) async throws(CoreClientError) {
         try await call { try await core.campaignSetState(id: id, email: email, state: state) }
     }
@@ -2452,6 +2495,11 @@ typealias CampaignPerson = KalutaCore.CampaignPerson
 typealias CampaignCount = KalutaCore.CampaignCount
 typealias CampaignReply = KalutaCore.CampaignReply
 typealias CampaignAdopted = KalutaCore.CampaignAdopted
+typealias CampaignFollowUp = KalutaCore.CampaignFollowUp
+typealias CampaignFollowUpPerson = KalutaCore.CampaignFollowUpPerson
+typealias CampaignFollowUpDue = KalutaCore.CampaignFollowUpDue
+typealias CampaignFollowUpProgress = KalutaCore.CampaignFollowUpProgress
+typealias CampaignFollowUpQueued = KalutaCore.CampaignFollowUpQueued
 typealias WorkflowSummary = KalutaCore.WorkflowSummary
 typealias WorthLook = KalutaCore.WorthLook
 typealias WrittenSince = KalutaCore.WrittenSince

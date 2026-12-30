@@ -15,6 +15,8 @@ pub const STATES: [&str; 13] = [
     "to_answer",
     "question",
     "no_answer",
+    "queued",
+    "delayed",
     "away",
     "bounced",
     "answered",
@@ -23,8 +25,6 @@ pub const STATES: [&str; 13] = [
     "asked_to_stop",
     "left_out",
     "not_sent",
-    "queued",
-    "delayed",
 ];
 
 /// The states only the user gives a person.
@@ -171,7 +171,7 @@ pub fn members(conn: &Connection, id: i64) -> StoreResult<Vec<MemberRow>> {
 /// The state what followed gives one of the people a message asked, and
 /// whether they are owed an answer. `handled_at`: when a round last dealt
 /// with them without the user writing.
-fn state_of(s: &Standing, who: &Asked, handled_at: Option<Millis>) -> (&'static str, bool) {
+pub(crate) fn state_of(s: &Standing, who: &Asked, handled_at: Option<Millis>) -> (&'static str, bool) {
     // Asked alone or with others who all see the answers: anyone's answer
     // in the conversation is theirs. Each on their own: only their own.
     let answered = s.answered.contains(who) || (!s.each && s.any_answer);
@@ -227,8 +227,8 @@ pub fn adopt(tx: &Transaction, name: &str, thread_ids: &[String], now: Millis) -
     )?;
     let mut add = tx.prepare_cached(
         "INSERT OR IGNORE INTO campaign_members
-                (campaign_id, email, name, thread_id, message_id, state, sent_at, state_at, owed)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                (campaign_id, email, name, thread_id, message_id, state, sent_at, state_at, owed, step_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?7)",
     )?;
     let (mut people, mut replies, mut threads) = (0, 0, Vec::new());
     // Oldest send first, so a person met twice keeps their first conversation.
@@ -289,6 +289,8 @@ pub fn refresh(tx: &Transaction, id: i64, now: Millis) -> StoreResult<u32> {
                 )?;
                 changed += 1;
             }
+        } else if (state == "queued" || state == "delayed") && now_state == "no_answer" {
+            // A follow-up is on its way to them: still silent, still queued.
         } else if now_state != state || now_owed != owed {
             tx.execute(
                 "UPDATE campaign_members SET state = ?3, owed = ?4, state_at = CASE WHEN state = ?3 THEN state_at ELSE ?5 END
@@ -388,6 +390,7 @@ pub fn handle(tx: &Transaction, thread_id: &str, handled: bool, now: Millis) -> 
 }
 
 /// How many people across the running campaigns have not answered yet.
+/// (Those a follow-up is queued for are counted by their own state.)
 pub fn still_to_hear(conn: &Connection) -> StoreResult<u32> {
     Ok(conn
         .prepare_cached(
@@ -398,6 +401,13 @@ pub fn still_to_hear(conn: &Connection) -> StoreResult<u32> {
 }
 
 /// How many of a campaign's people are owed an answer.
+/// How many of a campaign's people it has written to (whatever followed).
+pub fn sent_to(conn: &Connection, id: i64) -> StoreResult<u32> {
+    Ok(conn
+        .prepare_cached("SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ?1 AND sent_at IS NOT NULL")?
+        .query_row([id], |r| r.get(0))?)
+}
+
 pub fn owed(conn: &Connection, id: i64) -> StoreResult<u32> {
     Ok(conn
         .prepare_cached("SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ?1 AND owed = 1")?
@@ -486,14 +496,14 @@ pub fn set_running(tx: &Transaction, id: i64, running: bool, now: Millis) -> Sto
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::Db;
 
-    const NOW: Millis = 1_760_000_000_000;
-    const DAY: Millis = 86_400_000;
+    pub(crate) const NOW: Millis = 1_760_000_000_000;
+    pub(crate) const DAY: Millis = 86_400_000;
 
-    struct Store(std::path::PathBuf, Db);
+    pub(crate) struct Store(pub(crate) std::path::PathBuf, pub(crate) Db);
 
     impl Drop for Store {
         fn drop(&mut self) {
@@ -501,7 +511,7 @@ mod tests {
         }
     }
 
-    fn store(name: &str) -> Store {
+    pub(crate) fn store(name: &str) -> Store {
         let dir = std::env::temp_dir().join(format!("kaluta-campaigns-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let db = Db::open(&dir.join("mail.sqlite")).unwrap();
@@ -510,7 +520,7 @@ mod tests {
 
     /// A message in `thread` (made if new): the user's when `from` is
     /// empty, to `to`; else from `from`. `ago` days before [`NOW`].
-    fn message(
+    pub(crate) fn message(
         db: &Db,
         thread: &'static str,
         n: u32,
@@ -543,7 +553,7 @@ mod tests {
     }
 
     /// Six people asked five days ago, one conversation each, and what followed.
-    fn asked(db: &Db) -> Vec<String> {
+    pub(crate) fn asked(db: &Db) -> Vec<String> {
         for (thread, to) in [
             ("c-ana", "ana@example.com"),
             ("c-ben", "ben@example.com"),
@@ -566,7 +576,7 @@ mod tests {
         ["c-ana", "c-ben", "c-cy", "c-di", "c-eli", "c-fay"].iter().map(|s| (*s).to_owned()).collect()
     }
 
-    fn states(db: &Db, id: i64) -> Vec<(String, String)> {
+    pub(crate) fn states(db: &Db, id: i64) -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> =
             db.read_blocking(move |c| members(c, id)).unwrap().into_iter().map(|m| (m.email, m.state)).collect();
         out.sort();

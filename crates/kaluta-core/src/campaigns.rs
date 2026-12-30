@@ -44,6 +44,8 @@ pub struct Campaign {
     pub counts: Vec<CampaignCount>,
     /// Replies owed an answer: the round's next set from this campaign.
     pub to_answer: u32,
+    /// People it has written to, whatever followed: the base of "answered".
+    pub sent_to: u32,
 }
 
 /// The reply on screen in the round: whose it is and where they stand.
@@ -86,6 +88,12 @@ pub struct CampaignPerson {
 pub struct CampaignPage {
     pub campaign: Campaign,
     pub people: Vec<CampaignPerson>,
+    /// A follow-up that could be started now, to those still silent.
+    pub follow_up_due: Option<crate::campaign_followups::CampaignFollowUpDue>,
+    /// A follow-up is under review (begun and not yet queued).
+    pub follow_up_open: bool,
+    /// How the latest queued follow-up stands.
+    pub follow_up: Option<crate::campaign_followups::CampaignFollowUpProgress>,
 }
 
 /// What adopting a search made.
@@ -96,9 +104,10 @@ pub struct CampaignAdopted {
     pub skipped: u32,
 }
 
-fn campaign(row: store::CampaignRow, counts: Vec<(String, u32)>, to_answer: u32) -> Campaign {
+fn campaign(row: store::CampaignRow, counts: Vec<(String, u32)>, to_answer: u32, sent_to: u32) -> Campaign {
     Campaign {
         to_answer,
+        sent_to,
         id: row.id,
         name: row.name,
         aim: row.aim,
@@ -199,7 +208,8 @@ impl Core {
                     rows.into_iter()
                         .map(|row| {
                             let (counts, owed) = (store::counts(tx, row.id)?, store::owed(tx, row.id)?);
-                            Ok(campaign(row, counts, owed))
+                            let sent = store::sent_to(tx, row.id)?;
+                            Ok(campaign(row, counts, owed, sent))
                         })
                         .collect()
                 })
@@ -235,7 +245,20 @@ impl Core {
                         })
                         .collect();
                     let (counts, owed) = (store::counts(tx, id)?, store::owed(tx, id)?);
-                    Ok(Some(CampaignPage { campaign: campaign(row, counts, owed), people }))
+                    use mail_store::campaign_followups as followups;
+                    let running = row.status == "running";
+                    let open = followups::open(tx, id)?.is_some();
+                    Ok(Some(CampaignPage {
+                        campaign: campaign(row, counts, owed, store::sent_to(tx, id)?),
+                        people,
+                        follow_up_due: if running && !open {
+                            followups::due(tx, id, now)?.map(crate::campaign_followups::due)
+                        } else {
+                            None
+                        },
+                        follow_up_open: running && open,
+                        follow_up: followups::progress(tx, id)?.map(crate::campaign_followups::progress),
+                    }))
                 })
                 .await?;
             page.ok_or_else(|| not_found(id))
@@ -309,7 +332,7 @@ impl Core {
                 .read(move |c| {
                     let Some(row) = store::get(c, id)? else { return Ok(None) };
                     let (counts, owed) = (store::counts(c, id)?, store::owed(c, id)?);
-                    Ok(Some(campaign(row, counts, owed)))
+                    Ok(Some(campaign(row, counts, owed, store::sent_to(c, id)?)))
                 })
                 .await?;
             found.ok_or_else(|| not_found(id))

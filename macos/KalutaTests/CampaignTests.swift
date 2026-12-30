@@ -26,7 +26,8 @@ struct CampaignTests {
         Campaign(id: 1, name: "Design partners", aim: "", aimCount: nil, kind: "new", labelId: nil, running: running,
                  createdAt: 0, people: counts.reduce(0) { $0 + $1.1 },
                  counts: counts.map { CampaignCount(state: $0.0, count: $0.1) },
-                 toAnswer: counts.first { $0.0 == "to_answer" }?.1 ?? 0)
+                 toAnswer: counts.first { $0.0 == "to_answer" }?.1 ?? 0,
+                 sentTo: counts.filter { $0.0 != "left_out" && $0.0 != "not_sent" }.reduce(0) { $0 + $1.1 })
     }
 
     private func person(_ email: String, _ state: String) -> CampaignPerson {
@@ -40,14 +41,14 @@ struct CampaignTests {
         #expect(CampaignsStore.subtitle(campaign([("no_answer", 1)], running: false)) == "1 person · Ended")
         // Answered counts everyone who wrote back, whatever came of it.
         #expect(CampaignsStore.count(c, CampaignsStore.answered) == 3)
-        // The base of "answered" leaves out those nothing went to.
-        #expect(Int(c.people) - CampaignsStore.count(c, CampaignsStore.unsent) == 5)
+        // The base of "answered" is those written to, as the core counts them.
+        #expect(c.sentTo == 5)
 
         let page = CampaignPage(campaign: c, people: [
             person("a@example.com", "to_answer"), person("b@example.com", "to_answer"),
             person("c@example.com", "no_answer"), person("d@example.com", "bounced"),
             person("e@example.com", "agreed"), person("f@example.com", "left_out"),
-        ])
+        ], followUpDue: nil, followUpOpen: false, followUp: nil)
         let sections = CampaignsStore.sections(page)
         #expect(sections.map(\.state) == ["to_answer", "no_answer", "bounced", "agreed", "left_out"])
         #expect(sections.map(\.people.count) == [2, 1, 1, 1, 1], "each person in one state")
@@ -89,5 +90,63 @@ struct CampaignTests {
         #expect(AppModel.campaignRoundLine(c, alone: false) == "Design partners: 3 of 10 agreed · 5 still to hear from")
         let done = campaign([("agreed", 2)])
         #expect(AppModel.campaignRoundLine(done, alone: true) == "2 agreed · everyone has answered")
+    }
+
+    // MARK: The follow-up (step C6)
+
+    private func followUp(approved: Bool = false, read: Int = 0, partsShown: Bool = false, leftOut: Int = 0,
+                          people: Int = 7) -> CampaignFollowUp {
+        let all = (0 ..< people).map { i in
+            CampaignFollowUpPerson(email: "p\(i)@example.com", name: "Person \(i)", namePart: "Person", line: "",
+                                   ownText: false, text: "Hello Person,", subject: "An ask", read: i < read,
+                                   leftOut: i >= people - leftOut, outcome: nil)
+        }
+        let going = people - leftOut
+        let must = min(going, 5)
+        let missing: String? = !approved ? "Approve the text first" : read < must ? "Read \(must - read) more whole drafts"
+            : partsShown ? nil : "Look over each person's part"
+        return CampaignFollowUp(id: 3, campaignId: 1, step: 1, text: "Hello {name},", approved: approved,
+                                partsShown: partsShown, queued: false, mustRead: UInt32(must), read: UInt32(read),
+                                missing: missing, people: all)
+    }
+
+    @Test func aFollowUpsReviewIsTakenUpAtItsFirstPartStillToDo() {
+        #expect(CampaignFollowUpStage.start(for: followUp()) == .text)
+        #expect(CampaignFollowUpStage.start(for: followUp(approved: true, read: 2)) == .drafts)
+        #expect(CampaignFollowUpStage.start(for: followUp(approved: true, read: 5)) == .parts)
+        // The text changed after drafts were read: back to the text.
+        #expect(CampaignFollowUpStage.start(for: followUp(approved: false, read: 5)) == .text)
+
+        // Five whole drafts are read, one at a time, the unread first; then none.
+        let part = followUp(approved: true, read: 2)
+        #expect(part.nextToRead?.email == "p2@example.com")
+        #expect(followUp(approved: true, read: 5).nextToRead == nil)
+        // Those left out are not read and not counted: three go, three are read.
+        let few = followUp(approved: true, read: 1, leftOut: 4)
+        #expect(few.going.count == 3 && few.mustRead == 3 && few.nextToRead?.email == "p1@example.com")
+        #expect(few.title == "Follow up with 3 people" && followUp(leftOut: 6).title == "Follow up with 1 person")
+        #expect(part.ordinal == "First")
+    }
+
+    @Test func thePageSaysWhoIsDueAndHowTheLastFollowUpWent() {
+        let due = CampaignFollowUpDue(step: 1, people: 5, days: 5)
+        #expect(CampaignsStore.followUpTitle(due) == "Follow Up with 5 People…")
+        #expect(CampaignsStore.followUpTitle(CampaignFollowUpDue(step: 2, people: 1, days: 5)) == "Follow Up with 1 Person…")
+        let reason = CampaignsStore.followUpReason(due)
+        #expect(reason.hasPrefix("5 people have not answered in 5 days.") && reason.contains("first of at most two"))
+
+        // Each count says what it counts; nothing that did not happen is listed.
+        let quiet = CampaignFollowUpProgress(step: 1, waiting: 0, sent: 3, answered: 0, stopped: 0, unchecked: 0)
+        #expect(CampaignsStore.followUpProgress(quiet) == "First follow-up: 3 sent")
+        let waiting = CampaignFollowUpProgress(step: 1, waiting: 5, sent: 0, answered: 0, stopped: 0, unchecked: 0)
+        #expect(CampaignsStore.followUpProgress(waiting) == "First follow-up: 5 queued, none sent yet")
+        let mixed = CampaignFollowUpProgress(step: 2, waiting: 2, sent: 1, answered: 1, stopped: 1, unchecked: 1)
+        #expect(CampaignsStore.followUpProgress(mixed) == "Second follow-up: 1 sent · 2 queued · 1 left out because they answered"
+            + " · 1 left out because they asked to stop · 1 not sent because Kaluta could not check for an answer")
+
+        #expect(CampaignsStore.followUpQueued(CampaignFollowUpQueued(queued: 4, answered: 0)) == "Queued for 4 people. Nothing has been sent.")
+        #expect(CampaignsStore.followUpQueued(CampaignFollowUpQueued(queued: 1, answered: 2))
+            == "Queued for 1 person. Nothing has been sent. 2 answered while you were reviewing and were left out.")
+        #expect(CampaignsStore.title("queued") == "Queued" && CampaignsStore.title("delayed") == "Delayed")
     }
 }

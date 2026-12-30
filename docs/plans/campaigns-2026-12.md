@@ -170,3 +170,79 @@ filled one.
   conversation is seen).
 - "The reply they last wrote" is their newest message since the
   campaign's, whatever its subject.
+
+## C6 (2026-12-30)
+
+`oagc-kscm.6`: the follow-up. Migration `0054_campaign_followups.sql`
+(`campaign_followups`, `campaign_followup_people`, and
+`campaign_members.step_at`, when the campaign last wrote to a person);
+store `crates/mail-store/src/campaign_followups.rs`; core
+`crates/kaluta-core/src/campaign_followups.rs`; app
+`Features/Campaigns/CampaignFollowUp.swift` and
+`CampaignFollowUpView.swift`.
+
+### Decisions
+
+- **Review option B, as the design chose**: the text, five whole drafts,
+  then one page of only what differs per person with the queueing under
+  it. A sheet over the campaign's page, not a column: a draft needs the
+  width.
+- **The rule is the store's.** `queue` refuses until the text is
+  approved, five drafts (or all, when fewer go) are read and the parts
+  have been shown, and nothing else moves a person to *Queued*. The app
+  only shows what the store says is missing.
+- **"Shown" is the last person coming into view**, not the page
+  opening. The first walk's picture had the parts ticked as shown with
+  the Queue button under the fold; the button is now outside the list
+  and works once the list's end has been seen.
+- **Per-person parts (line 5).** Kaluta fills one part: the name the
+  text greets by, from the campaign's conversation or the contact, left
+  out when only an address is known. The other part, a line of their
+  own, is only ever the user's words. No agent writes anything here.
+- **The check (line 2) is one function in the store**, run in the same
+  write as its outcome: already written this step; an unfinished earlier
+  try (the draft's id is kept before it is handed to the outbox, so a
+  crash between the two is "cannot check", never a second send); asked
+  to stop; a state the user set; anything from them since, by the same
+  reading the page uses (`waiting::standing`, which sees an answer under
+  the same subject in a new conversation, bounces and automatic
+  replies). The core adds: mail checked in the last ten minutes, else
+  nothing is sent and they stay queued.
+- **Nothing sends a queued follow-up yet.** Line 3 says a campaign's
+  mail goes through one paced queue; that is C7 and its cap is the
+  maintainer's to set. So C6 stops at *Queued*, and
+  `Core::campaign_send_next` (one person, checked, sent) is what C7's
+  queue will call. It is not exported to the app. The page says
+  "queued, none sent yet".
+- **Five days, fixed.** The wait before a follow-up is due is a
+  constant (`WAIT_DAYS`), not a setting: C8 gives a campaign its own
+  steps and waits (`steps_json`), and this reads from there then.
+- **A step is reviewed again for latecomers.** People who come due for
+  a step after it was queued get a fresh review of that step.
+- *Queued* and *Delayed* are listed with *No answer yet* on the page,
+  and "of those sent to" counts people by what was sent (`sent_to`),
+  not by state: the second picture of the first walk said 7 of 9.
+
+### Checks
+
+All on the build Mac. Walk `18-campaign-follow-up.walk` (page, the
+three parts, closed and taken up again, queued), pictures in
+`img/campaigns/follow-up/`; the three parts also pictured light and
+dark (`campaign-follow-up-*` in the atlas list). A walk now starts on a
+campaign's page with `-KalutaWalkMailbox @campaign:1` instead of a
+click at a screen position, which missed on the build Mac; walk 17 was
+changed the same way.
+
+Read against "Reviewing a picture" by the author only (not one of the
+four screens that need a fresh reader).
+
+### Left, and why
+
+- **Sending waits for C7.** Until the queue is built a queued follow-up
+  goes nowhere, and a campaign with one queued cannot start another
+  step for those people.
+- A queued follow-up cannot be taken back from the app (only a review
+  can be discarded). Belongs with the queue's page in C7.
+- The whole draft is plain text; it goes as a reply with the campaign's
+  message quoted under it, as any reply does.
+- The second follow-up starts from the same default text as the first.

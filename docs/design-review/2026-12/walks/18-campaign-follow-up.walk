@@ -1,0 +1,45 @@
+# Stage C6: a campaign's follow-up. From the campaign's page, the review
+# in its three parts (the text, five whole drafts, each person's part),
+# one person left out, then queued. Nothing is sent from this screen.
+launch -KalutaWalkMailbox @campaign:1
+wait 6
+key esc
+wait 2
+shot 01-page-due
+say 01-page-due
+press Follow Up with 5 People…
+wait 2
+shot 02-the-text
+say 02-the-text
+press Approve the Text
+wait 2
+shot 03-first-draft
+say 03-first-draft
+press Read, Next
+wait 1
+press Read, Next
+wait 1
+shot 04-third-draft
+press Read, Next
+wait 1
+press Read, Next
+wait 1
+shot 05-last-draft
+say 05-last-draft
+press Read
+wait 2
+shot 06-the-parts
+say 06-the-parts
+press Close
+wait 2
+shot 07-page-under-review
+say 07-page-under-review
+press Go On with the Follow-Up…
+wait 2
+shot 08-taken-up-again
+say 08-taken-up-again
+press Queue for 5 People
+wait 3
+shot 09-page-queued
+say 09-page-queued
+quit

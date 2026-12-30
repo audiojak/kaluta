@@ -6550,7 +6550,7 @@ writes to from two accounts is two contacts.
   topmost `Authentication-Results` naming `mx.google.com`; other
   providers store nothing, which reads as *none*.
 
-### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; built as far as step C5)**
+### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; built as far as step C6)**
 
 A campaign is one ask to many people, sent as the user from their own
 mailbox and followed to an aim. Detail and screens:
@@ -6629,8 +6629,45 @@ person writes again; they are in the round all the same, marked *Wrote
 again* on the page. The round ends on *That's the round* with where each
 campaign stands (agreed against the aim, still to answer, still to hear
 from). A reply the round holds is in neither Triage nor Replies. Kaluta
-does not yet propose the state from the reply. Not yet built:
-follow-ups, the queue, starting one, Today's cards.
+does not yet propose the state from the reply.
+
+**Built (2026-12-30, step C6): the follow-up.** A running campaign is
+*due* a follow-up when people in *No answer yet* have had its last
+message for five days; there are at most two, and each person is at one
+step (the first message, the first follow-up, the second). Those who
+asked to stop, whose state the user set, who bounced or are away are
+never due. The page offers *Follow Up with N People…* (also the palette
+and the Message menu); it starts a review and sends nothing. The review
+is one sheet in three parts, kept if closed and taken up where it was
+left. *The text*: the shared text, changed there and approved as it
+stands; `{name}` is each person's first name, from the campaign's
+conversation or their contact, and where none is known the greeting
+goes without one. *Whole drafts*: five drafts (all of them, when fewer
+go), one at a time, each as it would go and to whom; a change made
+there is that person's alone. *Each person's part*: one page of only
+what differs per person, namely the name they are greeted by, a line of
+their own that only the user writes, and *Leave out*; *Queue for N
+People* is under it and works once the last person has come into view.
+Changing the text takes back its approval and the drafts read; changing
+a person's part or draft makes theirs unread. The store refuses to
+queue a follow-up whose review is not complete and says what is
+missing; nothing else can queue one. Queueing puts each person in
+*Queued*; anyone who answered while it was reviewed is left out, and
+the page says how many. A queued follow-up is sent one person at a
+time, as a reply on the campaign's own message to them, with no Undo
+Send hold. Immediately before each one the core checks: mail was
+checked within the last ten minutes; this campaign has not already
+written this step to them, and no earlier try for them was left
+unfinished; they have not asked to be left alone, in any campaign; the
+user has not given them a state; and nothing has come from them by any
+route since the campaign wrote (an answer in the conversation, one
+under the same subject in a new conversation, a bounce, an automatic
+reply). Any of these and nothing is sent to them: they are counted on
+the page as left out because they answered, left out because they asked
+to stop, or not sent because Kaluta could not check. Stale mail leaves
+them queued for a later try. Queued follow-ups are sent only by the
+account's queue (step C7), which is not built: until it is, they wait.
+Not yet built: the queue, starting a campaign, Today's cards.
 
 ## 15. Security Model and Threat Model
 

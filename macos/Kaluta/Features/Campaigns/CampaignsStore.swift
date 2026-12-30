@@ -23,6 +23,10 @@ final class CampaignsStore {
     /// The chosen person, by address.
     var selection: String?
     var naming: Naming?
+    /// The follow-up under review, while its sheet is open.
+    var followUp: CampaignFollowUp?
+    /// What the last follow-up action did or why it could not, said on the page.
+    var followUpNote: String?
 
     @ObservationIgnored private let core: CoreClient?
     @ObservationIgnored private let reads = SerialReads()
@@ -66,6 +70,8 @@ final class CampaignsStore {
     func reset() {
         list = []
         naming = nil
+        followUp = nil
+        followUpNote = nil
         closePage()
     }
 
@@ -110,8 +116,6 @@ final class CampaignsStore {
 
     /// States that mean the person wrote back.
     nonisolated static let answered: Set<String> = ["to_answer", "question", "answered", "agreed", "declined", "asked_to_stop"]
-    /// States that mean a message went to them.
-    nonisolated static let unsent: Set<String> = ["left_out", "not_sent", "queued", "delayed"]
 
     /// Under the page's title: "14 people · 4 to answer".
     nonisolated static func subtitle(_ campaign: Campaign) -> String {

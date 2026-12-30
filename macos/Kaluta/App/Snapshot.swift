@@ -11,6 +11,7 @@ import os
 ///   -KalutaSnapshotDelay <seconds>     wait before capturing (default 3)
 ///   -KalutaSnapshotSelectFirst YES     select the first thread first
 ///   -KalutaSnapshotMailbox <id>        switch mailbox first
+///   -KalutaSnapshotFollowUp <part>     a campaign's follow-up under review: text, drafts or parts
 ///   -KalutaSnapshotSelectIndex <n>     select row n instead
 ///   -KalutaSnapshotAppearance dark|light
 ///   -KalutaSnapshotSearch <query>      type a search first
@@ -122,13 +123,26 @@ enum Snapshot {
     /// the notification `org.kaluta.walk.shot` names a picture. The
     /// folder is fixed at launch and the name is cut to letters, digits
     /// and hyphens, so a notification cannot write anywhere else.
+    /// `-KalutaWalkMailbox <id>` shows that place first.
     private static var walkObserver: NSObjectProtocol?
 
-    static func walkShotsIfRequested() {
+    static func walkShotsIfRequested(delegate: AppDelegate) {
         let defaults = UserDefaults.standard
         guard defaults.bool(forKey: "KalutaDemo"), let folder = defaults.string(forKey: "KalutaWalkShots") else { return }
         let directory = URL(filePath: folder, directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // -KalutaWalkMailbox <id>: the walk starts at a place no key or
+        // name reaches (a campaign's page), once the demo is seeded.
+        if let mailbox = defaults.string(forKey: "KalutaWalkMailbox") {
+            Task { @MainActor in
+                for _ in 0 ..< 300 where !isOpen(delegate.model?.accountState) {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                // The demo's campaign is seeded just after the account opens.
+                try? await Task.sleep(for: .seconds(3))
+                delegate.model?.chooseMailbox(mailbox)
+            }
+        }
         walkObserver = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("org.kaluta.walk.shot"), object: nil, queue: .main
         ) { note in
@@ -160,7 +174,7 @@ enum Snapshot {
 
     static func scheduleIfRequested(delegate: AppDelegate) {
         let defaults = UserDefaults.standard
-        walkShotsIfRequested()
+        walkShotsIfRequested(delegate: delegate)
         guard let path = defaults.string(forKey: "KalutaSnapshot") else { return }
         let delay = defaults.object(forKey: "KalutaSnapshotDelay") as? Double
             ?? Double(defaults.string(forKey: "KalutaSnapshotDelay") ?? "") ?? 3
@@ -662,6 +676,12 @@ enum Snapshot {
             if defaults.object(forKey: "KalutaSnapshotStaleMail") != nil, let model = delegate.model {
                 model.showStaleMail(since: Date(timeIntervalSinceNow: -defaults.double(forKey: "KalutaSnapshotStaleMail") * 3_600))
             }
+            // -KalutaSnapshotFollowUp text|drafts|parts: a campaign's follow-up
+            // under review at that part (with -KalutaSnapshotMailbox @campaign:1).
+            if let stage = defaults.string(forKey: "KalutaSnapshotFollowUp"), let model = delegate.model {
+                await model.campaignsChanged()
+                await model.snapshotCampaignFollowUp(stage: stage)
+            }
             if let kind = defaults.string(forKey: "KalutaSnapshotWorkflow").flatMap({ workflows[$0] }),
                let model = delegate.model {
                 // Awaited: its set is fixed when this returns, and the
@@ -771,6 +791,7 @@ enum Snapshot {
             delegate.model?.feedbackDraft = nil
             delegate.model?.cleanUp.loadQuestion = nil
             delegate.model?.cleanUp.unsubscribeQuestion = nil
+            delegate.model?.campaigns.followUp = nil
             for sheet in NSApp.windows where sheet.sheetParent != nil { sheet.sheetParent?.endSheet(sheet) }
             try? await Task.sleep(for: .milliseconds(200))
             NSApp.terminate(nil)

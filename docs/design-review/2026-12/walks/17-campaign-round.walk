@@ -1,11 +1,9 @@
 # Stage C5: the campaigns' round. From the campaign's page, the day's
 # replies one at a time; a state given by its key; a reply opened on its
 # own editable screen; asked to stop confirmed first; the end.
-launch
-wait 3
+launch -KalutaWalkMailbox @campaign:1
+wait 6
 key esc
-wait 1
-hclick 110 471
 wait 2
 shot 01-page
 say 01-page
