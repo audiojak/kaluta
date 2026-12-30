@@ -70,6 +70,8 @@ private struct GeneralSettings: View {
     @AppStorage(AppModel.workflowsEnabledKey, store: CoreClient.appDefaults()) private var workflows = false
     @AppStorage(WorkflowSound.playSoundsKey, store: CoreClient.appDefaults()) private var sounds = true
     @AppStorage(AppModel.triageByPriorityKey, store: CoreClient.appDefaults()) private var triageByPriority = true
+    @AppStorage(CampaignsStore.capKey, store: CoreClient.appDefaults()) private var campaignCap = Int(CampaignsStore.defaultCap)
+    @AppStorage(CampaignsStore.windowKey, store: CoreClient.appDefaults()) private var campaignWindow = true
     /// Per account, in its store (spec §14.13).
     @State private var waitingDays = 3
     @Environment(AppModel.self) private var model
@@ -86,6 +88,19 @@ private struct GeneralSettings: View {
                 }
                 .hoverHelp("How long a sent message waits so you can take it back")
                 Text("Messages wait this long before they go, so you can take one back with Undo (⌘Z). Quitting sends them at once.")
+                    .font(TypeRole.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Campaigns") {
+                Picker("At most in a day", selection: $campaignCap) {
+                    ForEach(CampaignsStore.capChoices, id: \.self) { Text("\($0.formatted()) messages").tag(Int($0)) }
+                }
+                .hoverHelp("The most mail this account sends in any 24 hours while a campaign is sending, your other mail counted")
+                .onChange(of: campaignCap) { Task { await model.runCampaignQueue() } }
+                Toggle("Send only on weekdays from nine to five", isOn: $campaignWindow)
+                    .hoverHelp("Outside these hours a campaign's mail waits and goes on by itself")
+                    .onChange(of: campaignWindow) { Task { await model.runCampaignQueue() } }
+                Text("A campaign's mail goes about one a minute. Over the limit it is delayed, not failed, and goes on by itself. Mail you send yourself is never held back.")
                     .font(TypeRole.caption)
                     .foregroundStyle(.secondary)
             }

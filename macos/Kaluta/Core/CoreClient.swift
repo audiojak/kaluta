@@ -991,6 +991,20 @@ final class CoreClient: Sendable {
         try await call { try await core.campaignFollowUpQueue(id: id) }
     }
 
+    /// One turn of every open account's campaign queue: at most one message each.
+    func campaignQueueTick(_ settings: CampaignQueueSettings) async throws(CoreClientError) -> CampaignQueueTick {
+        try await call { try await core.campaignQueueTick(settings: settings) }
+    }
+
+    func campaignQueueStatus(_ settings: CampaignQueueSettings) async throws(CoreClientError) -> CampaignQueueStatus {
+        try await call { try await core.campaignQueueStatus(settings: settings) }
+    }
+
+    /// Stop what has not gone; returns how many were not written to.
+    func campaignQueueStop(_ id: Int64) async throws(CoreClientError) -> UInt32 {
+        try await call { try await core.campaignQueueStop(campaignId: id) }
+    }
+
     func campaignFollowUpDiscard(_ id: Int64) async throws(CoreClientError) {
         try await call { try await core.campaignFollowUpDiscard(id: id) }
     }
@@ -2500,6 +2514,9 @@ typealias CampaignFollowUpPerson = KalutaCore.CampaignFollowUpPerson
 typealias CampaignFollowUpDue = KalutaCore.CampaignFollowUpDue
 typealias CampaignFollowUpProgress = KalutaCore.CampaignFollowUpProgress
 typealias CampaignFollowUpQueued = KalutaCore.CampaignFollowUpQueued
+typealias CampaignQueueSettings = KalutaCore.CampaignQueueSettings
+typealias CampaignQueueStatus = KalutaCore.CampaignQueueStatus
+typealias CampaignQueueTick = KalutaCore.CampaignQueueTick
 typealias WorkflowSummary = KalutaCore.WorkflowSummary
 typealias WorthLook = KalutaCore.WorthLook
 typealias WrittenSince = KalutaCore.WrittenSince

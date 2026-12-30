@@ -3,8 +3,8 @@
 //! queued, and each send checked just before it goes.
 //!
 //! Queued follow-ups are sent one at a time by [`Core::campaign_send_next`],
-//! which the account's paced queue calls (step C7, ADR 0027 line 3);
-//! nothing here sends by itself.
+//! which only the account's paced queue calls (`campaign_queue`, ADR 0027
+//! line 3); nothing here sends by itself.
 
 use mail_domain::Millis;
 use mail_store::campaign_followups as store;
@@ -181,7 +181,7 @@ impl Core {
     /// Whether mail has been checked lately enough to say that someone has
     /// not answered. An account with no mail service behind it (the demo)
     /// has nothing newer than its store.
-    async fn mail_is_fresh(&self, now: Millis) -> bool {
+    pub(crate) async fn mail_is_fresh(&self, now: Millis) -> bool {
         let Some(service) = self.sync_service() else { return true };
         let checked = runtime::run(async move { service.engine().last_checked().await.map_err(CoreError::from) }).await;
         matches!(checked, Ok(Some(at)) if now - at <= FRESH_MS)

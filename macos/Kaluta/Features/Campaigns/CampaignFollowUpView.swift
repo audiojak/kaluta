@@ -225,6 +225,10 @@ private struct CampaignFollowUpParts: View {
         VStack(alignment: .leading, spacing: Space.m) {
             Text("Just before each one is sent, Kaluta checks again: anyone who has answered by then, by any route, is left out, and when it cannot check it does not send.")
                 .font(TypeRole.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            // The pacing in words, and the one honest line about Undo.
+            Text(CampaignsStore.pacing(model.campaignQueueSettings)
+                + " They are not held for Undo Send; Undo stops those not yet sent.")
+                .font(TypeRole.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Space.m) {
                 if !followUp.partsShown {
                     Text("Scroll to the last person first").font(TypeRole.meta).foregroundStyle(.secondary)

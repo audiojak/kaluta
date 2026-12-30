@@ -1,7 +1,9 @@
 # Stage C6: a campaign's follow-up. From the campaign's page, the review
 # in its three parts (the text, five whole drafts, each person's part),
-# one person left out, then queued. Nothing is sent from this screen.
-launch -KalutaWalkMailbox @campaign:1
+# then queued. Nothing is sent from the review; once queued, the account's
+# queue (step C7) sends the first at once. No send window here, so the
+# hour of the run does not change the pictures.
+launch -KalutaWalkMailbox @campaign:1 -KalutaCampaignWindow NO
 wait 6
 key esc
 wait 2

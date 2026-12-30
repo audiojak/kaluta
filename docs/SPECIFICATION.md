@@ -6550,7 +6550,7 @@ writes to from two accounts is two contacts.
   topmost `Authentication-Results` naming `mx.google.com`; other
   providers store nothing, which reads as *none*.
 
-### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; built as far as step C6)**
+### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; built as far as step C7)**
 
 A campaign is one ask to many people, sent as the user from their own
 mailbox and followed to an aim. Detail and screens:
@@ -6666,8 +6666,28 @@ reply). Any of these and nothing is sent to them: they are counted on
 the page as left out because they answered, left out because they asked
 to stop, or not sent because Kaluta could not check. Stale mail leaves
 them queued for a later try. Queued follow-ups are sent only by the
-account's queue (step C7), which is not built: until it is, they wait.
-Not yet built: the queue, starting a campaign, Today's cards.
+account's queue (step C7, below).
+Not yet built: starting a campaign, Today's cards.
+
+**Built (2026-12-30, step C7): the queue.** Queued campaign mail goes
+through one queue for the account: one message at a time, about one a
+minute, on weekdays from nine to five in the user's time zone (a
+setting, on by default), and at most the cap in any 24 hours. The cap
+is 50 by default (Settings › General › Campaigns: 20, 50, 100, 200) and
+is counted from what the account sent in the last day, the user's own
+mail included, with what is on its way out; only campaign mail is ever
+held back by it. Over the cap or outside the window the people waiting
+are *Delayed*, the page says until when, and they go on by themselves;
+the count holds across a quit because it is read from the mail, not
+kept. When mail has not been checked in the last ten minutes the queue
+waits and says so. Paced sends are not held for Undo Send, and the
+review's last part says so before queueing; Undo (⌘Z), the page's *Stop
+the N Not Yet Sent* and the command *Stop the Follow-Up Not Yet Sent*
+take those not yet written to out of the queue, and what went stays
+sent. A stopped follow-up is reviewed again before it can be queued.
+The queue runs while Kaluta is running and the Mac is awake. Not built:
+slowing when bounces rise, and trying again a send the mail service
+refused.
 
 ## 15. Security Model and Threat Model
 

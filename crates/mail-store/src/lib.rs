@@ -8,6 +8,7 @@ pub mod analysis;
 pub mod briefs;
 pub mod calendar;
 pub mod campaign_followups;
+pub mod campaign_queue;
 pub mod campaigns;
 pub mod cleanup;
 pub mod cloud_reports;

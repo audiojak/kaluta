@@ -144,9 +144,38 @@ struct CampaignTests {
         #expect(CampaignsStore.followUpProgress(mixed) == "Second follow-up: 1 sent · 2 queued · 1 left out because they answered"
             + " · 1 left out because they asked to stop · 1 not sent because Kaluta could not check for an answer")
 
-        #expect(CampaignsStore.followUpQueued(CampaignFollowUpQueued(queued: 4, answered: 0)) == "Queued for 4 people. Nothing has been sent.")
+        #expect(CampaignsStore.followUpQueued(CampaignFollowUpQueued(queued: 4, answered: 0)) == "Queued for 4 people. They are not held for Undo Send: Undo (⌘Z) stops those not yet sent.")
         #expect(CampaignsStore.followUpQueued(CampaignFollowUpQueued(queued: 1, answered: 2))
-            == "Queued for 1 person. Nothing has been sent. 2 answered while you were reviewing and were left out.")
+            == "Queued for 1 person. They are not held for Undo Send: Undo (⌘Z) stops those not yet sent. 2 answered while you were reviewing and were left out.")
         #expect(CampaignsStore.title("queued") == "Queued" && CampaignsStore.title("delayed") == "Delayed")
+    }
+
+    @Test func theQueueSaysHowItStandsInWords() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.locale = Locale(identifier: "en_GB")
+        // Monday 2026-12-28 12:00 UTC.
+        let now = Date(timeIntervalSince1970: 1_798_459_200)
+        let ms: (TimeInterval) -> Int64 = { Int64((now.timeIntervalSince1970 + $0) * 1000) }
+        func status(_ state: String, waiting: UInt32 = 3, until: Int64? = nil) -> CampaignQueueStatus {
+            CampaignQueueStatus(waiting: waiting, used: 50, cap: 50, state: state, until: until)
+        }
+        let line: (CampaignQueueStatus) -> String? = { CampaignsStore.queueLine($0, now: now, calendar: calendar) }
+        #expect(line(status("idle", waiting: 0)) == nil)
+        #expect(line(status("sending")) == "Sending about one a minute. 50 of 50 sent in the last day.")
+        #expect(line(status("cap", until: ms(2 * 3600)))
+            == "Delayed: 50 of 50 sent in the last day, which is the cap. Resumes at 14:00.")
+        // The hour is written as the locale has it ("9:00" or "09:00").
+        let tomorrow = line(status("window", until: ms(21 * 3600))) ?? ""
+        #expect(tomorrow.hasPrefix("Delayed: campaign mail goes on weekdays from nine to five. Resumes tomorrow at "))
+        #expect(tomorrow.hasSuffix("9:00."))
+        let later = line(status("window", until: ms(5 * 86_400 - 3 * 3600))) ?? ""
+        #expect(later.contains("Resumes on Saturday at ") && later.hasSuffix("9:00."))
+        #expect(line(status("stale"))?.hasPrefix("Waiting: mail has not been checked") == true)
+
+        #expect(CampaignsStore.pacing(CampaignQueueSettings(cap: 50, window: true))
+            == "About one a minute, on weekdays from nine to five, and at most 50 messages in a day counting your other mail.")
+        #expect(CampaignsStore.pacing(CampaignQueueSettings(cap: 20, window: false))
+            == "About one a minute, and at most 20 messages in a day counting your other mail.")
     }
 }

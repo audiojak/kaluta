@@ -104,6 +104,11 @@ extension AppModel {
                                         unavailable: campaignFollowUpUnavailable) {
                 Task { await self.beginCampaignFollowUp() }
             })
+            // Stop what has not gone (ADR 0006 line 6 as amended).
+            commands.append(MailCommand(id: "campaign-stop", title: "Stop the Follow-Up Not Yet Sent",
+                                        unavailable: campaignStopUnavailable) {
+                Task { await self.stopCampaignQueue() }
+            })
         }
         if groupingOffered {
             commands.append(MailCommand(id: "group", title: isGrouped ? "Show the List by Date" : "Group the List by What Is Needed",

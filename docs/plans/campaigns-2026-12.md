@@ -10,7 +10,7 @@ steps were merged.
 | C4 A campaign as a thing: the two tables, the label, the page | `oagc-kscm.4` | built 2026-12-30 |
 | C5 The round, as a workflow | `oagc-kscm.5` | built 2026-12-30 |
 | C6 The follow-up, with its review | `oagc-kscm.6` | not started |
-| C7 The queue: one cap, the send window, delayed, resume | `oagc-kscm.7` | not started; the default cap is the maintainer's to decide |
+| C7 The queue: one cap, the send window, delayed, resume | `oagc-kscm.7` | built 2026-12-30; the cap is 50 a day (maintainer, 2026-12-30) |
 | C8 Starting a campaign | `oagc-kscm.8` | not started |
 | C9 Campaign cards on Today | `oagc-kscm.9` | not started |
 
@@ -246,3 +246,68 @@ four screens that need a fresh reader).
 - The whole draft is plain text; it goes as a reply with the campaign's
   message quoted under it, as any reply does.
 - The second follow-up starts from the same default text as the first.
+
+## C7 (2026-12-30)
+
+The account's campaign queue: what C6 queued is now sent.
+
+### Decisions
+
+- **The cap is 50 messages in a rolling day** (the maintainer's choice,
+  2026-12-30), counted from what the account actually sent in the last
+  24 hours (`messages` sent by the user, any kind) plus what is on its
+  way out. Nothing is kept in memory or in a counter, so it holds
+  across a quit and the user's own mail counts without being told.
+  Settings › General › Campaigns offers 20, 50, 100 and 200.
+- **Only campaign mail is ever delayed.** The user's own mail counts
+  toward the cap and is never held back by it.
+- **The pace is one a minute; the window is weekdays nine to five** in
+  the Mac's time zone, on by default, one switch in Settings. These are
+  the review's proposals; only the cap was asked about.
+- **Delayed, not failed.** Over the cap or outside the window the people
+  waiting show as *Delayed* and the page says until when ("Resumes
+  tomorrow at 09:00"). The cap's time is when the oldest counted message
+  becomes a day old. They go back to *Queued* and go on by themselves.
+- **The app drives it, the core decides.** `campaign_queue_tick` sends at
+  most one message an account and says when to call again; the app calls
+  it at launch, on waking, after queueing, when a setting changes, and on
+  a timer while anyone waits (never longer than a quarter of an hour, in
+  case the clock moved). It runs only while Kaluta is running and the Mac
+  is awake, as Send Later does.
+- **Stale mail waits.** When mail has not been checked in ten minutes the
+  queue says so and sends nothing (the check before a send could not be
+  made), and looks again in a minute.
+- **Undo stops what has not gone** (ADR 0006 line 6 as amended): ⌘Z after
+  queueing, the page's *Stop the N Not Yet Sent*, and the command and
+  menu item *Stop the Follow-Up Not Yet Sent* all take those not yet
+  written to out of the queue; what went stays sent. Redo does not queue
+  again: that needs a new review (ADR 0027 line 4), and the page says so.
+  Those stopped are silent again and can be followed up after a review.
+- **The screen says so before queueing:** the review's last part carries
+  the pacing in words and "They are not held for Undo Send; Undo stops
+  those not yet sent."
+- An ended campaign's queue does not run.
+
+### Checks
+
+Core tests against the demo's fake mail service: one a turn and a minute
+apart; the user's own mail counts; over the cap the rest are delayed
+with a time; still held after the core is dropped and opened again;
+resumes by itself when there is room; stopping takes back only the
+unsent; an ended campaign sends nothing. Store tests for the window
+(time zones, weekends) and the turn.
+
+Walk `19-campaign-queue.walk` (a cap of one: delayed, then stopped) and
+walk 18 again (its last picture now shows the first one sent), with
+`-KalutaCampaignWindow NO` so the hour of the run does not matter.
+
+### Left, and why
+
+- No slowing when bounces rise, and no "stopped: the mail service said"
+  state with Resume: the design names both; neither is in this step's
+  acceptance. A send the service refuses marks that person *Delayed* and
+  the draft stays (C6), with nothing yet to try it again.
+- The first message of a new campaign does not go through the queue yet:
+  starting one in Kaluta is C8.
+- No progress bar or finish time on the page, only the line in words.
+- The pace and the window's hours are not settings.

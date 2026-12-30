@@ -27,6 +27,10 @@ final class CampaignsStore {
     var followUp: CampaignFollowUp?
     /// What the last follow-up action did or why it could not, said on the page.
     var followUpNote: String?
+    /// How the account's queue stands (spec §14.17, step C7).
+    var queue: CampaignQueueStatus?
+    /// The wait for the queue's next turn.
+    @ObservationIgnored var queueWait: Task<Void, Never>?
 
     @ObservationIgnored private let core: CoreClient?
     @ObservationIgnored private let reads = SerialReads()

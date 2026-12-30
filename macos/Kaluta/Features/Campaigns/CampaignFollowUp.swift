@@ -70,7 +70,7 @@ extension CampaignsStore {
     /// What queueing did, said once on the page.
     nonisolated static func followUpQueued(_ done: CampaignFollowUpQueued) -> String {
         var line = (done.queued == 1 ? "Queued for 1 person." : "Queued for \(done.queued.formatted()) people.")
-            + " Nothing has been sent."
+            + " They are not held for Undo Send: Undo (⌘Z) stops those not yet sent."
         if done.answered > 0 {
             line += done.answered == 1 ? " 1 answered while you were reviewing and was left out."
                 : " \(done.answered.formatted()) answered while you were reviewing and were left out."
@@ -126,6 +126,16 @@ extension AppModel {
             campaigns.followUp = nil
             campaigns.followUpNote = CampaignsStore.followUpQueued(done)
             await campaignsChanged()
+            // Paced sends are not held for Undo Send; Undo stops what has
+            // not gone (ADR 0006 line 6). Queueing again needs a new review.
+            if done.queued > 0, let accountID = openAccountID {
+                undo.record(accountID: accountID, actionName: "Queue Follow-Up", noticeText: "Queued", showNotice: false,
+                            undo: { [weak self] in await self?.stopCampaignQueue() },
+                            redo: { [weak self] in
+                                self?.campaigns.followUpNote = "A stopped follow-up is reviewed again before it is queued."
+                            })
+            }
+            await runCampaignQueue()
             return nil
         } catch {
             return error.message

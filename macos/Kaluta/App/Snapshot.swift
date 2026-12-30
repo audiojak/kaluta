@@ -1021,3 +1021,18 @@ final class SnapshotRulesAgentCalls: RulesAgentCalls, @unchecked Sendable {
 
     func rulesReportCount(_ accountID: String, since: Int64) async throws(CoreClientError) -> UInt32 { 3 }
 }
+
+/// Launch arguments for walks and pictures of the campaign queue:
+///   -KalutaCampaignCap <n>        the day's cap (low, to show a delay)
+///   -KalutaCampaignWindow NO      no send window, whatever the hour
+extension CampaignsStore {
+    static var launchCap: UInt32? {
+        let args = UserDefaults.standard
+        return args.object(forKey: "KalutaCampaignCap") == nil ? nil : UInt32(clamping: args.integer(forKey: "KalutaCampaignCap"))
+    }
+
+    static var launchWindow: Bool? {
+        let args = UserDefaults.standard
+        return args.object(forKey: "KalutaCampaignWindow") == nil ? nil : args.bool(forKey: "KalutaCampaignWindow")
+    }
+}

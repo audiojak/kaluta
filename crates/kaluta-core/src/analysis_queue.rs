@@ -938,6 +938,9 @@ mod tests {
         let s = scratch("queue-purge");
         let core = &s.1;
         let day = 24 * 60 * 60 * 1000;
+        // The scheduler's own hourly purge would get there first: as if it
+        // had just run.
+        core.agents.analysis_purged.lock().unwrap().insert("demo".into(), mail_sync::now_millis());
         let old = pair(core, 0.3, 10 * day);
         let fresh = pair(core, 0.2, day);
         let now = mail_sync::now_millis();

@@ -12,7 +12,8 @@ struct CampaignPageView: View {
             if let page = model.campaigns.page {
                 CampaignSummary(campaign: page.campaign, owed: page.campaign.running ? model.campaignRepliesOwed : 0,
                                 elsewhere: model.campaignRepliesOwed > Int(page.campaign.toAnswer),
-                                page: page, note: model.campaigns.followUpNote,
+                                page: page, note: model.campaigns.followUpNote, queue: model.campaigns.queue,
+                                stop: { Task { await model.stopCampaignQueue() } },
                                 followUp: { Task { await model.beginCampaignFollowUp() } }) {
                     Task { await model.beginCampaignRound() }
                 }
@@ -79,6 +80,9 @@ private struct CampaignSummary: View {
     let page: CampaignPage
     /// What the last follow-up action did, said once.
     let note: String?
+    /// How the account's queue stands.
+    let queue: CampaignQueueStatus?
+    let stop: () -> Void
     let followUp: () -> Void
     let startRound: () -> Void
 
@@ -132,6 +136,15 @@ private struct CampaignSummary: View {
                 if let progress = page.followUp {
                     Text(CampaignsStore.followUpProgress(progress))
                         .font(TypeRole.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if progress.waiting > 0 {
+                        if let line = queue.flatMap({ CampaignsStore.queueLine($0) }) {
+                            Text(line).font(TypeRole.meta).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Button(progress.waiting == 1 ? "Stop the 1 Not Yet Sent" : "Stop the \(progress.waiting.formatted()) Not Yet Sent",
+                               action: stop)
+                            .hoverHelp("Take those not yet written to out of the queue, leaving what has gone as sent")
+                    }
                 }
             }
         }

@@ -447,7 +447,9 @@ pub fn next(conn: &Connection, campaign_id: i64) -> StoreResult<Option<(i64, Str
         .prepare_cached(
             "SELECT p.followup_id, p.email FROM campaign_followup_people p
                JOIN campaign_followups f ON f.id = p.followup_id
-              WHERE f.campaign_id = ?1 AND f.queued_at IS NOT NULL AND p.left_out = 0 AND p.outcome IS NULL
+               JOIN campaigns c ON c.id = f.campaign_id
+              WHERE f.campaign_id = ?1 AND c.status = 'running' AND f.queued_at IS NOT NULL
+                AND p.left_out = 0 AND p.outcome IS NULL
               ORDER BY f.step, p.email LIMIT 1",
         )?
         .query_row([campaign_id], |r| Ok((r.get(0)?, r.get(1)?)))

@@ -348,6 +348,8 @@ struct MailCommands: Commands {
             // To those with no answer yet: reviewed before anyone is written to.
             Button("Follow Up on This Campaign…") { Task { await model.beginCampaignFollowUp() } }
                 .disabled(!mailKey || model.campaignFollowUpUnavailable != nil)
+            Button("Stop the Follow-Up Not Yet Sent") { Task { await model.stopCampaignQueue() } }
+                .disabled(!mailKey || model.campaignStopUnavailable != nil)
             // The page of the person the conversation is with (spec §14.16).
             Button("Show Contact") { model.showContactOfSelection() }
                 .disabled(!mailKey || model.taskTarget == nil)

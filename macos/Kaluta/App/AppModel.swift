@@ -656,6 +656,8 @@ final class AppModel {
         if !CoreClient.isRunningTests { indexer?.start() }
         // Anything scheduled to send while Kaluta was not running.
         await sendDueScheduled()
+        // A campaign's queue goes on where it was (spec §14.17).
+        await runCampaignQueue()
         await loadWatched()
     }
 
@@ -1867,7 +1869,10 @@ final class AppModel {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak core, weak self] _ in
             core?.syncNow()
             // A scheduled send's time may have passed while asleep.
-            Task { @MainActor in await self?.sendDueScheduled() }
+            Task { @MainActor in
+                await self?.sendDueScheduled()
+                await self?.runCampaignQueue()
+            }
         }))
         subscriptions.network.pathUpdateHandler = { [weak core] path in
             if path.status == .satisfied { core?.syncNow() }
