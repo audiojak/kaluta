@@ -177,5 +177,7 @@ struct CampaignTests {
             == "About one a minute, on weekdays from nine to five, and at most 50 messages in a day counting your other mail.")
         #expect(CampaignsStore.pacing(CampaignQueueSettings(cap: 20, window: false))
             == "About one a minute, and at most 20 messages in a day counting your other mail.")
+        #expect(CampaignsStore.pacing(CampaignQueueSettings(cap: 1, window: false))
+            == "About one a minute, and at most 1 message in a day counting your other mail.")
     }
 }

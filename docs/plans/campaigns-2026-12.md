@@ -301,6 +301,12 @@ Walk `19-campaign-queue.walk` (a cap of one: delayed, then stopped) and
 walk 18 again (its last picture now shows the first one sent), with
 `-KalutaCampaignWindow NO` so the hour of the run does not matter.
 
+Both walks ran on the build Mac and their pictures were read
+(`img/campaigns/queue/`, `img/campaigns/follow-up/`). Found and fixed:
+"at most 1 messages" at a cap of one. The pictures are light only: the
+walk driver has no dark mode, and the queue's states are reached only by
+a walk. Its lines use the page's existing roles and no new colour.
+
 ### Left, and why
 
 - No slowing when bounces rise, and no "stopped: the mail service said"

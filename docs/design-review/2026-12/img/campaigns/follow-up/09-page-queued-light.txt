@@ -42,15 +42,18 @@ Application | Kaluta
           StaticText | 7 of 14, answered, of those sent to
           StaticText | 1 of 14, bounced
           Button | Answer 4 Replies
-          StaticText | Queued for 5 people. Nothing has been sent.
-          StaticText | First follow-up: 5 queued, none sent yet
+          StaticText | Queued for 5 people. They are not held for Undo Send: Undo (⌘Z) stops those not yet sent.
+          StaticText | First follow-up: 1 sent · 4 queued
+          StaticText | Sending about one a minute. 2 of 50 sent in the last day.
+          Button | Stop the 4 Not Yet Sent
                     Heading | To answer, 4
                   StaticText | Ines Bergstrom, ines.bergstrom@example.org, We would like to. Can the calls be on a Tuesday or a Thursday? Those are the days the whole team is in.
                   StaticText | Laila Whitcombe, laila.whitcombe@example.org, Answering from my phone, so this may land as a new message: yes in principle, but not before the end of the quarter.
                   StaticText | Mateo Fairweather, mateo.fairweather@example.com, Count us in. Who should I introduce you to on our side for the first call?
                   StaticText | Noor Castellanos, noor.castellanos@example.com, Yes, with one question first: how early is an early build? We cannot put anything unstable in front of our support team.
-                    Heading | Queued, 5
+                    Heading | No answer yet, 1
                   StaticText | Dmitri Halloran, dmitri.halloran@example.org
+                    Heading | Queued, 4
                   StaticText | Freya Okonkwo, freya.okonkwo@example.com
                   StaticText | Jonas Pemberton, jonas.pemberton@example.org
                   StaticText | Mirela Castaneda, mirela.castaneda@example.com

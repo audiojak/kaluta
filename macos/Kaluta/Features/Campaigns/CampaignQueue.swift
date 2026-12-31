@@ -23,7 +23,7 @@ extension CampaignsStore {
     /// The pacing in words, for the screen before queueing and Settings.
     nonisolated static func pacing(_ settings: CampaignQueueSettings) -> String {
         "About one a minute" + (settings.window ? ", on weekdays from nine to five" : "")
-            + ", and at most \(settings.cap.formatted()) messages in a day counting your other mail."
+            + ", and at most \(settings.cap.formatted()) \(settings.cap == 1 ? "message" : "messages") in a day counting your other mail."
     }
 
     /// How the queue stands, for the campaign's page; nil when nobody waits.
