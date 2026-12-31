@@ -3,7 +3,7 @@
 //! each person's state is worked out from what followed, and worked out
 //! again on every look until the user sets it.
 
-use mail_domain::Millis;
+use mail_domain::{LabelId, Millis, ThreadId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::error::StoreResult;
@@ -485,22 +485,22 @@ pub fn asked_to_stop(conn: &Connection, email: &str) -> StoreResult<bool> {
 
 /// Conversations of labelled campaigns that do not carry the label yet
 /// and that the mail service knows: (campaign, its label, conversation).
-pub fn unlabelled(conn: &Connection) -> StoreResult<Vec<(i64, String, String)>> {
+pub fn unlabelled(conn: &Connection) -> StoreResult<Vec<(i64, LabelId, ThreadId)>> {
     let mut q = conn.prepare_cached(
         "SELECT m.campaign_id, c.label_id, m.thread_id FROM campaign_members m JOIN campaigns c ON c.id = m.campaign_id
           WHERE c.label_id IS NOT NULL AND m.labelled = 0 AND m.thread_id IS NOT NULL
             AND m.thread_id NOT LIKE 'local-%'
           ORDER BY m.campaign_id LIMIT 200",
     )?;
-    Ok(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?)
+    Ok(q.query_map([], |r| Ok((r.get(0)?, LabelId(r.get(1)?), ThreadId(r.get(2)?))))?.collect::<Result<_, _>>()?)
 }
 
 /// These conversations of a campaign carry its label now.
-pub fn labelled(tx: &Transaction, id: i64, thread_ids: &[String]) -> StoreResult<()> {
+pub fn labelled(tx: &Transaction, id: i64, thread_ids: &[ThreadId]) -> StoreResult<()> {
     let mut q =
         tx.prepare_cached("UPDATE campaign_members SET labelled = 1 WHERE campaign_id = ?1 AND thread_id = ?2")?;
     for thread in thread_ids {
-        q.execute(params![id, thread])?;
+        q.execute(params![id, thread.as_str()])?;
     }
     Ok(())
 }

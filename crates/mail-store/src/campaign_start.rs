@@ -5,7 +5,7 @@
 //! as they are added, and again before each send. The first message is
 //! then reviewed and queued as step 0 of `campaign_followups`.
 
-use mail_domain::Millis;
+use mail_domain::{Millis, ThreadId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::campaign_followups::{self as steps, FIRST_BODY};
@@ -131,7 +131,7 @@ fn plain(line: &str, found: &mut Vec<Entry>, not: &mut Vec<String>) {
 
 /// The people of these conversations other than the user: whoever wrote
 /// in them or was written to. Automatic senders are not people.
-pub fn from_threads(conn: &Connection, thread_ids: &[String], own: &[String]) -> StoreResult<Vec<Entry>> {
+pub fn from_threads(conn: &Connection, thread_ids: &[ThreadId], own: &[String]) -> StoreResult<Vec<Entry>> {
     let mut q = conn.prepare_cached(
         "SELECT p.email, COALESCE(p.name, '') FROM participants p
            JOIN messages m ON m.id = p.message_id JOIN threads t ON t.id = m.thread_id
@@ -141,7 +141,7 @@ pub fn from_threads(conn: &Connection, thread_ids: &[String], own: &[String]) ->
     let mut found: Vec<Entry> = Vec::new();
     for thread in thread_ids {
         let rows: Vec<(String, String)> =
-            q.query_map([thread], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+            q.query_map([thread.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
         for (email, name) in rows {
             let lower = email.to_lowercase();
             if own.iter().any(|o| o.eq_ignore_ascii_case(&email)) || AUTOMATED.iter().any(|a| lower.contains(a)) {

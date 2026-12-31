@@ -95,14 +95,14 @@ impl Core {
                     .map_err(|e| CoreError::new(ErrorKind::InvalidInput, e.to_string()))?;
                 let (reader, own) = (db.clone(), own.clone());
                 let found = runtime::run(async move {
-                    let mut threads: Vec<String> = Vec::new();
+                    let mut threads: Vec<mail_domain::ThreadId> = Vec::new();
                     let mut cursor: Option<String> = None;
                     loop {
                         let (expr, after) = (expr.clone(), cursor.clone());
                         let page = reader
                             .read(move |c| mail_store::search::search(c, &expr, now, after.as_deref(), PAGE))
                             .await?;
-                        threads.extend(page.rows.into_iter().map(|r| r.id.0));
+                        threads.extend(page.rows.into_iter().map(|r| r.id));
                         cursor = page.next_cursor;
                         if cursor.is_none() || threads.len() >= store::MAX_PEOPLE {
                             break;

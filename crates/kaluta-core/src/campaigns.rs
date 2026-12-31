@@ -221,7 +221,7 @@ impl Core {
         let Ok(db) = self.db() else { return };
         let reader = db.clone();
         let Ok(pending) = runtime::run(async move { Ok(reader.read(store::unlabelled).await?) }).await else { return };
-        let mut by_campaign: Vec<(i64, String, Vec<String>)> = Vec::new();
+        let mut by_campaign: Vec<(i64, LabelId, Vec<ThreadId>)> = Vec::new();
         for (id, label, thread) in pending {
             match by_campaign.iter_mut().find(|(c, _, _)| *c == id) {
                 Some((_, _, threads)) => threads.push(thread),
@@ -229,11 +229,7 @@ impl Core {
             }
         }
         for (id, label, threads) in by_campaign {
-            let change = LocalChange::Labels {
-                thread_ids: threads.iter().cloned().map(ThreadId).collect(),
-                add: vec![LabelId(label)],
-                remove: vec![],
-            };
+            let change = LocalChange::Labels { thread_ids: threads.clone(), add: vec![label], remove: vec![] };
             if let Err(e) = self.mutate_unrecorded(change).await {
                 tracing::warn!(error = %e, "campaign label not added");
                 continue;
@@ -379,7 +375,8 @@ impl Core {
                 };
                 match self.mutate_unrecorded(change).await {
                     Ok(_) => {
-                        let (db, id, threads) = (self.db()?, made.id, made.thread_ids.clone());
+                        let (db, id) = (self.db()?, made.id);
+                        let threads: Vec<ThreadId> = made.thread_ids.iter().cloned().map(ThreadId).collect();
                         runtime::run(async move { Ok(db.write(move |tx| store::labelled(tx, id, &threads)).await?) })
                             .await?;
                     }
