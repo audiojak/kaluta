@@ -25,6 +25,8 @@ final class CampaignsStore {
     var naming: Naming?
     /// The part a review opens at, when not the first still to do (pictures).
     var openAt: CampaignFollowUpStage?
+    /// The list the page opens at, when it was reached from a figure on Today.
+    var showState: String?
     /// *New Campaign*: its name and aim are being asked for.
     var starting = false
     /// What the last adding of people did, while the first message's
@@ -82,6 +84,7 @@ final class CampaignsStore {
         list = []
         naming = nil
         starting = false
+        showState = nil
         added = nil
         followUp = nil
         followUpNote = nil

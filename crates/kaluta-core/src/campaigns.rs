@@ -46,6 +46,9 @@ pub struct Campaign {
     pub to_answer: u32,
     /// People it has written to, whatever followed: the base of "answered".
     pub sent_to: u32,
+    /// People a follow-up could be started to now; 0 while one is under
+    /// review or none is due.
+    pub follow_up_due: u32,
 }
 
 /// The reply on screen in the round: whose it is and where they stand.
@@ -107,10 +110,17 @@ pub struct CampaignAdopted {
     pub skipped: u32,
 }
 
-fn campaign(row: store::CampaignRow, counts: Vec<(String, u32)>, to_answer: u32, sent_to: u32) -> Campaign {
+fn campaign(
+    row: store::CampaignRow,
+    counts: Vec<(String, u32)>,
+    to_answer: u32,
+    sent_to: u32,
+    follow_up_due: u32,
+) -> Campaign {
     Campaign {
         to_answer,
         sent_to,
+        follow_up_due,
         id: row.id,
         name: row.name,
         aim: row.aim,
@@ -122,6 +132,15 @@ fn campaign(row: store::CampaignRow, counts: Vec<(String, u32)>, to_answer: u32,
         people: counts.iter().map(|(_, n)| n).sum(),
         counts: counts.into_iter().map(|(state, count)| CampaignCount { state, count }).collect(),
     }
+}
+
+/// How many people a follow-up could be started to now.
+fn due_people(conn: &mail_store::Connection, row: &store::CampaignRow, now: Millis) -> mail_store::StoreResult<u32> {
+    use mail_store::campaign_followups as followups;
+    if row.status != "running" || followups::open(conn, row.id)?.is_some() {
+        return Ok(0);
+    }
+    Ok(followups::due(conn, row.id, now)?.map_or(0, |d| d.people))
 }
 
 /// Bring every running campaign up to date with the mail.
@@ -263,7 +282,8 @@ impl Core {
                         .map(|row| {
                             let (counts, owed) = (store::counts(tx, row.id)?, store::owed(tx, row.id)?);
                             let sent = store::sent_to(tx, row.id)?;
-                            Ok(campaign(row, counts, owed, sent))
+                            let due = due_people(tx, &row, now)?;
+                            Ok(campaign(row, counts, owed, sent, due))
                         })
                         .collect()
                 })
@@ -302,14 +322,12 @@ impl Core {
                     use mail_store::campaign_followups as followups;
                     let running = row.status == "running";
                     let open = followups::open(tx, id)?.is_some();
+                    let due = if running && !open { followups::due(tx, id, now)? } else { None };
+                    let due_people = due.as_ref().map_or(0, |d| d.people);
                     Ok(Some(CampaignPage {
-                        campaign: campaign(row, counts, owed, store::sent_to(tx, id)?),
+                        campaign: campaign(row, counts, owed, store::sent_to(tx, id)?, due_people),
                         people,
-                        follow_up_due: if running && !open {
-                            followups::due(tx, id, now)?.map(crate::campaign_followups::due)
-                        } else {
-                            None
-                        },
+                        follow_up_due: due.map(crate::campaign_followups::due),
                         follow_up_open: running && open,
                         starting: running && followups::first_open(tx, id)?,
                         follow_up: followups::progress(tx, id)?.map(crate::campaign_followups::progress),
@@ -393,7 +411,8 @@ impl Core {
                 .read(move |c| {
                     let Some(row) = store::get(c, id)? else { return Ok(None) };
                     let (counts, owed) = (store::counts(c, id)?, store::owed(c, id)?);
-                    Ok(Some(campaign(row, counts, owed, store::sent_to(c, id)?)))
+                    let due = due_people(c, &row, now)?;
+                    Ok(Some(campaign(row, counts, owed, store::sent_to(c, id)?, due)))
                 })
                 .await?;
             found.ok_or_else(|| not_found(id))
@@ -509,6 +528,8 @@ mod tests {
         let c = &all[0];
         assert_eq!((c.name.as_str(), c.people, c.aim_count, c.running), ("Design partners", 14, Some(10), true));
         assert_eq!((of(c, "to_answer"), of(c, "no_answer"), of(c, "agreed")), (4, 5, 2));
+        // What its card on Today says is due (step C9); none to a campaign not sent.
+        assert_eq!((c.follow_up_due, all[1].follow_up_due), (5, 0));
         let page = block_on(core.campaign(c.id)).unwrap();
         assert_eq!(page.people.len(), 14);
         assert_eq!(page.people[0].state, "to_answer", "what there is to do comes first");
@@ -567,6 +588,9 @@ mod tests {
         let overview = block_on(core.workflow_overview()).unwrap();
         let card = overview.workflows.iter().find(|w| w.kind == WorkflowKind::Campaign).expect("the round's card");
         assert_eq!((card.count, card.later, card.preview.len()), (4, 5, 4), "four to answer, five still to hear from");
+        // Today counts the round in the day's minutes (step C9).
+        let jobs: u32 = overview.workflows.iter().map(|w| w.estimate_secs).sum();
+        assert!(card.estimate_secs > 0 && overview.estimate_secs == jobs, "the round's minutes are the day's too");
 
         // A known count, fixed on entry; each item is a person's conversation.
         let set = block_on(core.start_workflow(WorkflowKind::Campaign)).unwrap();

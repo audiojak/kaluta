@@ -6550,7 +6550,7 @@ writes to from two accounts is two contacts.
   topmost `Authentication-Results` naming `mx.google.com`; other
   providers store nothing, which reads as *none*.
 
-### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; built as far as step C8)**
+### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; built as far as step C9)**
 
 A campaign is one ask to many people, sent as the user from their own
 mailbox and followed to an aim. Detail and screens:
@@ -6719,6 +6719,23 @@ campaign. The demo holds a campaign begun and not sent. Not built: a
 campaign that begins as replies on conversations already under way
 (adopting one already sent does that), adding people after the first
 message has gone, and starting one from the sidebar or from Ask Kaluta.
+
+**Built (2026-12-30, step C9): campaigns on Today.** Under the day's
+jobs, *Campaigns*: a card for each running campaign, two a row when
+there is room; no running campaign, no section. A card has the
+campaign's name and its outcome (those agreed against the aim's count,
+else those answered of those sent to), which open its page, and three
+figures: replies **to answer today**; **follow-up due** (the people a
+follow-up could be started to now) or, when none is due, **no answer
+yet**; and **bounced**. Each is a count with the people sent to named
+beside it as its base, never a rate, and each opens the campaign's page
+at the list it counts, its first person chosen. A campaign begun and
+not sent says so and has no figures. The replies waiting are **counted
+in the headline's minutes**, and **the line under the headline** says
+how many ("4 replies to your campaigns are waiting") and starts the
+round, which then goes back to Today. The round is the *Next* card only
+when no other job has anything in it; comparing it with the age of the
+other things owed is not built.
 
 ## 15. Security Model and Threat Model
 

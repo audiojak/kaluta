@@ -1,0 +1,38 @@
+# Stage C9: campaigns on Today. A card for each running campaign with
+# its figures; the line under the headline counts the replies waiting; a
+# figure opens the campaign's page at its list; the line starts the round,
+# which goes back to Today.
+launch
+wait 6
+key esc
+wait 2
+shot 01-today
+say 01-today
+# The cards are under the day's jobs.
+hscroll 700 500 0 -300 6
+wait 1
+shot 02-cards
+say 02-cards
+press 5 follow-up due
+wait 3
+shot 03-page-at-no-answer
+say 03-page-at-no-answer
+key cmd+0
+wait 2
+hscroll 700 500 0 -300 6
+wait 1
+press 1 bounced
+wait 3
+shot 04-page-at-bounced
+key cmd+0
+wait 2
+# The line under the headline.
+press replies to your campaign
+wait 3
+shot 05-the-round
+say 05-the-round
+key esc
+wait 2
+shot 06-back-on-today
+say 06-back-on-today
+quit

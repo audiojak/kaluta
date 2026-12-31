@@ -22,12 +22,14 @@ struct CampaignTests {
         #expect(AppModel.campaignID(mailbox: "@contacts") == nil)
     }
 
-    private func campaign(_ counts: [(String, UInt32)], running: Bool = true) -> Campaign {
-        Campaign(id: 1, name: "Design partners", aim: "", aimCount: nil, kind: "new", labelId: nil, running: running,
+    private func campaign(_ counts: [(String, UInt32)], running: Bool = true, aim: UInt32? = nil,
+                          due: UInt32 = 0) -> Campaign {
+        Campaign(id: 1, name: "Design partners", aim: "", aimCount: aim, kind: "new", labelId: nil, running: running,
                  createdAt: 0, people: counts.reduce(0) { $0 + $1.1 },
                  counts: counts.map { CampaignCount(state: $0.0, count: $0.1) },
                  toAnswer: counts.first { $0.0 == "to_answer" }?.1 ?? 0,
-                 sentTo: counts.filter { $0.0 != "left_out" && $0.0 != "not_sent" }.reduce(0) { $0 + $1.1 })
+                 sentTo: counts.filter { $0.0 != "left_out" && $0.0 != "not_sent" }.reduce(0) { $0 + $1.1 },
+                 followUpDue: due)
     }
 
     private func person(_ email: String, _ state: String) -> CampaignPerson {
@@ -222,5 +224,30 @@ struct CampaignTests {
             == "About one a minute, and at most 20 messages in a day counting your other mail.")
         #expect(CampaignsStore.pacing(CampaignQueueSettings(cap: 1, window: false))
             == "About one a minute, and at most 1 message in a day counting your other mail.")
+    }
+
+    @Test func aRunningCampaignHasACardOnTodayWithItsFiguresAndTheirBase() {
+        let counts: [(String, UInt32)] = [("to_answer", 4), ("no_answer", 5), ("bounced", 1), ("agreed", 2), ("answered", 2)]
+        let c = campaign(counts, aim: 10, due: 5)
+        #expect(CampaignsStore.cards([c, campaign(counts, running: false)]).count == 1, "an ended campaign has no card")
+        #expect(CampaignsStore.cards([]).isEmpty, "no campaign, no section")
+        #expect(CampaignsStore.cardOutcome(c) == "2 of 10 agreed")
+        #expect(CampaignsStore.cardOutcome(campaign(counts)) == "8 of 14 answered")
+        let figures = CampaignsStore.cardFigures(c)
+        #expect(figures.map(\.state) == ["to_answer", "no_answer", "bounced"], "each opens its list of the page")
+        // Counts, each with its base in words; never a rate.
+        #expect(figures.map(\.figure) == ["4", "5", "1"])
+        #expect(figures.map(\.label) == ["to answer today", "follow-up due, of 14 sent to", "bounced, of 14 sent to"])
+        // No follow-up due: those silent, and nothing drawn loud that is nought.
+        let quiet = CampaignsStore.cardFigures(campaign([("no_answer", 3), ("answered", 1)]))
+        #expect(quiet.map(\.figure) == ["0", "3", "0"] && quiet[1].label == "no answer yet, of 4 sent to")
+        #expect(quiet.map(\.empty) == [true, false, true])
+        // Begun and not sent: no figures to count yet.
+        let begun = campaign([("not_sent", 7), ("left_out", 1)])
+        #expect(CampaignsStore.cardFigures(begun).isEmpty && CampaignsStore.cardOutcome(begun) == "Not sent yet · 8 people")
+        #expect(CampaignsStore.waitingLine(0, campaigns: 0) == nil)
+        #expect(CampaignsStore.waitingLine(1, campaigns: 1) == "1 reply to your campaign is waiting")
+        #expect(CampaignsStore.waitingLine(4, campaigns: 2) == "4 replies to your campaigns are waiting")
+        #expect(CampaignsStore.cardHelp(figures[0], in: "Design partners") == "Open Design partners at the replies to answer")
     }
 }

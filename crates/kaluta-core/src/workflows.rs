@@ -507,12 +507,13 @@ impl Core {
                             worth,
                         });
                     }
-                    // The campaigns' round is started from a campaign's page
-                    // and has no card on Today yet: not the day's next job,
-                    // and not in its minutes.
+                    // The campaigns' round counts in the day's minutes
+                    // (spec §14.17, step C9) and is the next job only when
+                    // no other has anything in it.
                     let jobs = || workflows.iter().filter(|w| w.kind != WorkflowKind::Campaign);
-                    let next = jobs().find(|w| w.count > 0).map(|w| w.kind);
-                    let estimate_secs = jobs().map(|w| w.estimate_secs).sum();
+                    let round = workflows.iter().find(|w| w.kind == WorkflowKind::Campaign && w.count > 0);
+                    let next = jobs().find(|w| w.count > 0).or(round).map(|w| w.kind);
+                    let estimate_secs = workflows.iter().map(|w| w.estimate_secs).sum();
                     let done_today = store::day_summary(c, &today)?
                         .into_iter()
                         .filter_map(|d| {

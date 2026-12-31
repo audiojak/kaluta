@@ -43,6 +43,11 @@ struct StartScreenView: View {
                         }
                     }
                     footer(overview)
+                    // The campaigns that are running; none, no section.
+                    let running = CampaignsStore.cards(model.campaigns.list)
+                    if !running.isEmpty {
+                        CampaignCardsSection(campaigns: running)
+                    }
                     // How it is going, before the chore that can wait.
                     if let week = model.weekFigures {
                         WeekSection(week: week)
@@ -73,6 +78,7 @@ struct StartScreenView: View {
             // once a second.
             try? await Task.sleep(for: .milliseconds(300))
             await model.refreshWorkflowOverview()
+            await model.campaigns.load()
         }
         .onKeyPress(phases: .down) { press in
             guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
@@ -106,14 +112,18 @@ struct StartScreenView: View {
 
     private func header(_ overview: WorkflowOverview?) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide).hour().minute())
-                .font(TypeRole.workflowContext)
-                .foregroundStyle(.secondary)
-            Text(Self.headline(overview))
-                .font(TypeRole.workflowHeadline)
-            if let brief = model.meetingBriefs.first {
-                MeetingBriefLine(brief: brief)
+            // Read as one; the lines under it that act are reached on their own.
+            VStack(alignment: .leading, spacing: Space.s) {
+                Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide).hour().minute())
+                    .font(TypeRole.workflowContext)
+                    .foregroundStyle(.secondary)
+                Text(Self.headline(overview))
+                    .font(TypeRole.workflowHeadline)
+                if let brief = model.meetingBriefs.first {
+                    MeetingBriefLine(brief: brief)
+                }
             }
+            .accessibilityElement(children: .combine)
             if let catchUp = model.catchUp, let line = Self.catchUpLine(catchUp) {
                 Button { start(.triage) } label: {
                     Text(line).font(TypeRole.workflowContent)
@@ -121,14 +131,22 @@ struct StartScreenView: View {
                 .buttonStyle(.link)
                 .hoverHelp("Start Triage with what came in")
             }
+            // Replies to the running campaigns: counted above, answered in the round.
+            if let overview, let line = CampaignsStore.waitingLine(
+                Self.campaignReplies(overview), campaigns: model.campaigns.list.filter { $0.running && $0.toAnswer > 0 }.count) {
+                Button { start(.campaign) } label: {
+                    Text(line).font(TypeRole.workflowContent)
+                }
+                .buttonStyle(.link)
+                .hoverHelp("Answer the replies to your campaigns, one at a time")
+            }
             if let next = overview.flatMap(Self.next) {
                 Text(next == .triage ? "Start with what's new: answer what takes 30 seconds, make tasks of the rest."
-                                     : "Start with \(next.title.lowercased()).")
+                                     : "Start with \(next == .campaign ? "the replies to your campaigns" : next.title.lowercased()).")
                     .font(TypeRole.workflowContent)
                     .foregroundStyle(.secondary)
             }
         }
-        .accessibilityElement(children: .combine)
     }
 
     private func footer(_ overview: WorkflowOverview) -> some View {
@@ -152,9 +170,15 @@ struct StartScreenView: View {
         overview.workflows.filter(\.kind.isJob)
     }
 
-    /// The first job with anything in it.
+    /// The first job with anything in it; the campaigns' round when no
+    /// job has (spec §14.17, step C9).
     static func next(_ overview: WorkflowOverview) -> WorkflowKind? {
-        jobs(overview).first { $0.count > 0 }?.kind
+        jobs(overview).first { $0.count > 0 }?.kind ?? (campaignReplies(overview) > 0 ? .campaign : nil)
+    }
+
+    /// Replies owed across the running campaigns: the round's next set.
+    static func campaignReplies(_ overview: WorkflowOverview) -> Int {
+        Int(overview.workflows.first { $0.kind == .campaign }?.count ?? 0)
     }
 
     /// "Return starts · 1–5 chooses"; Follow-ups keeps its own number.
@@ -169,7 +193,9 @@ struct StartScreenView: View {
 
     static func headline(_ overview: WorkflowOverview?) -> String {
         guard let overview else { return "Today" }
-        let minutes = (jobs(overview).reduce(0) { $0 + Int($1.estimateSecs) } + 30) / 60
+        // The day's jobs and the replies to the campaigns.
+        let mail = overview.workflows.filter { $0.kind.isJob || $0.kind == .campaign }
+        let minutes = (mail.reduce(0) { $0 + Int($1.estimateSecs) } + 30) / 60
         if next(overview) == nil { return "You're all caught up." }
         return minutes < 1 ? "A minute or two of mail today." : "About \(minutes) minutes of mail today."
     }

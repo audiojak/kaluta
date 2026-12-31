@@ -1,0 +1,76 @@
+Application | Kaluta
+  Window | Design partners – 14 people · 4 to answer
+            Outline | Sidebar
+                    Heading | Favorites
+                  Button | Today
+                  StaticText | Inbox | 99
+                  StaticText | Starred | 7
+                  StaticText | Sent
+                  StaticText | Tasks | 3
+                  StaticText | Writing Guide | 3
+                  Unknown | New
+                  StaticText | Facts | 2
+                  Unknown | New
+                  StaticText | Contacts | 4
+                  StaticText | What Kaluta Knows
+                  Button | Teach Kaluta | 5
+                  Button | Agents | 1
+                    Heading | Campaigns
+                  StaticText | Design partners | 4
+                  StaticText | Spring workshop
+                    Heading | Demo Mailbox
+                  StaticText | Important | 23
+                  StaticText | Drafts
+                  StaticText | Spam
+                  StaticText | Trash
+                  StaticText | Archive
+                  Heading | Customers | 27
+                  StaticText | Hiring | 5
+                  Heading | Marked Important | 20
+                  StaticText | Newsletters | 11
+                  Heading | Projects | 16
+                  StaticText | Receipts | 9
+                  StaticText | Task | 3
+                  StaticText | Travel | 11
+                    Heading | Routines
+                  Button | Sort important mail, Sorted 12 threads · 12 seconds ago
+                  Button | Manage Routines…
+          Heading | Design partners
+          StaticText | 14 people · 4 to answer
+          StaticText | Ten teams agree to be design partners for the spring release
+          StaticText | 2 of 10, agreed, of the aim
+          StaticText | 7 of 14, answered, of those sent to
+          StaticText | 1 of 14, bounced
+          Button | Answer 4 Replies
+          Button | Follow Up with 5 People…
+          StaticText | 5 people have not answered in 5 days. This is the first of at most two follow-ups, and you review it before anyone is written to.
+                    Heading | To answer, 4
+                  StaticText | Ines Bergstrom, ines.bergstrom@example.org, We would like to. Can the calls be on a Tuesday or a Thursday? Those are the days the whole team is in.
+                  StaticText | Laila Whitcombe, laila.whitcombe@example.org, Answering from my phone, so this may land as a new message: yes in principle, but not before the end of the quarter.
+                  StaticText | Mateo Fairweather, mateo.fairweather@example.com, Count us in. Who should I introduce you to on our side for the first call?
+                  StaticText | Noor Castellanos, noor.castellanos@example.com, Yes, with one question first: how early is an early build? We cannot put anything unstable in front of our support team.
+                    Heading | No answer yet, 5
+                  StaticText | Dmitri Halloran, dmitri.halloran@example.org
+                  StaticText | Freya Okonkwo, freya.okonkwo@example.com
+                  StaticText | Jonas Pemberton, jonas.pemberton@example.org
+                  StaticText | Mirela Castaneda, mirela.castaneda@example.com
+                  StaticText | Oskar Delacroix, oskar.delacroix@example.org
+                    Heading | Away, 1
+                  StaticText | Amara Thistlewood, amara.thistlewood@example.com, I am away until the 9th with no access to email. For anything urgent, write to the team address.
+                    Heading | Bounced, 1
+                  StaticText | Henrik Vasquez, henrik.vasquez@example.org
+                    Heading | Answered, 1
+                  StaticText | Callum Adeyemi, callum.adeyemi@example.com, Possibly. What would you need from us each fortnight, in hours?
+                    Heading | Agreed, 2
+                  StaticText | Soraya Lindgren, soraya.lindgren@example.org, Set by you, We are in. Two of us will join the calls.
+                  StaticText | Tobias Enright, tobias.enright@example.com, Set by you, Yes. Send the details and I will get it on the team's calendar.
+              Heading | To answer, 4
+          MenuButton | Choose the agent | Sparkle
+          TextField | Ask Kaluta
+          Button | Send
+        MenuButton | Account: me@example.com. Switch account
+      Button | Hide Sidebar
+        MenuButton | Filter | None
+      Button | Check for New Mail
+      Button | New Message
+          Button | Search

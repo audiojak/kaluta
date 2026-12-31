@@ -1,0 +1,30 @@
+Application | Kaluta
+  Window | Kaluta
+        Button | Today
+        Button | Keys
+        StaticText | Campaign replies, · 1 of 4
+        Unknown | 0 of 4 decided
+          StaticText | Design partners, Ines Bergstrom · to answer
+          Button | Agreed
+          Button | A question owed
+          Button | Declined
+          Button | Asked to stop
+          Button | 1 earlier message · you
+          Link | Show
+          Link | Previous
+          Link | Next
+          StaticText | Ines Bergstrom · Dec 29, 2026 at 6:32 PM
+          Link | Open the email
+          Link | Open in Gmail
+          StaticText | Would your team be a design partner this spring?
+          Group | The email
+                    StaticText | We would like to. Can the calls be on a Tuesday or a Thursday? Those are the days the whole team is in.
+                    StaticText | Ines
+        Button | Reply
+        Button | No answer needed
+        Button | Tomorrow
+        Button | Skip for now
+        Button | Reply all
+        Button | Forward
+        MenuButton | Feedback
+    StaticText | Kaluta

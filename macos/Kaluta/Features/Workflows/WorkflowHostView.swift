@@ -16,7 +16,9 @@ struct WorkflowHostView: View {
     var body: some View {
         let actions = model.workflowActions()
         VStack(spacing: 0) {
-            WorkflowHeader(kind: session.kind, progress: session.progress, backTitle: session.kind.backTitle,
+            // The campaigns' round goes back to where it was begun: Today, or a campaign's page.
+            let back = model.home == .start ? WorkflowKind.triage.backTitle : session.kind.backTitle
+            WorkflowHeader(kind: session.kind, progress: session.progress, backTitle: back,
                            pill: model.workflowPill(session),
                            keys: session.isFinished ? nil : { session.showsKeys = true }) {
                 model.leaveWorkflow()
@@ -1221,7 +1223,8 @@ struct WorkflowEndView: View {
                         model.continueAfter(session)
                     }
                 }
-                WorkflowButton(title: "Back to \(session.kind == .campaign ? "the campaign" : "Today")", key: "Esc",
+                // The round goes back to where it was begun: a campaign's page, or Today.
+                WorkflowButton(title: "Back to \(session.kind == .campaign && model.home != .start ? "the campaign" : "Today")", key: "Esc",
                                style: .quiet, kind: session.kind) {
                     model.leaveWorkflow()
                 }

@@ -38,6 +38,23 @@ struct CampaignPageView: View {
     }
 
     private func people(_ page: CampaignPage) -> some View {
+        ScrollViewReader { proxy in
+            list(page)
+                // Reached from a figure on Today: its list is brought up
+                // and its first person chosen.
+                .task(id: [String(page.campaign.id), model.campaigns.showState ?? ""]) {
+                    guard let state = model.campaigns.showState, page.campaign.id == model.openCampaignID else { return }
+                    model.campaigns.showState = nil
+                    guard let first = page.people.first(where: { $0.state == state }) else { return }
+                    model.selectCampaignPerson(first.email)
+                    // The rows are laid out a turn after the page arrives.
+                    try? await Task.sleep(for: .milliseconds(100))
+                    proxy.scrollTo(first.email, anchor: .center)
+                }
+        }
+    }
+
+    private func list(_ page: CampaignPage) -> some View {
         List(selection: Binding(get: { model.campaigns.selection }, set: { model.selectCampaignPerson($0) })) {
             ForEach(CampaignsStore.sections(page)) { section in
                 Section {

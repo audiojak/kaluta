@@ -12,7 +12,7 @@ steps were merged.
 | C6 The follow-up, with its review | `oagc-kscm.6` | not started |
 | C7 The queue: one cap, the send window, delayed, resume | `oagc-kscm.7` | built 2026-12-30; the cap is 50 a day (maintainer, 2026-12-30) |
 | C8 Starting a campaign | `oagc-kscm.8` | built 2026-12-30 |
-| C9 Campaign cards on Today | `oagc-kscm.9` | not started |
+| C9 Campaign cards on Today | `oagc-kscm.9` | built 2026-12-30 |
 
 ## C4 (2026-12-30)
 
@@ -385,3 +385,44 @@ conversation is labelled).
 - Reply-kind campaigns started in Kaluta; adding people once the first
   message has gone; entrances from the sidebar and Ask Kaluta; renaming,
   ending and removing a campaign.
+
+## C9 (2026-12-30)
+
+What was built: a *Campaigns* section on Today, a card for each running
+campaign, the replies waiting counted in the headline and said in a
+line under it. Spec §14.17, "Built (2026-12-30, step C9)".
+
+### Decisions
+
+- **The round has no job card of its own.** Its campaigns have theirs;
+  the line under the headline starts it. It is *Next* only when no
+  other job has anything, so the page never says "all caught up" over
+  replies owed. The design review's "offered as Next when it is the
+  oldest thing owed" needs the ages of the other jobs' oldest items,
+  which the overview does not carry: left.
+- **Figures are counts with their base in words** ("5 follow-up due, of
+  14 sent to"), not "5 of 14" as the figure: a campaign is usually
+  under twenty people, and nothing on the card should read as a rate
+  (ADR 0029 line 6, ADR 0027 line 12).
+- **The middle figure is the follow-up when one is due**, else those
+  silent. The core gives each campaign the number a follow-up could go
+  to now (`follow_up_due`), none while one is under review.
+- **A figure opens the page at its list** and chooses the first person
+  there; the name and outcome open the page at its top.
+- **The lines under the headline are reached on their own** by
+  VoiceOver and the walk driver; the date, headline and meeting brief
+  are still read as one.
+- No stored data changed, so the demo needed none: its "Design
+  partners" has all three figures and "Spring workshop" is not sent.
+
+### Checks
+
+- Core tests: the round's minutes are in the day's, and the demo's
+  campaigns say what is due. App tests: the cards' words and figures,
+  the line, and *Next* with and without other jobs.
+- Walk `22-campaign-cards` on the build Mac; pictures in
+  `img/campaigns/cards/`, read. Light only: walks have no dark.
+
+### Left
+
+- The round as *Next* by age; a card for a campaign that ended today.
