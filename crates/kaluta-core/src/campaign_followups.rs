@@ -67,7 +67,11 @@ pub struct CampaignFollowUpPerson {
 pub struct CampaignFollowUp {
     pub id: i64,
     pub campaign_id: i64,
+    /// 0: the campaign's first message (a new conversation with each
+    /// person); 1 or 2: a follow-up.
     pub step: u32,
+    /// The first message's subject; empty for a follow-up.
+    pub subject: String,
     /// The shared text; `{name}` stands for each person's name.
     pub text: String,
     pub approved: bool,
@@ -120,13 +124,14 @@ pub(crate) fn progress(p: store::Progress) -> CampaignFollowUpProgress {
     }
 }
 
-fn follow_up(f: store::FollowUp) -> CampaignFollowUp {
+pub(crate) fn follow_up(f: store::FollowUp) -> CampaignFollowUp {
     let missing = if f.queued_at.is_some() { None } else { store::review_missing(&f) };
     let going = f.people.iter().filter(|p| !p.left_out).count() as u32;
     CampaignFollowUp {
         id: f.id,
         campaign_id: f.campaign_id,
         step: f.step as u32,
+        subject: f.subject.clone(),
         approved: f.approved_at.is_some(),
         parts_shown: f.parts_shown_at.is_some(),
         queued: f.queued_at.is_some(),
@@ -212,8 +217,35 @@ impl Core {
         let (writer, who) = (db.clone(), email.clone());
         let check =
             runtime::run(async move { Ok(writer.write(move |tx| store::check(tx, id, &who, now)).await?) }).await?;
-        let (message_id, name, body) = match check {
-            store::Check::Send { message_id, name, body, .. } => (message_id, name, body),
+        let to = |name: String| vec![AddressInfo { name: (name != email).then_some(name), email: email.clone() }];
+        let draft = match check {
+            // A reply on the campaign's own message, to this person alone.
+            store::Check::Send { message_id, name, body, .. } => {
+                let mut draft = self.reply_draft(message_id.0, false).await?;
+                draft.to = to(name);
+                draft.cc.clear();
+                draft.bcc.clear();
+                draft.body_html = mail_mime::text_to_html(&body);
+                draft
+            }
+            // The first message: a new conversation with this person alone,
+            // the text as it was reviewed and nothing added to it (no
+            // tracking, no rewritten links: ADR 0027 line 8).
+            store::Check::New { name, subject, body, .. } => crate::compose::DraftInfo {
+                id: 0,
+                thread_id: None,
+                in_reply_to_message_id: None,
+                to: to(name),
+                cc: vec![],
+                bcc: vec![],
+                subject,
+                body_html: mail_mime::text_to_html(&body),
+                quoted_html: String::new(),
+                attachments: vec![],
+                status: crate::compose::DraftStatus::Editing,
+                error: None,
+                updated_at: now,
+            },
             store::Check::Skip(why) => {
                 self.account_events().emit(CoreEvent::CampaignsChanged);
                 return Ok(CampaignSend::Skipped { email, why: why.to_owned() });
@@ -223,12 +255,6 @@ impl Core {
                 return Ok(CampaignSend::Unchecked { email, why, again: false });
             }
         };
-        // A reply on the campaign's own message, to this person alone.
-        let mut draft = self.reply_draft(message_id.0, false).await?;
-        draft.to = vec![AddressInfo { name: (name != email).then_some(name), email: email.clone() }];
-        draft.cc.clear();
-        draft.bcc.clear();
-        draft.body_html = mail_mime::text_to_html(&body);
         let draft_id = self.save_draft(draft).await?;
         // Kept before it is handed over: a try that does not finish is
         // never repeated blind.
@@ -276,6 +302,16 @@ impl Core {
     /// Change the shared text: its approval and the drafts read are taken back.
     pub async fn campaign_follow_up_set_text(&self, id: i64, text: String) -> Result<CampaignFollowUp, CoreError> {
         self.follow_up_edit(id, move |tx, _| store::set_body(tx, id, &text)).await
+    }
+
+    /// Change a first message's subject: its approval and the drafts read
+    /// are taken back.
+    pub async fn campaign_follow_up_set_subject(
+        &self,
+        id: i64,
+        subject: String,
+    ) -> Result<CampaignFollowUp, CoreError> {
+        self.follow_up_edit(id, move |tx, _| store::set_subject(tx, id, &subject)).await
     }
 
     /// Approve the shared text as it stands.
@@ -329,29 +365,38 @@ impl Core {
     pub async fn campaign_follow_up_queue(&self, id: i64) -> Result<CampaignFollowUpQueued, CoreError> {
         let db = self.db()?;
         let now = mail_sync::now_millis();
-        let done = runtime::run(async move {
+        let (done, first) = runtime::run(async move {
             Ok(db
                 .write(move |tx| {
                     let Some(f) = store::get(tx, id)? else { return Ok(Err(gone(id))) };
+                    let first = (f.step == 0).then_some(f.campaign_id);
                     if f.queued_at.is_some() {
                         return Ok(Err(CoreError::new(ErrorKind::InvalidInput, "this follow-up is already queued")));
                     }
                     if let Some(missing) = store::review_missing(&f) {
                         return Ok(Err(CoreError::new(ErrorKind::InvalidInput, missing)));
                     }
-                    Ok(Ok(store::queue(tx, id, now)?))
+                    Ok(Ok((store::queue(tx, id, now)?, first)))
                 })
                 .await?)
         })
         .await??;
+        // A campaign started here gets its label when its first message is
+        // queued; each conversation carries it once the mail service knows
+        // the conversation (ADR 0027 line 1).
+        if let Some(campaign_id) = first {
+            self.campaign_make_label(campaign_id).await;
+        }
         self.account_events().emit(CoreEvent::CampaignsChanged);
         Ok(CampaignFollowUpQueued { queued: done.0, answered: done.1 })
     }
 
-    /// Drop a follow-up that is still under review. Nobody was queued.
+    /// Drop a follow-up that is still under review. Nobody was queued. A
+    /// first message nobody was sent takes its campaign with it.
     pub async fn campaign_follow_up_discard(&self, id: i64) -> Result<(), CoreError> {
         let db = self.db()?;
-        runtime::run(async move { Ok(db.write(move |tx| store::discard(tx, id)).await?) }).await?;
+        let now = mail_sync::now_millis();
+        runtime::run(async move { Ok(db.write(move |tx| store::discard(tx, id, now)).await?) }).await?;
         self.account_events().emit(CoreEvent::CampaignsChanged);
         Ok(())
     }

@@ -1,0 +1,64 @@
+# Stage C8: starting a campaign. New Campaign from the palette: its name
+# and aim; then its people, from a list (one of them asked not to be
+# written to, one line is not an address), from the contacts and from a
+# search of the mail; then the message, as far as its subject, closed
+# part-way and taken up again from the campaign's page with what was
+# written kept.
+launch
+wait 6
+key esc
+wait 2
+# The toast's own button also says Close: it goes first.
+press Close
+wait 1
+key cmd+k
+wait 1
+type New Campaign
+wait 1
+key return
+wait 2
+type Autumn roadmap
+key tab
+type Fifteen customers read the roadmap and say what is missing
+key tab
+type 15
+wait 1
+shot 01-new-campaign
+say 01-new-campaign
+press Choose the People
+wait 4
+shot 02-people-none-yet
+type Ana Lima <ana.lima@example.com>, ben.okafor@example.org, Rafael Quintero <rafael.quintero@example.org>, not an address
+wait 1
+press Add These People
+wait 3
+shot 03-people-from-a-list
+say 03-people-from-a-list
+press Your Contacts
+wait 1
+press Add These People
+wait 3
+press Your Mail
+wait 1
+type label:Customers
+wait 1
+shot 04-people-from-mail-typed
+press Add These People
+wait 3
+shot 05-people
+say 05-people
+press Write the Message
+wait 2
+type What is missing from our autumn roadmap?
+wait 1
+shot 06-the-message
+say 06-the-message
+press Close
+wait 3
+shot 07-page-not-sent
+say 07-page-not-sent
+press Go On with This Campaign
+wait 3
+shot 08-taken-up-again
+say 08-taken-up-again
+quit

@@ -3,20 +3,29 @@ import Foundation
 /// A campaign's follow-up (ADR 0027 lines 1, 2, 4 and 5; spec §14.17): to
 /// the people with no answer yet, reviewed before anyone is queued. The
 /// review has three parts, in order: the text, five whole drafts, then
-/// each person's part with the queueing at its foot.
+/// each person's part with the queueing at its foot. A campaign's first
+/// message (step C8) is reviewed the same way, after its people are
+/// gathered.
 enum CampaignFollowUpStage: Int, CaseIterable {
-    case text, drafts, parts
+    case people, text, drafts, parts
 
     var title: String {
         switch self {
+        case .people: "The people"
         case .text: "The text"
         case .drafts: "Whole drafts"
         case .parts: "Each person's part"
         }
     }
 
+    /// The parts of this review: a first message begins with its people.
+    static func stages(for followUp: CampaignFollowUp) -> [CampaignFollowUpStage] {
+        followUp.isFirst ? allCases : [.text, .drafts, .parts]
+    }
+
     /// Where a review is taken up: at the first part still to do.
     static func start(for followUp: CampaignFollowUp) -> CampaignFollowUpStage {
+        if followUp.isFirst, followUp.people.isEmpty { return .people }
         if !followUp.approved { return .text }
         return followUp.read < followUp.mustRead ? .drafts : .parts
     }
@@ -35,10 +44,23 @@ extension CampaignFollowUp {
 
     var ordinal: String { step == 1 ? "First" : "Second" }
 
-    /// "Follow up with 5 people".
+    /// The campaign's first message: a new conversation with each person.
+    var isFirst: Bool { step == 0 }
+
+    /// "Follow up with 5 people"; "Write to 7 people" for a first message.
     var title: String {
         let n = going.count
+        if isFirst {
+            return n == 0 ? "Who is it for?" : n == 1 ? "Write to 1 person" : "Write to \(n.formatted()) people"
+        }
         return n == 1 ? "Follow up with 1 person" : "Follow up with \(n.formatted()) people"
+    }
+
+    /// Under the title: what this is and when it goes.
+    var explanation: String {
+        isFirst
+            ? "The campaign's first message: a new conversation with each person. Nothing is sent until you have approved the text, read \(mustRead < 5 ? "each whole draft" : "five whole drafts") and looked over each person's part."
+            : "\(ordinal) follow-up, of at most two. It goes as a reply on your message to each person, and only to those who still have not answered when it is sent."
     }
 }
 
@@ -57,7 +79,7 @@ extension CampaignsStore {
 
     /// How the latest queued follow-up stands, each count with what it is.
     nonisolated static func followUpProgress(_ p: CampaignFollowUpProgress) -> String {
-        let which = "\(p.step == 1 ? "First" : "Second") follow-up: "
+        let which = p.step == 0 ? "First message: " : "\(p.step == 1 ? "First" : "Second") follow-up: "
         var parts: [String] = []
         if p.sent > 0 { parts.append("\(p.sent.formatted()) sent") }
         if p.waiting > 0 { parts.append("\(p.waiting.formatted()) queued" + (p.sent == 0 ? ", none sent yet" : "")) }
@@ -84,16 +106,25 @@ extension AppModel {
     var campaignFollowUpUnavailable: String? {
         guard isCampaign, let page = campaigns.page else { return "Open a campaign first" }
         if !page.campaign.running { return "This campaign has ended" }
+        if page.starting { return "This campaign's first message has not gone to everyone yet: go on with it from its page" }
         if page.followUpOpen || page.followUpDue != nil { return nil }
         return "Nobody is due a follow-up: it waits five days without an answer, and there are at most two"
+    }
+
+    /// Why no review can be opened on this campaign now (its first
+    /// message's or a follow-up's); nil when one can.
+    var campaignReviewUnavailable: String? {
+        guard let page = campaigns.page, isCampaign else { return "Open a campaign first" }
+        return page.campaign.running && page.starting ? nil : campaignFollowUpUnavailable
     }
 
     /// Start reviewing the follow-up that is due, or go on with the one
     /// under review. Nobody is queued or written to.
     func beginCampaignFollowUp() async {
-        guard campaignFollowUpUnavailable == nil, let core, let id = campaigns.page?.campaign.id else { return }
+        guard campaignReviewUnavailable == nil, let core, let id = campaigns.page?.campaign.id else { return }
         do {
             campaigns.followUpNote = nil
+            campaigns.added = nil
             campaigns.followUp = try await core.campaignFollowUpBegin(id)
         } catch {
             campaigns.followUpNote = error.message
@@ -121,6 +152,7 @@ extension AppModel {
     /// is complete, and says what is missing.
     func queueCampaignFollowUp() async -> String? {
         guard let core, let id = campaigns.followUp?.id else { return nil }
+        let first = campaigns.followUp?.isFirst == true
         do {
             let done = try await core.campaignFollowUpQueue(id)
             campaigns.followUp = nil
@@ -129,10 +161,13 @@ extension AppModel {
             // Paced sends are not held for Undo Send; Undo stops what has
             // not gone (ADR 0006 line 6). Queueing again needs a new review.
             if done.queued > 0, let accountID = openAccountID {
-                undo.record(accountID: accountID, actionName: "Queue Follow-Up", noticeText: "Queued", showNotice: false,
+                undo.record(accountID: accountID, actionName: first ? "Queue Campaign" : "Queue Follow-Up",
+                            noticeText: "Queued", showNotice: false,
                             undo: { [weak self] in await self?.stopCampaignQueue() },
                             redo: { [weak self] in
-                                self?.campaigns.followUpNote = "A stopped follow-up is reviewed again before it is queued."
+                                self?.campaigns.followUpNote = first
+                                    ? "A stopped campaign is reviewed again before it is queued."
+                                    : "A stopped follow-up is reviewed again before it is queued."
                             })
             }
             await runCampaignQueue()
@@ -142,19 +177,29 @@ extension AppModel {
         }
     }
 
-    /// Drop the follow-up under review. Nobody was queued.
+    /// Drop the follow-up under review. Nobody was queued. A first
+    /// message nobody was sent takes its campaign with it, and the column
+    /// goes back to the Inbox.
     func discardCampaignFollowUp() async {
-        guard let core, let id = campaigns.followUp?.id else { return }
-        try? await core.campaignFollowUpDiscard(id)
+        guard let core, let followUp = campaigns.followUp else { return }
+        try? await core.campaignFollowUpDiscard(followUp.id)
         campaigns.followUp = nil
-        await campaignsChanged()
+        campaigns.added = nil
+        await campaigns.load()
+        if !campaigns.list.contains(where: { $0.id == followUp.campaignId }) {
+            campaigns.closePage()
+            chooseMailbox("INBOX")
+        } else {
+            await campaignsChanged()
+        }
     }
 
-    /// For pictures of the review (`-KalutaSnapshotFollowUp text|drafts|parts`,
-    /// the demo only): open it at that part.
+    /// For pictures of the review (`-KalutaSnapshotFollowUp people|text|drafts|parts`,
+    /// the demo only): open it at that part. `people` is a first message's.
     func snapshotCampaignFollowUp(stage: String) async {
+        campaigns.openAt = stage == "people" ? .people : nil
         await beginCampaignFollowUp()
-        guard stage != "text" else { return }
+        guard stage != "text", stage != "people" else { return }
         await changeCampaignFollowUp { core, id throws(CoreClientError) in try await core.campaignFollowUpApprove(id) }
         guard stage == "parts", let people = campaigns.followUp?.going else { return }
         for person in people.prefix(Int(campaigns.followUp?.mustRead ?? 0)) {
@@ -166,7 +211,9 @@ extension AppModel {
 
     /// Close the review: it is kept, and gone on with from the page.
     func closeCampaignFollowUp() {
+        campaigns.openAt = nil
         campaigns.followUp = nil
+        campaigns.added = nil
         Task { await campaignsChanged() }
     }
 }

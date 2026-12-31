@@ -92,6 +92,9 @@ struct MainWindow: View {
         .sheet(item: Bindable(model.campaigns).naming) { naming in
             CampaignNameSheet(naming: naming)
         }
+        .sheet(isPresented: Bindable(model.campaigns).starting) {
+            CampaignNewSheet()
+        }
         .sheet(item: Binding(get: { model.bulkTasks }, set: { if $0 == nil { model.closeBulkTasks() } })) { draft in
             BulkTaskSheet(draft: draft)
         }

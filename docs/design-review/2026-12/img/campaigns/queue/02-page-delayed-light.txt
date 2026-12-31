@@ -17,6 +17,7 @@ Application | Kaluta
                   Button | Agents | 1
                     Heading | Campaigns
                   StaticText | Design partners | 4
+                  StaticText | Spring workshop
                     Heading | Demo Mailbox
                   StaticText | Important | 23
                   StaticText | Drafts
@@ -44,7 +45,7 @@ Application | Kaluta
           Button | Answer 4 Replies
           StaticText | Queued for 5 people. They are not held for Undo Send: Undo (⌘Z) stops those not yet sent.
           StaticText | First follow-up: 5 queued, none sent yet
-          StaticText | Delayed: 1 of 1 sent in the last day, which is the cap. Resumes at 7:59 PM.
+          StaticText | Delayed: 1 of 1 sent in the last day, which is the cap. Resumes at 8:44 PM.
           Button | Stop the 5 Not Yet Sent
           StaticText | Your writing guide is ready: 3 decisions wait in Teach Kaluta
           Button | Close

@@ -1,0 +1,87 @@
+Application | Kaluta
+  Window | Today – Primary · 99 unread
+            Outline | Sidebar
+                    Heading | Favorites
+                  Button | Today
+                  StaticText | Inbox | 99
+                  StaticText | Starred | 7
+                  StaticText | Sent
+                  StaticText | Tasks | 3
+                  StaticText | Writing Guide | 3
+                  Unknown | New
+                  StaticText | Facts | 2
+                  Unknown | New
+                  StaticText | Contacts | 4
+                  StaticText | What Kaluta Knows
+                  Button | Teach Kaluta | 5
+                  Button | Agents | 1
+                    Heading | Campaigns
+                  StaticText | Design partners | 4
+                  StaticText | Spring workshop
+                    Heading | Demo Mailbox
+                  StaticText | Important | 23
+                  StaticText | Drafts
+                  StaticText | Spam
+                  StaticText | Trash
+                  StaticText | Archive
+                  Heading | Customers | 27
+                  StaticText | Hiring | 5
+                  Heading | Marked Important | 20
+                  StaticText | Newsletters | 11
+                  Heading | Projects | 16
+                  StaticText | Receipts | 9
+                  StaticText | Task | 3
+                  StaticText | Travel | 11
+                  StaticText | Waiting
+                    Heading | Routines
+                  Button | Sort important mail, Sorted 12 threads · 28 seconds ago
+                  Button | Manage Routines…
+            Button | Wednesday, December 30 at 6:01 PM, About 34 minutes of mail today., Start with what's new: answer what takes 30 seconds, make tasks of the rest.
+            Button | Next: Triage what's new. 9 new conversations. From Taylor Chen, Avery Kim, Sam Rivera, Jordan Park and 3 others you know · 2 from others. Worth a look: Taylor Chen, Interview feedback for the designer role, answers you · asks you something · to you alone. Worth a look: Rowan Nguyen, Re: Slides for the workshop, answers you · to you alone. Worth a look: Sam Rivera, Board prep — Thursday at 2?, asks you something · to you alone
+              Button | Replies. 7 waiting on your answer
+              Button | Tasks. 3 for today · 2 later this week
+              Button | Waiting on others. 19 with no answer
+              Button | Weekly reading. 3 due today
+              Button | Follow-ups. 1 meeting to follow up
+            StaticText | Nothing done yet today.
+            StaticText | Return starts · 1–5 and 8 chooses
+            Link | Open Mail
+            Heading | This week, The last seven days, against the seven before
+            Group | Tidy the Inbox
+              StaticText | Tidy the Inbox
+              Link | Open Clean Up…
+              StaticText | 910 messages in the Inbox. Mail like this is seldom answered; archive a group whole and ⌘Z brings it back.
+              StaticText | Older than three months
+              StaticText | Before September 2026
+              StaticText | 501
+              Button | Archive Older than three months, 501 messages
+              StaticText | Promotions
+              StaticText | From 3 senders
+              StaticText | 75
+              Button | Archive Promotions, 75 messages
+              StaticText | Weekly Digest
+              StaticText | digest@example.org
+              StaticText | 55
+              Button | Archive Weekly Digest, 55 messages
+              StaticText | Careers
+              StaticText | careers@example.com
+              StaticText | 46
+              Button | Archive Careers, 46 messages
+              StaticText | Billing
+              StaticText | billing@example.net
+              StaticText | 40
+              Button | Archive Billing, 40 messages
+          MenuButton | Choose the agent | Sparkle
+          TextField | Ask Kaluta
+          Button | Send
+        MenuButton | Account: me@example.com. Switch account
+      Button | Hide Sidebar
+        MenuButton | Feedback
+          Button | Search
+        StaticText | New Campaign
+        StaticText | One ask to many people, sent as you, a conversation with each. Next you choose the people and write the message. Nothing is sent until you have reviewed it.
+        TextField | Autumn roadmap
+        TextField | Fifteen customers read the roadmap and say what is missing
+        TextField | 15
+        Button | Cancel
+        Button | Choose the People

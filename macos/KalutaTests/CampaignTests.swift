@@ -48,7 +48,7 @@ struct CampaignTests {
             person("a@example.com", "to_answer"), person("b@example.com", "to_answer"),
             person("c@example.com", "no_answer"), person("d@example.com", "bounced"),
             person("e@example.com", "agreed"), person("f@example.com", "left_out"),
-        ], followUpDue: nil, followUpOpen: false, followUp: nil)
+        ], followUpDue: nil, followUpOpen: false, starting: false, followUp: nil)
         let sections = CampaignsStore.sections(page)
         #expect(sections.map(\.state) == ["to_answer", "no_answer", "bounced", "agreed", "left_out"])
         #expect(sections.map(\.people.count) == [2, 1, 1, 1, 1], "each person in one state")
@@ -95,7 +95,7 @@ struct CampaignTests {
     // MARK: The follow-up (step C6)
 
     private func followUp(approved: Bool = false, read: Int = 0, partsShown: Bool = false, leftOut: Int = 0,
-                          people: Int = 7) -> CampaignFollowUp {
+                          people: Int = 7, step: UInt32 = 1) -> CampaignFollowUp {
         let all = (0 ..< people).map { i in
             CampaignFollowUpPerson(email: "p\(i)@example.com", name: "Person \(i)", namePart: "Person", line: "",
                                    ownText: false, text: "Hello Person,", subject: "An ask", read: i < read,
@@ -105,7 +105,8 @@ struct CampaignTests {
         let must = min(going, 5)
         let missing: String? = !approved ? "Approve the text first" : read < must ? "Read \(must - read) more whole drafts"
             : partsShown ? nil : "Look over each person's part"
-        return CampaignFollowUp(id: 3, campaignId: 1, step: 1, text: "Hello {name},", approved: approved,
+        return CampaignFollowUp(id: 3, campaignId: 1, step: step, subject: step == 0 ? "An ask" : "",
+                                text: "Hello {name},", approved: approved,
                                 partsShown: partsShown, queued: false, mustRead: UInt32(must), read: UInt32(read),
                                 missing: missing, people: all)
     }
@@ -126,6 +127,48 @@ struct CampaignTests {
         #expect(few.going.count == 3 && few.mustRead == 3 && few.nextToRead?.email == "p1@example.com")
         #expect(few.title == "Follow up with 3 people" && followUp(leftOut: 6).title == "Follow up with 1 person")
         #expect(part.ordinal == "First")
+    }
+
+    // MARK: Starting a campaign (step C8)
+
+    @Test func aFirstMessageBeginsWithItsPeopleAndIsReviewedAsAFollowUpIs() {
+        // Nobody yet: the people come first. With people, the text; then as a follow-up.
+        let empty = followUp(people: 0, step: 0)
+        #expect(empty.isFirst && CampaignFollowUpStage.start(for: empty) == .people)
+        #expect(empty.title == "Who is it for?")
+        #expect(CampaignFollowUpStage.start(for: followUp(step: 0)) == .text)
+        #expect(CampaignFollowUpStage.start(for: followUp(approved: true, read: 2, step: 0)) == .drafts)
+        #expect(CampaignFollowUpStage.start(for: followUp(approved: true, read: 5, step: 0)) == .parts)
+        // Its review has the people as a part; a follow-up's does not.
+        #expect(CampaignFollowUpStage.stages(for: empty) == [.people, .text, .drafts, .parts])
+        #expect(CampaignFollowUpStage.stages(for: followUp()) == [.text, .drafts, .parts])
+        #expect(followUp(step: 0).title == "Write to 7 people" && followUp(leftOut: 6, step: 0).title == "Write to 1 person")
+        // What must be read is said as it is: five of many, each of a few.
+        #expect(followUp(step: 0).explanation.contains("read five whole drafts"))
+        #expect(followUp(leftOut: 4, step: 0).explanation.contains("read each whole draft"))
+        #expect(!followUp().isFirst && followUp().explanation.hasPrefix("First follow-up"))
+    }
+
+    @Test func thePageOfACampaignNotSentSaysSoAndAddingPeopleSaysWhatItDid() {
+        #expect(CampaignsStore.startTitle(waiting: 0) == "Choose the People…")
+        #expect(CampaignsStore.startTitle(waiting: 7) == "Go On with This Campaign…")
+        #expect(CampaignsStore.startReason(waiting: 0, sent: 0) == "Nobody is in this campaign yet.")
+        #expect(CampaignsStore.startReason(waiting: 7, sent: 0)
+            == "Not sent yet: 7 people wait for your review of the message. Nobody has been written to.")
+        #expect(CampaignsStore.startReason(waiting: 1, sent: 3)
+            == "Stopped part-way: 1 person has not been written to. The message is reviewed again before it goes on.")
+
+        let message = followUp(step: 0)
+        let out = [CampaignLeftOut(entry: "not an address", why: "Not an address")]
+        #expect(CampaignsStore.addedLine(CampaignPeopleAdded(message: message, added: 2, leftOut: out))
+            == "Added 2 people. 1 was left out:")
+        #expect(CampaignsStore.addedLine(CampaignPeopleAdded(message: message, added: 1, leftOut: [])) == "Added 1 person.")
+        #expect(CampaignsStore.addedLine(CampaignPeopleAdded(message: message, added: 0, leftOut: out + out))
+            == "Nobody was added. 2 were left out:")
+        // Each place people come from says how to use it; none offers to find anyone.
+        for source in [CampaignPeopleSource.list, .mail, .contacts] {
+            #expect(!CampaignsStore.sourceHint(source).isEmpty)
+        }
     }
 
     @Test func thePageSaysWhoIsDueAndHowTheLastFollowUpWent() {

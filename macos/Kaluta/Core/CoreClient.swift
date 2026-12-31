@@ -952,6 +952,29 @@ final class CoreClient: Sendable {
         try await call { try await core.campaignReply(threadId: threadID) }
     }
 
+    /// Begin a campaign: its name and aim, nobody in it yet, and a first
+    /// message to write and review. Sends nothing.
+    func campaignStart(name: String, aim: String, aimCount: UInt32?) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignStart(name: name, aim: aim, aimCount: aimCount) }
+    }
+
+    /// Add people to a campaign whose first message is under review: from
+    /// a list, a search of the user's mail, or their contacts.
+    func campaignStartAdd(_ id: Int64, source: CampaignPeopleSource,
+                          text: String) async throws(CoreClientError) -> CampaignPeopleAdded {
+        try await call { try await core.campaignStartAdd(id: id, source: source, text: text) }
+    }
+
+    /// Take someone out of a campaign that has not written to them.
+    func campaignStartRemove(_ id: Int64, email: String) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignStartRemove(id: id, email: email) }
+    }
+
+    /// Change a first message's subject: it is approved and read again.
+    func campaignFollowUpSetSubject(_ id: Int64, subject: String) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpSetSubject(id: id, subject: subject) }
+    }
+
     /// Start reviewing the follow-up a campaign is due, or go on with the
     /// one under review. Queues nobody and sends nothing.
     func campaignFollowUpBegin(_ id: Int64) async throws(CoreClientError) -> CampaignFollowUp {
@@ -2514,6 +2537,9 @@ typealias CampaignFollowUpPerson = KalutaCore.CampaignFollowUpPerson
 typealias CampaignFollowUpDue = KalutaCore.CampaignFollowUpDue
 typealias CampaignFollowUpProgress = KalutaCore.CampaignFollowUpProgress
 typealias CampaignFollowUpQueued = KalutaCore.CampaignFollowUpQueued
+typealias CampaignPeopleSource = KalutaCore.CampaignPeopleSource
+typealias CampaignPeopleAdded = KalutaCore.CampaignPeopleAdded
+typealias CampaignLeftOut = KalutaCore.CampaignLeftOut
 typealias CampaignQueueSettings = KalutaCore.CampaignQueueSettings
 typealias CampaignQueueStatus = KalutaCore.CampaignQueueStatus
 typealias CampaignQueueTick = KalutaCore.CampaignQueueTick

@@ -17,6 +17,7 @@ Application | Kaluta
                   Button | Agents | 1
                     Heading | Campaigns
                   StaticText | Design partners | 4
+                  StaticText | Spring workshop
                     Heading | Demo Mailbox
                   StaticText | Important | 23
                   StaticText | Drafts

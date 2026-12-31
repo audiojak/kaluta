@@ -11,7 +11,7 @@ steps were merged.
 | C5 The round, as a workflow | `oagc-kscm.5` | built 2026-12-30 |
 | C6 The follow-up, with its review | `oagc-kscm.6` | not started |
 | C7 The queue: one cap, the send window, delayed, resume | `oagc-kscm.7` | built 2026-12-30; the cap is 50 a day (maintainer, 2026-12-30) |
-| C8 Starting a campaign | `oagc-kscm.8` | not started |
+| C8 Starting a campaign | `oagc-kscm.8` | built 2026-12-30 |
 | C9 Campaign cards on Today | `oagc-kscm.9` | not started |
 
 ## C4 (2026-12-30)
@@ -317,3 +317,71 @@ a walk. Its lines use the page's existing roles and no new colour.
   starting one in Kaluta is C8.
 - No progress bar or finish time on the page, only the line in words.
 - The pace and the window's hours are not settings.
+
+## C8 (2026-12-30)
+
+`oagc-kscm.8`: starting a campaign in Kaluta. Migration
+`0055_campaign_start.sql` (a follow-up row may be step 0 and has a
+subject; a member keeps the sent message's own id and whether its
+conversation is labelled).
+
+### Decisions
+
+- **The first message is step 0 of the follow-up machinery.** The
+  review (text, five drafts, each part), the queue, the cap, stop, undo
+  and the page's progress line are C6's and C7's, not a second copy. A
+  started campaign is an ordinary running campaign whose people are
+  *Not sent* until the queue writes to them.
+- **Five steps in one sheet:** the aim (asked when the campaign is
+  made, shown as done), the people, the text, whole drafts, each
+  person's part. The design review's fifth step, "send the rest", is
+  the last part's button with the pacing in words above it.
+- **People come from the user:** a pasted list, a search of their mail,
+  their contacts. Nothing looks an address up. Those not added are
+  listed with why; someone who asked to stop is never added, and is
+  kept on the page as left out so the reason can be seen.
+- **Kind `new` only.** Each person gets a new conversation to them
+  alone. A campaign that begins as replies on conversations already
+  under way is left: adopting one already sent covers the common case.
+- **The check before a first send** is that this campaign has not
+  written to the person (its record, then the Sent mail by the message's
+  own id) and that they have not asked to stop or been set aside.
+  Having answered cannot apply before anything is sent.
+- **The label is made at queueing and applied later.** A new
+  conversation has no id at the mail service until it is sent and seen
+  again, so the member keeps the message's own id; the next refresh
+  finds the service's copy by it and the label goes on then
+  (`campaign_label_pending`, on each queue turn and page load).
+- **What is written is kept** when the sheet is closed or the user goes
+  back to the people; only *Approve the Text* marks it approved.
+- **One thing leads on the page:** on a campaign not sent yet, *Go On
+  with This Campaign…* is the prominent button and the round's is plain.
+- The stop command is now *Stop the Campaign Mail Not Yet Sent* (it
+  stops first messages too).
+- Demo: "Spring workshop", begun six days ago, seven people not sent
+  (one with no name known), one left out who asked to stop, its message
+  written.
+
+### Checks
+
+- Store and core tests, among them a campaign started end to end
+  against the fakes with nothing sent before its review, and the list
+  reader on mixed lines.
+- Walk `20-campaign-start` (New Campaign from the palette; people from
+  a list, the contacts and the mail; the subject; closed and taken up
+  again with the subject kept) and `21-campaign-first-message` (the
+  demo's campaign: text approved, five drafts read, Queue off until the
+  last person is scrolled to, one left out, queued, the first sent),
+  run on the build Mac; pictures in `img/campaigns/start/` and
+  `img/campaigns/first-message/`, read. Light only: walks have no dark.
+- Found by the pictures and fixed: adding the first person moved the
+  sheet on to the text; the subject field did not take the keys; what
+  was typed was lost on Close; people not yet written to showed a line
+  of old mail as if said in the campaign; the scroller covered *Leave
+  out*.
+
+### Left
+
+- Reply-kind campaigns started in Kaluta; adding people once the first
+  message has gone; entrances from the sidebar and Ask Kaluta; renaming,
+  ending and removing a campaign.

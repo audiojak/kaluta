@@ -10,19 +10,24 @@ struct CampaignFollowUpSheet: View {
     @State private var error: String?
     @State private var confirmingDiscard = false
 
-    private var shown: CampaignFollowUpStage { stage ?? CampaignFollowUpStage.start(for: followUp) }
+    private var shown: CampaignFollowUpStage {
+        stage ?? model.campaigns.openAt ?? CampaignFollowUpStage.start(for: followUp)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(followUp.title).font(TypeRole.title)
-                Text("\(followUp.ordinal) follow-up, of at most two. It goes as a reply on your message to each person, and only to those who still have not answered when it is sent.")
+                Text(followUp.explanation)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             steps
             switch shown {
-            case .text: CampaignFollowUpText(followUp: followUp, error: $error) { stage = nil }
+            // It stays at the people while they are added: the first one
+            // added would otherwise move the review on to the text.
+            case .people: CampaignStartPeople(followUp: followUp, error: $error, stay: { stage = .people }) { stage = .text }
+            case .text: CampaignFollowUpText(followUp: followUp, error: $error, go: { stage = $0 }) { stage = nil }
             case .drafts: CampaignFollowUpDrafts(followUp: followUp, error: $error) { stage = $0 }
             case .parts: CampaignFollowUpParts(followUp: followUp, error: $error) { stage = $0 }
             }
@@ -30,8 +35,9 @@ struct CampaignFollowUpSheet: View {
                 Label(error, systemImage: "exclamationmark.triangle").font(TypeRole.meta).foregroundStyle(Tone.failure)
             }
             HStack(spacing: Space.m) {
-                Button("Discard This Follow-Up…") { confirmingDiscard = true }
-                    .hoverHelp("Drop this follow-up and its review. Nobody has been written to")
+                Button(followUp.isFirst ? "Discard…" : "Discard This Follow-Up…") { confirmingDiscard = true }
+                    .hoverHelp(followUp.isFirst ? "Drop this message and its review. A campaign nobody was sent goes with it"
+                        : "Drop this follow-up and its review. Nobody has been written to")
                 Spacer(minLength: 0)
                 CancelButton(title: "Close", help: "Close and keep the review as it stands (Esc)") {
                     model.closeCampaignFollowUp()
@@ -40,33 +46,44 @@ struct CampaignFollowUpSheet: View {
         }
         .padding(Space.xxxl)
         .frame(width: CampaignFollowUpMetrics.width)
-        .confirmationDialog("Discard this follow-up?", isPresented: $confirmingDiscard) {
+        .confirmationDialog(followUp.isFirst ? "Discard this message?" : "Discard this follow-up?",
+                            isPresented: $confirmingDiscard) {
             Button("Discard", role: .destructive) { // no-help: confirmation dialog button
                 Task { await model.discardCampaignFollowUp() }
             }
         } message: {
-            Text("Its text and what you read are dropped. Nobody has been written to.")
+            Text(followUp.isFirst
+                ? "Its text and what you read are dropped. If nobody has been written to, the campaign and its people go with it; otherwise those not yet written to are left out."
+                : "Its text and what you read are dropped. Nobody has been written to.")
         }
     }
 
-    /// Where the review stands: its three parts, the one shown in ink.
+    /// Where the review stands: its parts, the one shown in ink. A first
+    /// message's begin with the aim, given when the campaign was made.
     private var steps: some View {
-        HStack(spacing: Space.l) {
-            ForEach(CampaignFollowUpStage.allCases, id: \.self) { step in
-                HStack(spacing: Space.xs) {
-                    Image(systemName: done(step) ? "checkmark.circle.fill" : "\(step.rawValue + 1).circle")
-                        .foregroundStyle(.secondary)
-                    Text(step.title).foregroundStyle(step == shown ? .primary : .secondary)
-                }
-                .font(TypeRole.meta)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(step.title), \(done(step) ? "done" : step == shown ? "now" : "to do")")
+        let stages = CampaignFollowUpStage.stages(for: followUp)
+        return HStack(spacing: Space.l) {
+            if followUp.isFirst { mark("The aim", number: 1, done: true, now: false) }
+            ForEach(Array(stages.enumerated()), id: \.element) { index, step in
+                mark(step.title, number: index + (followUp.isFirst ? 2 : 1), done: done(step), now: step == shown)
             }
         }
     }
 
+    private func mark(_ title: String, number: Int, done: Bool, now: Bool) -> some View {
+        HStack(spacing: Space.xs) {
+            Image(systemName: done ? "checkmark.circle.fill" : "\(number).circle")
+                .foregroundStyle(.secondary)
+            Text(title).foregroundStyle(now ? .primary : .secondary).lineLimit(1)
+        }
+        .font(TypeRole.meta)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title), \(done ? "done" : now ? "now" : "to do")")
+    }
+
     private func done(_ step: CampaignFollowUpStage) -> Bool {
         switch step {
+        case .people: !followUp.going.isEmpty
         case .text: followUp.approved
         case .drafts: followUp.approved && followUp.read >= followUp.mustRead
         case .parts: followUp.missing == nil
@@ -103,33 +120,73 @@ private struct CampaignFollowUpText: View {
     @Environment(AppModel.self) private var model
     let followUp: CampaignFollowUp
     @Binding var error: String?
+    let go: (CampaignFollowUpStage?) -> Void
     let approved: () -> Void
+    @State private var subject = ""
     @State private var text = ""
     @State private var busy = false
+    @FocusState private var subjectFocused: Bool
+    /// What the core holds, so that leaving keeps only what changed.
+    @State private var kept = (subject: "", text: "")
+
+    private var lacking: Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || (followUp.isFirst && subject.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            FollowUpEditor(text: $text, label: "The follow-up's text")
-            Text("{name} becomes each person's first name. Where Kaluta does not know a name, the greeting goes without one.")
+            if followUp.isFirst {
+                TextField("Subject", text: $subject)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($subjectFocused)
+                    .hoverHelp("The subject everyone gets. Each person's conversation starts under it")
+            }
+            FollowUpEditor(text: $text, label: followUp.isFirst ? "The message's text" : "The follow-up's text")
+            Text("{name} becomes each person's first name. Where Kaluta does not know a name, the greeting goes without one."
+                + (followUp.isFirst ? " Nothing is added to what you write: no tracking, and links stay as you wrote them." : ""))
                 .font(TypeRole.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack {
+            HStack(spacing: Space.m) {
+                if followUp.isFirst {
+                    Button("Change the People") { go(.people) }
+                        .hoverHelp("Go back to who this campaign is for, to add or take out people. What you have written is kept")
+                }
                 Spacer(minLength: 0)
                 Button("Approve the Text") { Task { await approve() } }
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
-                    .disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(busy || lacking)
                     .hoverHelp("Use this text for everyone, then read whole drafts (⌘Return)")
             }
         }
-        .onAppear { text = followUp.text }
+        .onAppear {
+            text = followUp.text
+            subject = followUp.subject
+            kept = (followUp.subject, followUp.text)
+            // A message with no subject yet starts there (after the field exists).
+            if followUp.isFirst, followUp.subject.isEmpty {
+                DispatchQueue.main.async { subjectFocused = true }
+            }
+        }
+        // Closed or gone back from part-way: what was written is not lost.
+        .onDisappear {
+            let (id, first, subject, text, kept) = (followUp.id, followUp.isFirst, subject, text, kept)
+            Task {
+                await model.keepCampaignText(id, subject: first && subject != kept.subject ? subject : nil,
+                                             text: text != kept.text ? text : nil)
+            }
+        }
     }
 
     private func approve() async {
         busy = true
         defer { busy = false }
-        let text = text
+        let (text, subject, first, held) = (text, subject, followUp.isFirst, kept)
+        // Whatever happens next, these are what the core was last given.
+        kept = (first ? subject : held.subject, text)
         error = await model.changeCampaignFollowUp { core, id throws(CoreClientError) in
-            if text != followUp.text { _ = try await core.campaignFollowUpSetText(id, text: text) }
+            if first, subject != held.subject { _ = try await core.campaignFollowUpSetSubject(id, subject: subject) }
+            if text != held.text { _ = try await core.campaignFollowUpSetText(id, text: text) }
             return try await core.campaignFollowUpApprove(id)
         }
         if error == nil { approved() }
@@ -158,7 +215,8 @@ private struct CampaignFollowUpDrafts: View {
                             Text(person.email).font(TypeRole.caption).foregroundStyle(.secondary)
                         }
                     }
-                    Text(person.subject.isEmpty ? "A reply on your message to them" : "Re: \(person.subject)")
+                    Text(followUp.isFirst ? person.subject
+                        : person.subject.isEmpty ? "A reply on your message to them" : "Re: \(person.subject)")
                         .font(TypeRole.meta).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .accessibilityElement(children: .combine)
@@ -205,7 +263,7 @@ private struct CampaignFollowUpParts: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.m) {
                     ForEach(followUp.people, id: \.email) { person in
-                        CampaignFollowUpPartRow(person: person, error: $error)
+                        CampaignFollowUpPartRow(person: person, first: followUp.isFirst, error: $error)
                         InsetRule(inset: 0)
                     }
                     // Coming into view is having passed every part above it.
@@ -214,6 +272,8 @@ private struct CampaignFollowUpParts: View {
                             if visible { shown() }
                         }
                 }
+                // Clear of the scroller where it is always shown.
+                .padding(.trailing, Space.l)
             }
             .frame(height: CampaignFollowUpMetrics.parts)
             foot
@@ -223,7 +283,9 @@ private struct CampaignFollowUpParts: View {
     @ViewBuilder private var foot: some View {
         let going = followUp.going.count
         VStack(alignment: .leading, spacing: Space.m) {
-            Text("Just before each one is sent, Kaluta checks again: anyone who has answered by then, by any route, is left out, and when it cannot check it does not send.")
+            Text(followUp.isFirst
+                ? "Just before each one is sent, Kaluta checks that this campaign has not already written to that person and that they have not asked to be left alone."
+                : "Just before each one is sent, Kaluta checks again: anyone who has answered by then, by any route, is left out, and when it cannot check it does not send.")
                 .font(TypeRole.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             // The pacing in words, and the one honest line about Undo.
             Text(CampaignsStore.pacing(model.campaignQueueSettings)
@@ -270,6 +332,8 @@ private struct CampaignFollowUpParts: View {
 private struct CampaignFollowUpPartRow: View {
     @Environment(AppModel.self) private var model
     let person: CampaignFollowUpPerson
+    /// The campaign's first message: leaving out is from the campaign.
+    let first: Bool
     @Binding var error: String?
     @State private var name = ""
     @State private var line = ""
@@ -292,7 +356,9 @@ private struct CampaignFollowUpPartRow: View {
                     Task { await change(leftOut: out) }
                 }))
                 .toggleStyle(.checkbox)
-                .hoverHelp("Do not send this follow-up to \(person.name). They stay in the campaign")
+                .accessibilityLabel("Leave out \(person.name)")
+                .hoverHelp(first ? "Do not write to \(person.name). They are kept in the campaign as left out"
+                    : "Do not send this follow-up to \(person.name). They stay in the campaign")
             }
             HStack(alignment: .firstTextBaseline, spacing: Space.m) {
                 TextField("No name known", text: $name)

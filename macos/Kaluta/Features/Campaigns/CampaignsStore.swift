@@ -23,6 +23,13 @@ final class CampaignsStore {
     /// The chosen person, by address.
     var selection: String?
     var naming: Naming?
+    /// The part a review opens at, when not the first still to do (pictures).
+    var openAt: CampaignFollowUpStage?
+    /// *New Campaign*: its name and aim are being asked for.
+    var starting = false
+    /// What the last adding of people did, while the first message's
+    /// review is open: how many, and who was left out and why.
+    var added: CampaignPeopleAdded?
     /// The follow-up under review, while its sheet is open.
     var followUp: CampaignFollowUp?
     /// What the last follow-up action did or why it could not, said on the page.
@@ -74,6 +81,8 @@ final class CampaignsStore {
     func reset() {
         list = []
         naming = nil
+        starting = false
+        added = nil
         followUp = nil
         followUpNote = nil
         closePage()

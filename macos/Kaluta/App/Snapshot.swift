@@ -11,7 +11,8 @@ import os
 ///   -KalutaSnapshotDelay <seconds>     wait before capturing (default 3)
 ///   -KalutaSnapshotSelectFirst YES     select the first thread first
 ///   -KalutaSnapshotMailbox <id>        switch mailbox first
-///   -KalutaSnapshotFollowUp <part>     a campaign's follow-up under review: text, drafts or parts
+///   -KalutaSnapshotFollowUp <part>     a campaign's follow-up or first message under review:
+///                                       people (a first message's), text, drafts or parts
 ///   -KalutaSnapshotSelectIndex <n>     select row n instead
 ///   -KalutaSnapshotAppearance dark|light
 ///   -KalutaSnapshotSearch <query>      type a search first

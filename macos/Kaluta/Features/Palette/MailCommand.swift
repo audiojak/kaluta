@@ -93,6 +93,9 @@ extension AppModel {
         // From a search of Sent: the conversations become a campaign (spec §14.17).
         commands.append(MailCommand(id: "make-campaign", title: "Make a Campaign from These…",
                                     unavailable: campaignUnavailable) { self.nameCampaign() })
+        // A campaign started here: its people, its message, the review (step C8).
+        commands.append(MailCommand(id: "campaign-new", title: "New Campaign…",
+                                    unavailable: newCampaignUnavailable) { self.newCampaign() })
         // The campaigns' round (spec §14.17): shown once there is a campaign.
         if !campaigns.list.isEmpty {
             commands.append(MailCommand(id: "campaign-round", title: "Answer Campaign Replies",
@@ -105,7 +108,7 @@ extension AppModel {
                 Task { await self.beginCampaignFollowUp() }
             })
             // Stop what has not gone (ADR 0006 line 6 as amended).
-            commands.append(MailCommand(id: "campaign-stop", title: "Stop the Follow-Up Not Yet Sent",
+            commands.append(MailCommand(id: "campaign-stop", title: "Stop the Campaign Mail Not Yet Sent",
                                         unavailable: campaignStopUnavailable) {
                 Task { await self.stopCampaignQueue() }
             })

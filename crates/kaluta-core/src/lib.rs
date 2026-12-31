@@ -21,6 +21,7 @@ mod attachments;
 mod calendar;
 mod campaign_followups;
 mod campaign_queue;
+mod campaign_start;
 mod campaigns;
 mod cleanup;
 mod cloud_routines;

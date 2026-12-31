@@ -1,5 +1,7 @@
-//! A campaign's follow-ups (ADR 0027 lines 1, 2, 4 and 5; spec §14.17):
-//! at most two steps, to the people with no answer yet. A follow-up is
+//! A campaign's steps (ADR 0027 lines 1, 2, 4 and 5; spec §14.17): the
+//! first message of a campaign started here (step 0, a new conversation
+//! with each person; `campaign_start` gathers its people) and at most two
+//! follow-ups, to the people with no answer yet. A step is
 //! reviewed before anyone is queued (the shared text approved, at least
 //! five whole drafts read, every per-person part shown), and each send is
 //! checked just before it goes: a person who answered by any route is
@@ -22,6 +24,9 @@ pub const MAX_STEPS: i64 = 2;
 pub const MIN_READ: u32 = 5;
 /// Where each person's name goes in the shared text.
 pub const NAME: &str = "{name}";
+/// The text a first message starts from: the greeting, and the rest is
+/// the user's to write.
+pub const FIRST_BODY: &str = "Hello {name},\n\n";
 /// The text a follow-up starts from, for the user to make their own.
 pub const DEFAULT_BODY: &str = "Hello {name},\n\nI am following up on my message below, in case it was missed. \
                                 Would you have a moment to answer?\n\nThank you";
@@ -42,6 +47,9 @@ pub struct FollowUp {
     pub id: i64,
     pub campaign_id: i64,
     pub step: i64,
+    /// The first message's subject; empty for a follow-up, which replies
+    /// under each conversation's own.
+    pub subject: String,
     pub body: String,
     pub approved_at: Option<Millis>,
     pub parts_shown_at: Option<Millis>,
@@ -89,6 +97,8 @@ pub enum Check {
     /// Nothing stands in its way: the message to reply on, whom to, and
     /// the text.
     Send { message_id: MessageId, email: String, name: String, body: String },
+    /// Nothing stands in the first message's way: a new conversation.
+    New { email: String, name: String, subject: String, body: String },
     /// Not sent, and the outcome recorded.
     Skip(&'static str),
     /// The check could not be made: not sent.
@@ -165,8 +175,8 @@ pub fn open(conn: &Connection, campaign_id: i64) -> StoreResult<Option<FollowUp>
 pub fn get(conn: &Connection, id: i64) -> StoreResult<Option<FollowUp>> {
     let Some(mut found) = conn
         .prepare_cached(
-            "SELECT id, campaign_id, step, body, approved_at, parts_shown_at, queued_at FROM campaign_followups
-              WHERE id = ?1",
+            "SELECT id, campaign_id, step, body, approved_at, parts_shown_at, queued_at, subject
+               FROM campaign_followups WHERE id = ?1",
         )?
         .query_row([id], |r| {
             Ok(FollowUp {
@@ -177,6 +187,7 @@ pub fn get(conn: &Connection, id: i64) -> StoreResult<Option<FollowUp>> {
                 approved_at: r.get(4)?,
                 parts_shown_at: r.get(5)?,
                 queued_at: r.get(6)?,
+                subject: r.get(7)?,
                 people: Vec::new(),
             })
         })
@@ -208,7 +219,56 @@ pub fn get(conn: &Connection, id: i64) -> StoreResult<Option<FollowUp>> {
             })
         })?
         .collect::<Result<_, _>>()?;
+    if found.step == 0 {
+        for p in &mut found.people {
+            p.subject.clone_from(&found.subject);
+        }
+    }
     Ok(Some(found))
+}
+
+/// A first message that was stopped before it reached everyone is taken
+/// up again: reviewed afresh, for those it has not been sent to.
+fn reopen_first(tx: &Transaction, campaign_id: i64) -> StoreResult<()> {
+    let first: Option<i64> = tx
+        .prepare_cached(
+            "SELECT f.id FROM campaign_followups f
+              WHERE f.campaign_id = ?1 AND f.step = 0 AND f.queued_at IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM campaign_followup_people p
+                                 WHERE p.followup_id = f.id AND p.left_out = 0 AND p.outcome IS NULL)
+                AND EXISTS (SELECT 1 FROM campaign_members m
+                             WHERE m.campaign_id = f.campaign_id AND m.state = 'not_sent')",
+        )?
+        .query_row([campaign_id], |r| r.get(0))
+        .optional()?;
+    let Some(id) = first else { return Ok(()) };
+    tx.execute(
+        "UPDATE campaign_followups SET approved_at = NULL, parts_shown_at = NULL, queued_at = NULL WHERE id = ?1",
+        [id],
+    )?;
+    tx.execute(
+        "UPDATE campaign_followup_people SET left_out = 0, read_at = NULL
+          WHERE followup_id = ?1 AND outcome IS NULL
+            AND email IN (SELECT email FROM campaign_members WHERE campaign_id = ?2 AND state = 'not_sent')",
+        params![id, campaign_id],
+    )?;
+    Ok(())
+}
+
+/// Whether a campaign's first message still has people to go to and is
+/// not on its way: under review, or stopped part-way.
+pub fn first_open(conn: &Connection, campaign_id: i64) -> StoreResult<bool> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT EXISTS (SELECT 1 FROM campaign_followups f
+                             WHERE f.campaign_id = ?1 AND f.step = 0
+                               AND (f.queued_at IS NULL
+                                    OR (NOT EXISTS (SELECT 1 FROM campaign_followup_people p
+                                                     WHERE p.followup_id = f.id AND p.left_out = 0 AND p.outcome IS NULL)
+                                        AND EXISTS (SELECT 1 FROM campaign_members m
+                                                     WHERE m.campaign_id = f.campaign_id AND m.state = 'not_sent'))))",
+        )?
+        .query_row([campaign_id], |r| r.get(0))?)
 }
 
 /// Start reviewing the follow-up that is due, or go on with the one being
@@ -216,6 +276,7 @@ pub fn get(conn: &Connection, id: i64) -> StoreResult<Option<FollowUp>> {
 /// what is known. `None` when nothing is due. Sends nothing.
 pub fn begin(tx: &Transaction, campaign_id: i64, now: Millis) -> StoreResult<Option<i64>> {
     campaigns::refresh(tx, campaign_id, now)?;
+    reopen_first(tx, campaign_id)?;
     if let Some(open) = open(tx, campaign_id)? {
         return Ok(Some(open.id));
     }
@@ -286,16 +347,39 @@ pub fn set_body(tx: &Transaction, id: i64, body: &str) -> StoreResult<()> {
     Ok(())
 }
 
-/// The shared text is approved as it stands. An empty text is not one.
+/// Change the first message's subject. It is a different message: its
+/// approval and the drafts read are taken back.
+pub fn set_subject(tx: &Transaction, id: i64, subject: &str) -> StoreResult<()> {
+    unqueued(tx, id)?;
+    let changed = tx.execute(
+        "UPDATE campaign_followups SET subject = ?2 WHERE id = ?1 AND step = 0 AND subject <> ?2",
+        params![id, subject.trim()],
+    )?;
+    if changed > 0 {
+        tx.execute("UPDATE campaign_followups SET approved_at = NULL WHERE id = ?1", [id])?;
+        tx.execute("UPDATE campaign_followup_people SET read_at = NULL WHERE followup_id = ?1", [id])?;
+    }
+    Ok(())
+}
+
+/// The shared text is approved as it stands. An empty text is not one,
+/// and a first message needs a subject and more than its greeting.
 pub fn approve(tx: &Transaction, id: i64, now: Millis) -> StoreResult<()> {
     unqueued(tx, id)?;
-    let n = tx.execute(
-        "UPDATE campaign_followups SET approved_at = ?2 WHERE id = ?1 AND TRIM(body) <> ''",
-        params![id, now],
-    )?;
-    if n == 0 {
+    let (step, subject, body): (i64, String, String) = tx
+        .prepare_cached("SELECT step, subject, body FROM campaign_followups WHERE id = ?1")?
+        .query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    if step == 0 {
+        if subject.trim().is_empty() {
+            return Err(StoreError::Invalid("the message needs a subject".into()));
+        }
+        if body.trim().is_empty() || body.trim() == FIRST_BODY.trim() {
+            return Err(StoreError::Invalid("write the message first".into()));
+        }
+    } else if body.trim().is_empty() {
         return Err(StoreError::Invalid("a follow-up needs a text".into()));
     }
+    tx.execute("UPDATE campaign_followups SET approved_at = ?2 WHERE id = ?1", params![id, now])?;
     Ok(())
 }
 
@@ -394,11 +478,28 @@ pub fn queue(tx: &Transaction, id: i64, now: Millis) -> StoreResult<(u32, u32)> 
         return Err(StoreError::Invalid(missing));
     }
     campaigns::refresh(tx, before.campaign_id, now)?;
+    if before.step == 0 {
+        // The message is the campaign's from here on, and those struck
+        // from it are left out of the campaign, with why.
+        tx.execute(
+            "UPDATE campaigns SET subject = ?2, body = ?3, updated_at = ?4 WHERE id = ?1",
+            params![before.campaign_id, before.subject, before.body, now],
+        )?;
+        for p in before.people.iter().filter(|p| p.left_out && p.outcome.is_none()) {
+            tx.execute(
+                "UPDATE campaign_members SET state = 'left_out', by_user = 1, state_at = ?3,
+                        note = 'Left out before it was sent'
+                  WHERE campaign_id = ?1 AND email = ?2 AND state = 'not_sent'",
+                params![before.campaign_id, p.email, now],
+            )?;
+        }
+    }
     let (mut queued, mut answered) = (0, 0);
     for p in before.people.iter().filter(|p| !p.left_out && p.outcome.is_none()) {
         let n = tx.execute(
             "UPDATE campaign_members SET state = 'queued', state_at = ?3
-              WHERE campaign_id = ?1 AND email = ?2 AND state = 'no_answer' AND by_user = 0 AND step < ?4",
+              WHERE campaign_id = ?1 AND email = ?2 AND by_user = 0
+                AND ((state = 'no_answer' AND step < ?4) OR (?4 = 0 AND state = 'not_sent'))",
             params![before.campaign_id, p.email, now, before.step],
         )?;
         if n > 0 {
@@ -434,10 +535,34 @@ fn record(tx: &Transaction, id: i64, email: &str, outcome: &str, now: Millis) ->
     Ok(())
 }
 
-/// Drop a follow-up that is still being reviewed. Nobody was queued.
-pub fn discard(tx: &Transaction, id: i64) -> StoreResult<()> {
+/// Drop a follow-up that is still being reviewed. Nobody was queued. A
+/// first message nobody was sent takes its campaign with it: there is
+/// nothing else to it yet. One that reached some people keeps them, and
+/// those it did not reach are left out.
+pub fn discard(tx: &Transaction, id: i64, now: Millis) -> StoreResult<()> {
     unqueued(tx, id)?;
-    tx.execute("DELETE FROM campaign_followups WHERE id = ?1", [id])?;
+    let (campaign_id, step): (i64, i64) = tx
+        .prepare_cached("SELECT campaign_id, step FROM campaign_followups WHERE id = ?1")?
+        .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    if step != 0 {
+        tx.execute("DELETE FROM campaign_followups WHERE id = ?1", [id])?;
+        return Ok(());
+    }
+    let sent: bool = tx
+        .prepare_cached(
+            "SELECT EXISTS (SELECT 1 FROM campaign_members WHERE campaign_id = ?1 AND sent_at IS NOT NULL)",
+        )?
+        .query_row([campaign_id], |r| r.get(0))?;
+    if !sent {
+        return campaigns::delete(tx, campaign_id);
+    }
+    tx.execute(
+        "UPDATE campaign_members SET state = 'left_out', by_user = 1, state_at = ?2, note = 'Not sent to'
+          WHERE campaign_id = ?1 AND state = 'not_sent'",
+        params![campaign_id, now],
+    )?;
+    tx.execute("UPDATE campaign_followup_people SET left_out = 1 WHERE followup_id = ?1 AND outcome IS NULL", [id])?;
+    tx.execute("UPDATE campaign_followups SET queued_at = ?2 WHERE id = ?1", params![id, now])?;
     Ok(())
 }
 
@@ -500,6 +625,9 @@ pub fn check(tx: &Transaction, id: i64, email: &str, now: Millis) -> StoreResult
         record(tx, id, email, "stopped", now)?;
         return Ok(Check::Skip("stopped"));
     }
+    if f.step == 0 {
+        return check_first(tx, &f, p, now);
+    }
     type Member = (Option<MessageId>, Option<Millis>, i64, Option<Millis>, String, bool);
     let member: Option<Member> = tx
         .prepare_cached(
@@ -536,10 +664,71 @@ pub fn check(tx: &Transaction, id: i64, email: &str, now: Millis) -> StoreResult
     })
 }
 
-/// Someone a follow-up will not reach this time is silent again, not queued.
+/// The check before a first message (ADR 0027 line 2): this campaign has
+/// not already written to the person. They cannot have answered what has
+/// not been sent; asked to stop was checked by the caller.
+fn check_first(tx: &Transaction, f: &FollowUp, p: &Person, now: Millis) -> StoreResult<Check> {
+    type Member = (Option<String>, Option<Millis>, String, bool);
+    let member: Option<Member> = tx
+        .prepare_cached(
+            "SELECT message_id, sent_at, state, by_user FROM campaign_members WHERE campaign_id = ?1 AND email = ?2",
+        )?
+        .query_row(params![f.campaign_id, p.email], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .optional()?;
+    let Some((message_id, sent_at, state, by_user)) = member else {
+        record(tx, f.id, &p.email, "unchecked", now)?;
+        return Ok(Check::Unchecked("they are no longer in this campaign".into()));
+    };
+    if message_id.is_some() || sent_at.is_some() {
+        record(tx, f.id, &p.email, "written", now)?;
+        return Ok(Check::Skip("written"));
+    }
+    // The user gave them a state meanwhile (left out): theirs stands.
+    if by_user || !matches!(state.as_str(), "queued" | "delayed") {
+        record(tx, f.id, &p.email, "stopped", now)?;
+        return Ok(Check::Skip("stopped"));
+    }
+    // Sent holds this campaign's message to them already (a try whose end
+    // was not recorded, or another Mac): it is theirs, and not sent again.
+    if first_in_sent(tx, f.campaign_id, &f.subject, &p.email)?.is_some() {
+        sent(tx, f.id, &p.email, now)?;
+        tx.execute(
+            "UPDATE campaign_followup_people SET outcome = 'written' WHERE followup_id = ?1 AND email = ?2",
+            params![f.id, p.email],
+        )?;
+        return Ok(Check::Skip("written"));
+    }
+    Ok(Check::New {
+        email: p.email.clone(),
+        name: p.name.clone(),
+        subject: f.subject.clone(),
+        body: render(p.body.as_deref().unwrap_or(&f.body), &p.name_part, &p.line),
+    })
+}
+
+/// The campaign's first message to a person as Sent holds it: its id, its
+/// conversation, the id it was sent under, and when.
+type InSent = (String, String, Option<String>, Millis);
+fn first_in_sent(conn: &Connection, campaign_id: i64, subject: &str, email: &str) -> StoreResult<Option<InSent>> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT x.gmail_id, t.gmail_id, x.rfc822_message_id, x.internal_date
+               FROM messages x JOIN threads t ON t.id = x.thread_id
+               JOIN participants p ON p.message_id = x.id AND p.role = 'to' AND p.email = ?3 COLLATE NOCASE
+              WHERE x.is_sent_by_me = 1 AND x.is_draft = 0 AND x.subject = ?2
+                AND x.internal_date >= (SELECT created_at FROM campaigns WHERE id = ?1)
+              ORDER BY x.internal_date DESC, x.id DESC LIMIT 1",
+        )?
+        .query_row(params![campaign_id, subject, email], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .optional()?)
+}
+
+/// Someone a step will not reach this time is as they were before it was
+/// queued: silent, or not yet sent to.
 fn release(tx: &Transaction, campaign_id: i64, email: &str, now: Millis) -> StoreResult<()> {
     tx.execute(
-        "UPDATE campaign_members SET state = 'no_answer', state_at = ?3
+        "UPDATE campaign_members
+            SET state = CASE WHEN sent_at IS NULL THEN 'not_sent' ELSE 'no_answer' END, state_at = ?3
           WHERE campaign_id = ?1 AND email = ?2 AND state IN ('queued', 'delayed')",
         params![campaign_id, email, now],
     )?;
@@ -567,6 +756,27 @@ pub fn sent(tx: &Transaction, id: i64, email: &str, now: Millis) -> StoreResult<
         return Ok(());
     };
     record(tx, id, email, "sent", now)?;
+    if step == 0 {
+        // The conversation it started, as Sent holds it. The mail service
+        // gives the copy another id when it comes back; the id it was sent
+        // under finds it again (`campaigns::refresh`).
+        let subject: String =
+            tx.prepare_cached("SELECT subject FROM campaign_followups WHERE id = ?1")?.query_row([id], |r| r.get(0))?;
+        let found = first_in_sent(tx, campaign_id, &subject, email)?;
+        let (message, thread, rfc, at) = match found {
+            Some((m, t, rfc, at)) => (Some(m), Some(t), rfc, at),
+            None => (None, None, None, now),
+        };
+        tx.execute(
+            "UPDATE campaign_members
+                SET message_id = ?3, thread_id = ?4, rfc822_id = ?5, sent_at = ?6, step = 0, step_at = ?6,
+                    state = 'no_answer', state_at = ?7, labelled = 0
+              WHERE campaign_id = ?1 AND email = ?2",
+            params![campaign_id, email, message, thread, rfc, at, now],
+        )?;
+        tx.execute("UPDATE campaigns SET updated_at = ?2 WHERE id = ?1", params![campaign_id, now])?;
+        return Ok(());
+    }
     tx.execute(
         "UPDATE campaign_members SET step = ?3, step_at = ?4, state = 'no_answer', state_at = ?4
           WHERE campaign_id = ?1 AND email = ?2",
@@ -816,7 +1026,7 @@ mod tests {
         let people = db.read_blocking(move |c| get(c, second)).unwrap().unwrap().people;
         assert_eq!(people.iter().map(|p| p.email.as_str()).collect::<Vec<_>>(), ["fay@example.com"]);
         db.write_blocking(move |tx| {
-            discard(tx, second)?;
+            discard(tx, second, NOW)?;
             tx.execute("UPDATE campaign_members SET step = 2 WHERE email = 'fay@example.com'", [])?;
             Ok(())
         })

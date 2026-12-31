@@ -98,6 +98,9 @@ impl Core {
 
     /// One turn of the queue of the account in scope: at most one message.
     async fn queue_turn(&self, s: CampaignQueueSettings) -> Result<(CampaignQueueStatus, u32), CoreError> {
+        // Conversations the queue started carry the campaign's label once
+        // the mail service knows them.
+        self.campaign_label_pending().await;
         let (status, campaigns, go) = self.queue_look(s).await?;
         if !go {
             return Ok((status, 0));

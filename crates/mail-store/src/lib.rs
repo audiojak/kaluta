@@ -9,6 +9,7 @@ pub mod briefs;
 pub mod calendar;
 pub mod campaign_followups;
 pub mod campaign_queue;
+pub mod campaign_start;
 pub mod campaigns;
 pub mod cleanup;
 pub mod cloud_reports;

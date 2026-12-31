@@ -131,7 +131,8 @@ pub fn set_delayed(tx: &Transaction, delayed: bool, now: Millis) -> StoreResult<
 /// many were stopped.
 pub fn stop(tx: &Transaction, campaign_id: i64, now: Millis) -> StoreResult<u32> {
     tx.execute(
-        "UPDATE campaign_members SET state = 'no_answer', state_at = ?2
+        "UPDATE campaign_members
+            SET state = CASE WHEN sent_at IS NULL THEN 'not_sent' ELSE 'no_answer' END, state_at = ?2
           WHERE campaign_id = ?1 AND state IN ('queued', 'delayed')",
         params![campaign_id, now],
     )?;

@@ -342,13 +342,16 @@ struct MailCommands: Commands {
             // From a search of Sent (spec §14.17): it reads, and sends nothing.
             Button("Make a Campaign from These…") { model.nameCampaign() }
                 .disabled(!mailKey || model.campaignUnavailable != nil)
+            // One ask to many, started here: reviewed before anything is sent.
+            Button("New Campaign…") { model.newCampaign() }
+                .disabled(!mailKey || model.newCampaignUnavailable != nil)
             // The campaigns' round: the day's replies, one at a time.
             Button("Answer Campaign Replies") { Task { await model.beginCampaignRound() } }
                 .disabled(!mailKey || model.campaignRoundUnavailable != nil)
             // To those with no answer yet: reviewed before anyone is written to.
             Button("Follow Up on This Campaign…") { Task { await model.beginCampaignFollowUp() } }
                 .disabled(!mailKey || model.campaignFollowUpUnavailable != nil)
-            Button("Stop the Follow-Up Not Yet Sent") { Task { await model.stopCampaignQueue() } }
+            Button("Stop the Campaign Mail Not Yet Sent") { Task { await model.stopCampaignQueue() } }
                 .disabled(!mailKey || model.campaignStopUnavailable != nil)
             // The page of the person the conversation is with (spec §14.16).
             Button("Show Contact") { model.showContactOfSelection() }

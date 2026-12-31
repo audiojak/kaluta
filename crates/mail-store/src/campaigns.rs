@@ -17,6 +17,7 @@ pub const STATES: [&str; 13] = [
     "no_answer",
     "queued",
     "delayed",
+    "not_sent",
     "away",
     "bounced",
     "answered",
@@ -24,7 +25,6 @@ pub const STATES: [&str; 13] = [
     "declined",
     "asked_to_stop",
     "left_out",
-    "not_sent",
 ];
 
 /// The states only the user gives a person.
@@ -138,8 +138,9 @@ pub fn members(conn: &Connection, id: i64) -> StoreResult<Vec<MemberRow>> {
                 m.step, m.sent_at, m.state_at, m.note, m.owed,
                 COALESCE((SELECT x.snippet FROM messages x
                            WHERE x.is_sent_by_me = 0 AND x.is_draft = 0
+                             AND m.sent_at IS NOT NULL
                              AND x.from_email = m.email COLLATE NOCASE
-                             AND x.internal_date > COALESCE(m.sent_at, 0)
+                             AND x.internal_date > m.sent_at
                            ORDER BY x.internal_date DESC LIMIT 1), '')
            FROM campaign_members m WHERE m.campaign_id = ?1",
     )?;
@@ -260,6 +261,22 @@ pub fn adopt(tx: &Transaction, name: &str, thread_ids: &[String], now: Millis) -
 /// Work out again the state of everyone whose state the user has not
 /// set, from what has followed since. Returns how many changed.
 pub fn refresh(tx: &Transaction, id: i64, now: Millis) -> StoreResult<u32> {
+    // A message Kaluta sent for this campaign is known by the id it was
+    // sent under: the copy that came back from the mail service (under
+    // another id, in a conversation of the service's naming) is the one
+    // to follow.
+    const COPY: &str = "FROM messages x JOIN threads t ON t.id = x.thread_id
+                        WHERE x.rfc822_message_id = campaign_members.rfc822_id
+                        ORDER BY x.gmail_id LIKE 'local-%', x.id DESC LIMIT 1";
+    tx.execute(
+        &format!(
+            "UPDATE campaign_members
+                SET message_id = (SELECT x.gmail_id {COPY}), thread_id = (SELECT t.gmail_id {COPY})
+              WHERE campaign_id = ?1 AND rfc822_id IS NOT NULL
+                AND EXISTS (SELECT 1 FROM messages x WHERE x.rfc822_message_id = campaign_members.rfc822_id)"
+        ),
+        [id],
+    )?;
     let mut q = tx.prepare_cached(
         "SELECT email, message_id, sent_at, state, by_user, handled_at, owed FROM campaign_members
           WHERE campaign_id = ?1 AND message_id IS NOT NULL AND sent_at IS NOT NULL AND state <> 'left_out'",
@@ -464,6 +481,28 @@ pub fn set_state(tx: &Transaction, id: i64, email: &str, state: Option<&str>, no
 /// Whether this person asked not to be written to, in any campaign.
 pub fn asked_to_stop(conn: &Connection, email: &str) -> StoreResult<bool> {
     Ok(conn.prepare_cached("SELECT 1 FROM asked_to_stop WHERE email = ?1")?.exists([email])?)
+}
+
+/// Conversations of labelled campaigns that do not carry the label yet
+/// and that the mail service knows: (campaign, its label, conversation).
+pub fn unlabelled(conn: &Connection) -> StoreResult<Vec<(i64, String, String)>> {
+    let mut q = conn.prepare_cached(
+        "SELECT m.campaign_id, c.label_id, m.thread_id FROM campaign_members m JOIN campaigns c ON c.id = m.campaign_id
+          WHERE c.label_id IS NOT NULL AND m.labelled = 0 AND m.thread_id IS NOT NULL
+            AND m.thread_id NOT LIKE 'local-%'
+          ORDER BY m.campaign_id LIMIT 200",
+    )?;
+    Ok(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?)
+}
+
+/// These conversations of a campaign carry its label now.
+pub fn labelled(tx: &Transaction, id: i64, thread_ids: &[String]) -> StoreResult<()> {
+    let mut q =
+        tx.prepare_cached("UPDATE campaign_members SET labelled = 1 WHERE campaign_id = ?1 AND thread_id = ?2")?;
+    for thread in thread_ids {
+        q.execute(params![id, thread])?;
+    }
+    Ok(())
 }
 
 pub fn set_label(tx: &Transaction, id: i64, label_id: &str) -> StoreResult<()> {

@@ -99,15 +99,19 @@ private struct CampaignSummary: View {
                 if let aim = campaign.aimCount {
                     figure("\(agreed.formatted()) of \(aim.formatted())", "agreed, of the aim")
                 }
-                figure("\(answered.formatted()) of \(sent.formatted())", "answered, of those sent to")
+                // A campaign nobody has been written to has no answers to count.
+                if sent > 0 || !page.starting {
+                    figure("\(answered.formatted()) of \(sent.formatted())", "answered, of those sent to")
+                }
                 if bounced > 0 { figure("\(bounced.formatted()) of \(sent.formatted())", "bounced") }
             }
             // What there is to do: the round (spec §14.17).
             if owed > 0 {
-                Button(owed == 1 ? "Answer 1 Reply" : "Answer \(owed.formatted()) Replies", action: startRound)
-                    .buttonStyle(.borderedProminent)
+                let round = Button(owed == 1 ? "Answer 1 Reply" : "Answer \(owed.formatted()) Replies", action: startRound)
                     .hoverHelp(elsewhere ? "The replies to answer across your running campaigns, one at a time"
                         : "The replies to answer, one at a time")
+                // One thing leads: on a campaign not sent yet, going on with it.
+                if page.starting { round.buttonStyle(.bordered) } else { round.buttonStyle(.borderedProminent) }
             }
             followUps
         }
@@ -119,9 +123,16 @@ private struct CampaignSummary: View {
 
     /// The follow-up: one that is due or under review, and how the last went.
     @ViewBuilder private var followUps: some View {
-        if page.followUpOpen || page.followUpDue != nil || page.followUp != nil || note != nil {
+        if page.starting || page.followUpOpen || page.followUpDue != nil || page.followUp != nil || note != nil {
             VStack(alignment: .leading, spacing: Space.s) {
-                if page.followUpOpen {
+                if page.starting {
+                    let waiting = CampaignsStore.count(campaign, ["not_sent"])
+                    Button(CampaignsStore.startTitle(waiting: waiting), action: followUp)
+                        .buttonStyle(.borderedProminent)
+                        .hoverHelp("Take up this campaign where you left it: its people, its message and the review. Nothing is sent from this button")
+                    Text(CampaignsStore.startReason(waiting: waiting, sent: Int(campaign.sentTo)))
+                        .font(TypeRole.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else if page.followUpOpen {
                     Button("Go On with the Follow-Up…", action: followUp)
                         .hoverHelp("Take up the follow-up's review where you left it. Nobody has been written to")
                 } else if let due = page.followUpDue {

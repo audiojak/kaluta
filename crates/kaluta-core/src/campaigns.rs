@@ -92,6 +92,9 @@ pub struct CampaignPage {
     pub follow_up_due: Option<crate::campaign_followups::CampaignFollowUpDue>,
     /// A follow-up is under review (begun and not yet queued).
     pub follow_up_open: bool,
+    /// The campaign was started here and its first message has people
+    /// still to go to: it is under review, or was stopped part-way.
+    pub starting: bool,
     /// How the latest queued follow-up stands.
     pub follow_up: Option<crate::campaign_followups::CampaignFollowUpProgress>,
 }
@@ -187,6 +190,60 @@ pub(crate) fn decide_dealt_elsewhere(
     Ok(n)
 }
 
+impl Core {
+    /// Give a campaign the label its conversations carry, if it has none.
+    /// Best effort: the campaign stands whether or not the label lands.
+    pub(crate) async fn campaign_make_label(&self, id: i64) {
+        let Ok(db) = self.db() else { return };
+        let reader = db.clone();
+        let row = runtime::run(async move { Ok(reader.read(move |c| store::get(c, id)).await?) }).await;
+        let Ok(Some(row)) = row else { return };
+        if row.label_id.is_some() {
+            return;
+        }
+        match self.create_label(format!("{LABEL_PARENT}/{}", row.name), None).await {
+            Ok(label) => {
+                let done =
+                    runtime::run(async move { Ok(db.write(move |tx| store::set_label(tx, id, &label.id)).await?) })
+                        .await;
+                if let Err(e) = done {
+                    tracing::warn!(error = %e, "campaign label not kept");
+                }
+            }
+            Err(e) => tracing::warn!(error = %e, "campaign label not made"),
+        }
+    }
+
+    /// Label the conversations of labelled campaigns that do not carry
+    /// the label yet and that the mail service knows: those Kaluta
+    /// started, once their sent copy has come back. Best effort.
+    pub(crate) async fn campaign_label_pending(&self) {
+        let Ok(db) = self.db() else { return };
+        let reader = db.clone();
+        let Ok(pending) = runtime::run(async move { Ok(reader.read(store::unlabelled).await?) }).await else { return };
+        let mut by_campaign: Vec<(i64, String, Vec<String>)> = Vec::new();
+        for (id, label, thread) in pending {
+            match by_campaign.iter_mut().find(|(c, _, _)| *c == id) {
+                Some((_, _, threads)) => threads.push(thread),
+                None => by_campaign.push((id, label, vec![thread])),
+            }
+        }
+        for (id, label, threads) in by_campaign {
+            let change = LocalChange::Labels {
+                thread_ids: threads.iter().cloned().map(ThreadId).collect(),
+                add: vec![LabelId(label)],
+                remove: vec![],
+            };
+            if let Err(e) = self.mutate_unrecorded(change).await {
+                tracing::warn!(error = %e, "campaign label not added");
+                continue;
+            }
+            let db = db.clone();
+            let _ = runtime::run(async move { Ok(db.write(move |tx| store::labelled(tx, id, &threads)).await?) }).await;
+        }
+    }
+}
+
 fn not_found(id: i64) -> CoreError {
     CoreError::new(ErrorKind::NotFound, format!("no campaign {id}"))
 }
@@ -196,6 +253,7 @@ impl Core {
     /// The account's campaigns, running first. Each running one is first
     /// brought up to date with the mail.
     pub async fn campaigns(&self) -> Result<Vec<Campaign>, CoreError> {
+        self.campaign_label_pending().await;
         let db = self.db()?;
         let now = mail_sync::now_millis();
         runtime::run(async move {
@@ -257,6 +315,7 @@ impl Core {
                             None
                         },
                         follow_up_open: running && open,
+                        starting: running && followups::first_open(tx, id)?,
                         follow_up: followups::progress(tx, id)?.map(crate::campaign_followups::progress),
                     }))
                 })
@@ -318,8 +377,13 @@ impl Core {
                     add: vec![LabelId(label.id)],
                     remove: vec![],
                 };
-                if let Err(e) = self.mutate_unrecorded(change).await {
-                    tracing::warn!(error = %e, "campaign label not added");
+                match self.mutate_unrecorded(change).await {
+                    Ok(_) => {
+                        let (db, id, threads) = (self.db()?, made.id, made.thread_ids.clone());
+                        runtime::run(async move { Ok(db.write(move |tx| store::labelled(tx, id, &threads)).await?) })
+                            .await?;
+                    }
+                    Err(e) => tracing::warn!(error = %e, "campaign label not added"),
                 }
             }
             Err(e) => tracing::warn!(error = %e, "campaign label not made"),
@@ -443,7 +507,8 @@ mod tests {
         let core = core("demo");
         block_on(core.debug_seed_workflow_demo(20)).unwrap();
         let all = block_on(core.campaigns()).unwrap();
-        assert_eq!(all.len(), 1);
+        // The second is begun and not yet sent (`campaign_start`).
+        assert_eq!(all.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["Design partners", "Spring workshop"]);
         let c = &all[0];
         assert_eq!((c.name.as_str(), c.people, c.aim_count, c.running), ("Design partners", 14, Some(10), true));
         assert_eq!((of(c, "to_answer"), of(c, "no_answer"), of(c, "agreed")), (4, 5, 2));
@@ -488,11 +553,11 @@ mod tests {
         // Nothing sent to anyone is not a campaign, and leaves none behind.
         assert!(block_on(core.campaign_adopt("Empty".into(), "subject:\"no such subject anywhere\"".into())).is_err());
         assert!(block_on(core.campaign_adopt(" ".into(), "in:sent".into())).is_err());
-        assert_eq!(block_on(core.campaigns()).unwrap().len(), 2);
+        assert_eq!(block_on(core.campaigns()).unwrap().len(), 3);
 
         block_on(core.campaign_set_running(c.id, false)).unwrap();
         let all = block_on(core.campaigns()).unwrap();
-        assert_eq!((all[0].name.as_str(), all[1].running), ("Design partners", false), "running first");
+        assert_eq!((all[0].name.as_str(), all[2].running), ("Design partners", false), "running first");
     }
 
     #[test]

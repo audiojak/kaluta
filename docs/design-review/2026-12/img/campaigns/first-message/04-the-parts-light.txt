@@ -1,0 +1,106 @@
+Application | Kaluta
+  Window | Spring workshop – 8 people
+            Outline | Sidebar
+                    Heading | Favorites
+                  Button | Today
+                  StaticText | Inbox | 99
+                  StaticText | Starred | 7
+                  StaticText | Sent
+                  StaticText | Tasks | 3
+                  StaticText | Writing Guide | 3
+                  Unknown | New
+                  StaticText | Facts | 2
+                  Unknown | New
+                  StaticText | Contacts | 4
+                  StaticText | What Kaluta Knows
+                  Button | Teach Kaluta | 5
+                  Button | Agents | 1
+                    Heading | Campaigns
+                  StaticText | Design partners | 4
+                  StaticText | Spring workshop
+                    Heading | Demo Mailbox
+                  StaticText | Important | 23
+                  StaticText | Drafts
+                  StaticText | Spam
+                  StaticText | Trash
+                  StaticText | Archive
+                  Heading | Customers | 27
+                  StaticText | Hiring | 5
+                  Heading | Marked Important | 20
+                  StaticText | Newsletters | 11
+                  Heading | Projects | 16
+                  StaticText | Receipts | 9
+                  StaticText | Task | 3
+                  StaticText | Travel | 11
+                  StaticText | Waiting
+                    Heading | Routines
+                  Button | Sort important mail, Sorted 12 threads · 28 seconds ago
+                  Button | Manage Routines…
+          Heading | Spring workshop
+          StaticText | 8 people
+          StaticText | Twenty people come to the spring workshop
+          StaticText | 0 of 20, agreed, of the aim
+          Button | Answer 4 Replies
+          Button | Go On with This Campaign…
+          StaticText | Not sent yet: 7 people wait for your review of the message. Nobody has been written to.
+          StaticText | Your writing guide is ready: 3 decisions wait in Teach Kaluta
+          Button | Close
+                    Heading | Not sent, 7
+                  StaticText | Amara Lindqvist, amara.lindqvist@example.com
+                  StaticText | Bastien Oyelaran, bastien.oyelaran@example.org
+                  StaticText | Chiara Vandermeer, chiara.vandermeer@example.com
+                  StaticText | Devika Sorensen, devika.sorensen@example.org
+                  StaticText | Emeka Halvorsen, emeka.halvorsen@example.com
+                  StaticText | Greta Maalouf, greta.maalouf@example.com
+                  StaticText | f.arceneaux@example.org
+                    Heading | Left out, 1
+                  StaticText | Rafael Quintero, rafael.quintero@example.org, Set by you, Asked not to be written to
+          MenuButton | Choose the agent | Sparkle
+          TextField | Ask Kaluta
+          Button | Send
+        MenuButton | Account: me@example.com. Switch account | Accounts
+      Button | Hide Sidebar
+        MenuButton | Filter | None
+      Button | Check for New Mail
+      Button | New Message
+          Button | Search
+        StaticText | Write to 7 people
+        StaticText | The campaign's first message: a new conversation with each person. Nothing is sent until you have approved the text, read five whole drafts and looked over each person's part.
+        StaticText | The aim, done
+        StaticText | The people, done
+        StaticText | The text, done
+        StaticText | Whole drafts, done
+        StaticText | Each person's part, now
+          StaticText | Amara Lindqvist
+          StaticText | amara.lindqvist@example.com
+          CheckBox | Leave out Amara Lindqvist
+          TextField | Greeted as | Amara
+          StaticText | Bastien Oyelaran
+          StaticText | bastien.oyelaran@example.org
+          CheckBox | Leave out Bastien Oyelaran
+          TextField | Greeted as | Bastien
+          StaticText | Chiara Vandermeer
+          StaticText | chiara.vandermeer@example.com
+          CheckBox | Leave out Chiara Vandermeer
+          TextField | Greeted as | Chiara
+          StaticText | Devika Sorensen
+          StaticText | devika.sorensen@example.org
+          CheckBox | Leave out Devika Sorensen
+          TextField | Greeted as | Devika
+          StaticText | Emeka Halvorsen
+          StaticText | emeka.halvorsen@example.com
+          CheckBox | Leave out Emeka Halvorsen
+          TextField | Greeted as | Emeka
+          StaticText | f.arceneaux@example.org
+          CheckBox | Leave out f.arceneaux@example.org
+          TextField | Greeted as
+          StaticText | Greta Maalouf
+          StaticText | greta.maalouf@example.com
+          CheckBox | Leave out Greta Maalouf
+          TextField | Greeted as | Greta
+        StaticText | Just before each one is sent, Kaluta checks that this campaign has not already written to that person and that they have not asked to be left alone.
+        StaticText | About one a minute, and at most 50 messages in a day counting your other mail. They are not held for Undo Send; Undo stops those not yet sent.
+        StaticText | Scroll to the last person first
+        Button | Queue for 7 People
+        Button | Discard…
+        Button | Close

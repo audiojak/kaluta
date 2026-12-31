@@ -17,6 +17,7 @@ Application | Kaluta
                   Button | Agents | 1
                     Heading | Campaigns
                   StaticText | Design partners | 4
+                  StaticText | Spring workshop
                     Heading | Demo Mailbox
                   StaticText | Important | 23
                   StaticText | Drafts
@@ -31,8 +32,9 @@ Application | Kaluta
                   StaticText | Receipts | 9
                   StaticText | Task | 3
                   StaticText | Travel | 11
+                  StaticText | Waiting
                     Heading | Routines
-                  Button | Sort important mail, Sorted 12 threads · 2 seconds ago
+                  Button | Sort important mail, Sorted 12 threads · 28 seconds ago
                   Button | Manage Routines…
           Heading | Design partners
           StaticText | 14 people · 4 to answer
@@ -80,23 +82,23 @@ Application | Kaluta
         StaticText | Each person's part, done
           StaticText | Dmitri Halloran
           StaticText | dmitri.halloran@example.org
-          CheckBox | Leave out
+          CheckBox | Leave out Dmitri Halloran
           TextField | Greeted as | Dmitri
           StaticText | Freya Okonkwo
           StaticText | freya.okonkwo@example.com
-          CheckBox | Leave out
+          CheckBox | Leave out Freya Okonkwo
           TextField | Greeted as | Freya
           StaticText | Jonas Pemberton
           StaticText | jonas.pemberton@example.org
-          CheckBox | Leave out
+          CheckBox | Leave out Jonas Pemberton
           TextField | Greeted as | Jonas
           StaticText | Mirela Castaneda
           StaticText | mirela.castaneda@example.com
-          CheckBox | Leave out
+          CheckBox | Leave out Mirela Castaneda
           TextField | Greeted as | Mirela
           StaticText | Oskar Delacroix
           StaticText | oskar.delacroix@example.org
-          CheckBox | Leave out
+          CheckBox | Leave out Oskar Delacroix
           TextField | Greeted as | Oskar
         StaticText | Just before each one is sent, Kaluta checks again: anyone who has answered by then, by any route, is left out, and when it cannot check it does not send.
         StaticText | About one a minute, and at most 50 messages in a day counting your other mail. They are not held for Undo Send; Undo stops those not yet sent.

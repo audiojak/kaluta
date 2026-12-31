@@ -3,10 +3,16 @@
 //! from it, so the campaign's page is not empty. Every conversation is
 //! archived and read: it changes no Inbox count and no workflow's queue.
 //!
+//! A second campaign is begun and not yet sent (step C8): its people
+//! gathered from a list, one of them left out because they asked not to
+//! be written to, and its message written, with the review still to do.
+//!
 //! All content is invented; every address is under `example.com`/`.org`.
 
 use mail_domain::{Body, EmailAddress, LabelId, MessageId, ThreadId};
 
+use crate::campaign_followups as steps;
+use crate::campaign_start::{self, Entry};
 use crate::campaigns;
 use crate::db::Db;
 use crate::demo::{DemoStats, ME};
@@ -23,6 +29,27 @@ const AIM_COUNT: i64 = 10;
 const SUBJECT: &str = "Would your team be a design partner this spring?";
 const ASK: &str = "We are choosing ten teams to shape the spring release with us: early builds, a call every two weeks, \
                    and your name on what you asked for. Would your team be one of them?";
+
+/// The campaign that is begun and not yet sent.
+pub const START_NAME: &str = "Spring workshop";
+const START_AIM: &str = "Twenty people come to the spring workshop";
+const START_COUNT: i64 = 20;
+const START_SUBJECT: &str = "A workshop on the spring release, 14 May";
+const START_BODY: &str = "Hello {name},\n\nWe are holding a half-day workshop on the spring release on 14 May, in \
+                          person and online. Would you like a place?\n\nThank you";
+/// Its people, as a list the user brought. The last asked, in an earlier
+/// campaign, not to be written to.
+const START_PEOPLE: &[(&str, &str)] = &[
+    ("Amara Lindqvist", "amara.lindqvist@example.com"),
+    ("Bastien Oyelaran", "bastien.oyelaran@example.org"),
+    ("Chiara Vandermeer", "chiara.vandermeer@example.com"),
+    ("Devika Sorensen", "devika.sorensen@example.org"),
+    ("Emeka Halvorsen", "emeka.halvorsen@example.com"),
+    ("", "f.arceneaux@example.org"),
+    ("Greta Maalouf", "greta.maalouf@example.com"),
+    ("Rafael Quintero", "rafael.quintero@example.org"),
+];
+const START_STOPPED: &str = "rafael.quintero@example.org";
 
 /// What followed the ask.
 enum Then {
@@ -248,6 +275,15 @@ pub fn generate(db: &Db, now: i64) -> StoreResult<DemoStats> {
                 campaigns::set_state(tx, made.id, email, Some(state), now - DAY)?;
             }
         }
+        // Begun the day before the other went out, and still not sent.
+        let began = now - 6 * DAY;
+        tx.execute("INSERT OR IGNORE INTO asked_to_stop (email, at) VALUES (?1, ?2)", (START_STOPPED, now - 40 * DAY))?;
+        let first = campaign_start::create(tx, START_NAME, START_AIM, Some(START_COUNT), began)?;
+        let people: Vec<Entry> =
+            START_PEOPLE.iter().map(|(name, email)| Entry { email: (*email).into(), name: (*name).into() }).collect();
+        campaign_start::add(tx, first, &people, &[ME.to_owned()], began)?;
+        steps::set_subject(tx, first, START_SUBJECT)?;
+        steps::set_body(tx, first, START_BODY)?;
         Ok(())
     })?;
     Ok(stats)
@@ -265,7 +301,7 @@ mod tests {
         db.write_blocking(|tx| crate::read::set_sync_state(tx, "account_email", ME)).unwrap();
         generate(&db, 1_760_000_000_000).unwrap();
         let all = db.read_blocking(campaigns::list).unwrap();
-        assert_eq!(all.len(), 1);
+        assert_eq!(all.len(), 2);
         let id = all[0].id;
         assert_eq!((all[0].name.as_str(), all[0].aim_count), (NAME, Some(AIM_COUNT)));
         let counts = db.read_blocking(move |c| campaigns::counts(c, id)).unwrap();
@@ -288,6 +324,29 @@ mod tests {
             })
             .unwrap();
         assert_eq!(inbox, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_demo_has_a_campaign_begun_and_not_sent_with_its_people_and_message() {
+        let dir = std::env::temp_dir().join(format!("kaluta-demo-campaign-start-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = Db::open(&dir.join("mail.sqlite")).unwrap();
+        db.write_blocking(|tx| crate::read::set_sync_state(tx, "account_email", ME)).unwrap();
+        generate(&db, 1_760_000_000_000).unwrap();
+        let begun = db.read_blocking(campaigns::list).unwrap().remove(1);
+        assert_eq!(begun.name, START_NAME);
+        let id = begun.id;
+        let counts = db.read_blocking(move |c| campaigns::counts(c, id)).unwrap();
+        assert_eq!(counts, vec![("not_sent".to_owned(), 7), ("left_out".to_owned(), 1)]);
+        assert!(db.read_blocking(move |c| steps::first_open(c, id)).unwrap());
+        let first = db.read_blocking(move |c| steps::open(c, id)).unwrap().expect("its first message is under review");
+        assert_eq!((first.step, first.people.len()), (0, 7));
+        assert!(!first.subject.is_empty() && first.approved_at.is_none());
+        // One has no name known: their greeting goes without one.
+        assert_eq!(first.people.iter().filter(|p| p.name_part.is_empty()).count(), 1);
+        let left = db.read_blocking(move |c| campaigns::members(c, id)).unwrap();
+        assert!(left.iter().any(|m| m.state == "left_out" && m.note == "Asked not to be written to"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -83,7 +83,7 @@ extension AppModel {
         }
     }
 
-    /// Why *Stop the Follow-Up* cannot run now; nil when it can.
+    /// Why *Stop the Campaign Mail Not Yet Sent* cannot run now; nil when it can.
     var campaignStopUnavailable: String? {
         guard isCampaign, let page = campaigns.page else { return "Open a campaign first" }
         return (page.followUp?.waiting ?? 0) > 0 ? nil : "Nobody is queued in this campaign"
