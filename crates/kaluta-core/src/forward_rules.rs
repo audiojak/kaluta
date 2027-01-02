@@ -1082,6 +1082,26 @@ mod tests {
         assert!(block_on(core.forward_rule_proposals()).unwrap().is_empty());
     }
 
+    /// The demo's forwarded receipts are a pattern by the watcher's own
+    /// rules, so Teach Kaluta has a forwarding rule to show (`oagc-djcf`).
+    #[test]
+    fn the_demo_mailbox_has_a_forwarding_rule_to_propose() {
+        let s = crate::guide::tests::demo("forward-demo");
+        let core = &s.1;
+        crate::analysis_run::tests::stop_scheduler(core);
+        block_on(core.debug_seed_workflow_demo(20)).unwrap();
+        assert!(block_on(core.forward_rule_proposals()).unwrap().is_empty(), "made by the watcher, not seeded");
+        block_on(core.refresh_forward_rule_proposals()).unwrap();
+        let proposed = block_on(core.forward_rule_proposals()).unwrap();
+        assert_eq!(proposed.len(), 1);
+        let p = &proposed[0];
+        assert_eq!(
+            p.statement,
+            "Forward mail from billing@ledgerline.example.com starting “Receipt: Ledgerline,” to books@example.org"
+        );
+        assert_eq!(p.evidence.len(), 3);
+    }
+
     #[test]
     fn forwards_to_different_people_or_by_a_rule_are_no_pattern() {
         let sent = |n: i64, to: &str| SentForward {

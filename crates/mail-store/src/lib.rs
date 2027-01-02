@@ -23,6 +23,7 @@ pub mod demo;
 pub mod demo_campaigns;
 pub mod demo_contacts;
 pub mod demo_figures;
+pub mod demo_forwarding;
 pub mod demo_long;
 pub mod demo_workflows;
 pub mod drafts;
