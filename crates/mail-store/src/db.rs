@@ -72,6 +72,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0053_campaign_round.sql"),
     include_str!("../migrations/0054_campaign_followups.sql"),
     include_str!("../migrations/0055_campaign_start.sql"),
+    include_str!("../migrations/0056_automatic.sql"),
+    include_str!("../migrations/0057_campaign_proposed.sql"),
 ];
 
 pub const READER_COUNT: usize = 4;
@@ -506,6 +508,7 @@ pub(crate) mod tests {
              DROP TABLE contact_tags; DROP TABLE contact_settings; DROP INDEX contacts_by_person;
              ALTER TABLE contacts DROP COLUMN person_id; ALTER TABLE contacts DROP COLUMN person_joined_at;
              DROP TABLE people; ALTER TABLE messages DROP COLUMN sender_auth;
+             ALTER TABLE messages DROP COLUMN automatic;
              PRAGMA user_version = 19",
         )
         .unwrap();

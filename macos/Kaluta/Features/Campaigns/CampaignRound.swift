@@ -116,6 +116,12 @@ struct CampaignReplyLine: View {
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
+            if let reading = Self.reading(reply), session.confirmingStop != threadID {
+                Text(reading)
+                    .font(TypeRole.workflowContext)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if session.confirmingStop == threadID {
                 Text("No campaign will write to \(reply.name) again. You can take this back on the campaign's page.")
                     .font(TypeRole.workflowContext)
@@ -125,7 +131,8 @@ struct CampaignReplyLine: View {
                     ForEach(AppModel.campaignMarks, id: \.state) { mark in
                         WorkflowButton(title: mark.title, key: mark.command.keyLabel,
                                        style: reply.byUser && reply.state == mark.state ? .primary : .plain,
-                                       kind: session.kind, compact: true) {
+                                       kind: session.kind, suggested: !reply.byUser && reply.proposed == mark.state,
+                                       compact: true) {
                             Task { await model.performWorkflow(mark.command) }
                         }
                         .hoverHelp(Self.help(mark, reply: reply))
@@ -135,16 +142,36 @@ struct CampaignReplyLine: View {
         }
     }
 
-    /// "Ines Bergstrom · to answer", or "· agreed, as you said".
+    /// "Ines Bergstrom · to answer", "· agreed, as you said", or, for a
+    /// state Kaluta read from the reply, "· agreed, as Kaluta reads it".
     static func standing(_ reply: CampaignReply) -> String {
         let state = CampaignsStore.title(reply.state).lowercased()
-        return "\(reply.name) · \(state)\(reply.byUser ? ", as you said" : "")"
+        let whose = reply.byUser ? ", as you said" : reply.proposed == reply.state ? ", as Kaluta reads it" : ""
+        return "\(reply.name) · \(state)\(whose)"
+    }
+
+    /// What Kaluta read the reply as, and the key that says so or
+    /// otherwise; nil when it has not read it or the user has said.
+    /// Asked to stop is never set by a reading: the line asks.
+    static func reading(_ reply: CampaignReply) -> String? {
+        guard !reply.byUser, let proposed = reply.proposed,
+              let mark = AppModel.campaignMarks.first(where: { $0.state == proposed }) else { return nil }
+        let why = reply.reason.isEmpty ? "" : " \(reply.reason)"
+        let key = mark.command.keyLabel ?? ""
+        if proposed == "asked_to_stop" {
+            return "Kaluta reads this as asking you to stop.\(why) \(key) confirms it; nothing is set until you do."
+        }
+        return "Kaluta’s reading.\(why) \(key) makes it yours; another key says otherwise."
     }
 
     static func help(_ mark: AppModel.CampaignMark, reply: CampaignReply) -> String {
         let key = mark.command.keyLabel ?? ""
-        return reply.byUser && reply.state == mark.state
-            ? "Take “\(mark.title.lowercased())” back: the state follows the mail again (\(key))"
-            : "Put \(reply.name) in “\(mark.title.lowercased())” (\(key))"
+        if reply.byUser, reply.state == mark.state {
+            return "Take “\(mark.title.lowercased())” back: the state follows the mail again (\(key))"
+        }
+        if reply.proposed == mark.state {
+            return "Kaluta reads the reply as “\(mark.title.lowercased())”: confirm it for \(reply.name) (\(key))"
+        }
+        return "Put \(reply.name) in “\(mark.title.lowercased())” (\(key))"
     }
 }

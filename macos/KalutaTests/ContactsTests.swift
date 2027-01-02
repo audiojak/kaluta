@@ -71,6 +71,28 @@ struct ContactsTests {
         #expect(model.contacts.contact?.tags.count == 2)
     }
 
+    /// What Kaluta Knows names a contact whatever the Contacts list is
+    /// filtered to (`oagc-7cgk.9`: they showed as "A contact").
+    @Test func everyContactKeepsItsNameWhileTheListIsFiltered() async throws {
+        let model = try await demo()
+        // One Kaluta knows something about: those are the ones named elsewhere.
+        #expect(await model.contacts.open(email: "reese@acme.example") == nil)
+        let made = try #require(model.contacts.contact)
+        let fields = ContactFactFields(kind: .commitment, label: "Send the revised contract", value: "By Friday",
+                                       class: .other, owedBy: .you, due: nil, use: .free, asOf: nil)
+        #expect(await model.applyContactEdits([.add(personId: made.personId, fields: fields)],
+                                              actionName: "Add Note", notice: "Added") == nil)
+        await model.contacts.load()
+        let listed = try #require(model.contacts.list.first)
+        let person = try #require(listed.personId)
+        let name = try #require(model.contacts.names[person])
+        #expect(name == listed.name)
+        model.contacts.search = "nobody by this name"
+        await model.contacts.load()
+        #expect(model.contacts.list.isEmpty)
+        #expect(model.contacts.names[person] == name)
+    }
+
     @Test func learningIsTurnedOnOnlyByTheUserAndTheLimitIsTheirs() async throws {
         let model = try await demo()
         let core = try #require(model.core)
@@ -156,6 +178,9 @@ struct ContactsTests {
         #expect(TagCompletion.groups(for: "-tag:ven", tags: tags).first?.suggestions.first?.query == "-tag:Vendor ")
         #expect(TagCompletion.groups(for: "tag:vendor", tags: tags).isEmpty, "typed in full: nothing to complete")
         #expect(TagCompletion.groups(for: "tag:wizard", tags: tags).isEmpty)
+        // So an unknown name is said at once, and one still being typed is not.
+        #expect(!TagCompletion.stillCompleting("tag:wizard", tags: tags))
+        #expect(TagCompletion.stillCompleting("tag:cus", tags: tags))
     }
 
     @Test func theAskAndTheEstimatesSayWhatWillBeRead() {
@@ -174,5 +199,17 @@ struct ContactsTests {
         #expect(PastMailSheet.line(ContactBatchEstimate(people: 0, messages: 0, turns: 0)).hasPrefix("Nobody"))
         let batch = ContactBatch(id: 1, days: 90, state: "running", totalPeople: 85, donePeople: 12, current: "Reese Okafor", why: nil)
         #expect(ContactLearningSettings.batchLine(batch) == "12 of 85 people · Reese Okafor")
+        // The offer to keep learning is made in Settings too, once a dive
+        // has finished with the job off (`oagc-7cgk.17`).
+        let after = { (on: Bool, offer: Bool) in
+            ContactLearning(on: on, asked: true, perDay: 0, readToday: 0, readYesterday: 0, estimateLow: 0,
+                            estimateHigh: 0, offerAfterDive: offer, unavailable: false)
+        }
+        #expect(ContactLearningSettings.offersToKeepLearning(after(false, true)))
+        #expect(!ContactLearningSettings.offersToKeepLearning(after(false, false)))
+        #expect(!ContactLearningSettings.offersToKeepLearning(after(true, true)))
+        #expect(!ContactLearningSettings.offersToKeepLearning(nil))
+        #expect(SamePersonSheet.suggestionLine(1).contains("this address"))
+        #expect(SamePersonSheet.suggestionLine(2).contains("these addresses"))
     }
 }

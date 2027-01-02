@@ -1025,6 +1025,36 @@ async fn a_widening_decided_on_cheap_headers_asks_if_imap_was_refused_since() {
 }
 
 #[tokio::test]
+async fn sync_stores_what_each_messages_headers_said_of_a_machine() {
+    use mail_domain::Automatic;
+    let (fake, db, _recorder, engine) = setup("automatic");
+    engine.bootstrap_prepare().await.unwrap();
+    engine.bootstrap_list_rest().await.unwrap();
+    for (id, automatic) in [
+        ("bounce", Some(Automatic::Bounce)),
+        ("reply", Some(Automatic::Reply)),
+        ("person", Some(Automatic::No)),
+        ("unsaid", None),
+    ] {
+        fake.deliver(FetchedMessage { automatic, ..message(id, id, 0, &["INBOX"]) });
+    }
+    engine.sync_incremental().await.unwrap();
+    let stored: Vec<(String, Option<String>)> = db
+        .read(|c| {
+            Ok(c.prepare("SELECT gmail_id, automatic FROM messages ORDER BY gmail_id")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_, _>>()?)
+        })
+        .await
+        .unwrap();
+    let said = |id: &str| stored.iter().find(|(m, _)| m == id).unwrap().1.clone();
+    assert_eq!(said("bounce").as_deref(), Some("bounce"));
+    assert_eq!(said("reply").as_deref(), Some("reply"));
+    assert_eq!(said("person").as_deref(), Some("no"));
+    assert_eq!(said("unsaid"), None, "a provider with no headers to tell from stores nothing");
+}
+
+#[tokio::test]
 async fn sync_stores_what_the_provider_concluded_about_each_sender() {
     use mail_domain::SenderAuth;
     let (fake, db, _recorder, engine) = setup("sender-auth");

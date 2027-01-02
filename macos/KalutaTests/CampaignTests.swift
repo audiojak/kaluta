@@ -74,7 +74,7 @@ struct CampaignTests {
         #expect(!WorkflowKind.all.contains(.campaign), "started from a campaign's page, not a card on Today")
 
         let reply = CampaignReply(campaignId: 1, campaign: "Design partners", aim: "", email: "ines@example.org",
-                                  name: "Ines Bergstrom", state: "to_answer", byUser: false)
+                                  name: "Ines Bergstrom", state: "to_answer", byUser: false, proposed: nil, reason: "")
         #expect(CampaignReplyLine.standing(reply) == "Ines Bergstrom · to answer")
         var agreed = reply
         agreed.state = "agreed"
@@ -82,6 +82,26 @@ struct CampaignTests {
         #expect(CampaignReplyLine.standing(agreed) == "Ines Bergstrom · agreed, as you said")
         #expect(CampaignReplyLine.help(marks[0], reply: agreed).hasPrefix("Take “agreed” back"))
         #expect(CampaignReplyLine.help(marks[2], reply: agreed) == "Put Ines Bergstrom in “declined” (D)")
+        #expect(CampaignReplyLine.reading(reply) == nil && CampaignReplyLine.reading(agreed) == nil)
+
+        // Kaluta's reading of the reply (`oagc-kscm.11`): the state, said
+        // to be Kaluta's, with why and the key that makes it the user's.
+        var read = reply
+        read.state = "agreed"
+        read.proposed = "agreed"
+        read.reason = "They say yes."
+        #expect(CampaignReplyLine.standing(read) == "Ines Bergstrom · agreed, as Kaluta reads it")
+        #expect(CampaignReplyLine.reading(read) == "Kaluta’s reading. They say yes. Y makes it yours; another key says otherwise.")
+        #expect(CampaignReplyLine.help(marks[0], reply: read).hasPrefix("Kaluta reads the reply as “agreed”"))
+        // Asked to stop is only said: the state is still the mail's.
+        var stop = reply
+        stop.proposed = "asked_to_stop"
+        #expect(CampaignReplyLine.standing(stop) == "Ines Bergstrom · to answer")
+        #expect(CampaignReplyLine.reading(stop)?.contains("nothing is set until you do") == true)
+        // Once the user has said, it is theirs.
+        read.byUser = true
+        #expect(CampaignReplyLine.reading(read) == nil)
+        #expect(CampaignReplyLine.standing(read) == "Ines Bergstrom · agreed, as you said")
     }
 
     @Test func theRoundEndsWithWhereTheCampaignStands() {
@@ -249,5 +269,37 @@ struct CampaignTests {
         #expect(CampaignsStore.waitingLine(1, campaigns: 1) == "1 reply to your campaign is waiting")
         #expect(CampaignsStore.waitingLine(4, campaigns: 2) == "4 replies to your campaigns are waiting")
         #expect(CampaignsStore.cardHelp(figures[0], in: "Design partners") == "Open Design partners at the replies to answer")
+    }
+
+    /// `oagc-kscm.10`: a campaign is renamed, ended and set running again
+    /// from its menus; removing it is asked first, and takes the page with it.
+    @Test func aCampaignIsRenamedEndedAndRemovedFromTheApp() async throws {
+        let model = AppModel(core: try CoreClient(dataDirectory: CoreClient.testScratch()),
+                             defaults: try #require(UserDefaults(suiteName: "kaluta-tests-\(UUID().uuidString)")))
+        await model.start(openDemo: true)
+        let core = try #require(model.core)
+        _ = try await core.seedWorkflowDemo(threads: 20)
+        await model.campaigns.load()
+        let first = try #require(model.campaigns.list.first)
+        model.chooseMailbox(AppModel.campaignMailboxID(first.id))
+        await model.campaigns.loadPage(first.id)
+
+        model.campaigns.renaming = .init(campaign: first)
+        #expect(await model.renameCampaign(first.id, to: "Partners, spring") == nil)
+        #expect(model.campaigns.renaming == nil && model.campaigns.page?.campaign.name == "Partners, spring")
+        #expect(await model.renameCampaign(first.id, to: " ") != nil, "a campaign needs a name")
+
+        let people = model.campaigns.page?.people.count
+        await model.setCampaign(first.id, running: false)
+        #expect(model.campaigns.page?.campaign.running == false && model.campaigns.page?.people.count == people)
+        #expect(CampaignsStore.cards(model.campaigns.list).allSatisfy { $0.id != first.id }, "no card on Today once ended")
+        await model.setCampaign(first.id, running: true)
+        #expect(model.campaigns.page?.campaign.running == true)
+
+        #expect(CampaignsStore.removeMessage(first).contains("14 people") && CampaignsStore.removeMessage(first).contains("cannot be undone"))
+        model.campaigns.removing = .init(campaign: first)
+        await model.removeCampaign(first.id)
+        #expect(model.campaigns.removing == nil && !model.campaigns.list.contains { $0.id == first.id })
+        #expect(model.campaigns.page == nil && model.openCampaignID == nil && model.home == .start, "its page gives way to Today")
     }
 }

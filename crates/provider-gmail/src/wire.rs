@@ -237,6 +237,7 @@ pub fn to_fetched(m: Message) -> FetchedMessage {
         date: headers.date,
         list: headers.list,
         sender_auth: Some(mail_mime::dmarc_verdict(headers.authentication_results.as_deref(), crate::AUTHSERV_ID)),
+        automatic: Some(headers.automatic),
         body,
     }
 }

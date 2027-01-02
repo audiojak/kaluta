@@ -33,6 +33,49 @@ extension AppModel {
         if let id = openCampaignID { await campaigns.loadPage(id) }
     }
 
+    /// Call a campaign something else. Returns what went wrong, if anything.
+    func renameCampaign(_ id: Int64, to name: String) async -> String? {
+        guard let core else { return "No account is open" }
+        do {
+            try await core.campaignRename(id, name: name)
+            campaigns.renaming = nil
+            await campaignsChanged()
+            return nil
+        } catch {
+            return error.message
+        }
+    }
+
+    /// End a campaign, or set it running again; its people keep their states.
+    func setCampaign(_ id: Int64, running: Bool) async {
+        guard let core, let accountID = openAccountID else { return }
+        do {
+            try await core.campaignSetRunning(id, running: running)
+        } catch {
+            undo.show(error.message, accountID: accountID, offersUndo: false)
+        }
+        await campaignsChanged()
+    }
+
+    /// Remove a campaign from Kaluta, once the user has said so; its page,
+    /// if it was the one open, gives way to Today.
+    func removeCampaign(_ id: Int64) async {
+        guard let core, let accountID = openAccountID else { return }
+        campaigns.removing = nil
+        do {
+            try await core.campaignRemove(id)
+        } catch {
+            undo.show(error.message, accountID: accountID, offersUndo: false)
+            return
+        }
+        if Self.campaignID(mailbox: selectedMailboxID) == id {
+            campaigns.closePage()
+            chooseMailbox("INBOX")
+            showStart()
+        }
+        await campaigns.load()
+    }
+
     /// Whether a search is of sent mail: it has `in:sent`, not negated.
     nonisolated static func searchesSent(_ query: String) -> Bool {
         query.lowercased()

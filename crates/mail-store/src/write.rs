@@ -57,6 +57,9 @@ pub struct IncomingMessage {
     /// The receiving server's verdict on the sender; a fetch without one
     /// keeps the stored one.
     pub sender_auth: Option<mail_domain::SenderAuth>,
+    /// Whether its headers mark it a delivery failure or an automatic
+    /// reply; a fetch that cannot tell keeps the stored one.
+    pub automatic: Option<mail_domain::Automatic>,
     pub headers_json: Option<String>,
 }
 
@@ -240,7 +243,8 @@ impl<'t> MailWriter<'t> {
                            list_id = COALESCE(?21, list_id), list_name = COALESCE(?22, list_name),
                            list_unsubscribe = COALESCE(?23, list_unsubscribe),
                            list_unsubscribe_post = COALESCE(?24, list_unsubscribe_post),
-                           sender_auth = COALESCE(?25, sender_auth)
+                           sender_auth = COALESCE(?25, sender_auth),
+                           automatic = COALESCE(?26, automatic)
                          WHERE id = ?1",
                     )?
                     .execute(params![
@@ -269,6 +273,7 @@ impl<'t> MailWriter<'t> {
                         m.list.unsubscribe,
                         m.list.unsubscribe_post,
                         m.sender_auth.map(mail_domain::SenderAuth::as_str),
+                        m.automatic.map(mail_domain::Automatic::as_str),
                     ])?;
                 rowid
             }
@@ -278,9 +283,10 @@ impl<'t> MailWriter<'t> {
                         "INSERT INTO messages (thread_id, gmail_id, rfc822_message_id, in_reply_to, references_json,
                            from_name, from_email, subject, snippet, date, internal_date, size_estimate, body_state,
                            is_read, is_starred, is_draft, is_sent_by_me, has_attachments, headers_json,
-                           list_id, list_name, list_unsubscribe, list_unsubscribe_post, sender_auth)
+                           list_id, list_name, list_unsubscribe, list_unsubscribe_post, sender_auth,
+                           automatic)
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19,
-                           ?20, ?21, ?22, ?23, ?24)",
+                           ?20, ?21, ?22, ?23, ?24, ?25)",
                     )?
                     .execute(params![
                         thread_rowid,
@@ -307,6 +313,7 @@ impl<'t> MailWriter<'t> {
                         m.list.unsubscribe,
                         m.list.unsubscribe_post,
                         m.sender_auth.map(mail_domain::SenderAuth::as_str),
+                        m.automatic.map(mail_domain::Automatic::as_str),
                     ])?;
                 let rowid = self.tx.last_insert_rowid();
                 self.record_contacts(m, is_sent_by_me)?;

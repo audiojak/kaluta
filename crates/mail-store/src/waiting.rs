@@ -38,7 +38,8 @@ const AUTOMATIC_SUBJECTS: [&str; 7] =
     ["automatic reply", "auto-reply", "autoreply", "auto reply", "auto:", "out of office", "out of the office"];
 
 /// A delivery failure: from the mail system, or with one of its subjects.
-/// Told by sender and subject, since headers are not kept.
+/// Told by sender and subject, for mail whose headers were not kept or
+/// say nothing (`messages.automatic`, which is asked first).
 pub fn is_bounce(from_email: &str, subject: &str) -> bool {
     let (from, subject) = (from_email.to_lowercase(), subject.trim().to_lowercase());
     BOUNCERS.iter().any(|b| from.starts_with(b)) || BOUNCE_SUBJECTS.iter().any(|s| subject.starts_with(s))
@@ -328,7 +329,7 @@ pub fn standing(conn: &Connection, message_id: &str, since: Millis) -> StoreResu
     let mut since_then = conn.prepare_cached(
         "SELECT m.thread_id = ?1,
                 ?2 <> '' AND (COALESCE(m.in_reply_to, '') = ?2 OR instr(m.references_json, ?2) > 0),
-                COALESCE(m.from_email, ''), m.subject, m.internal_date
+                COALESCE(m.from_email, ''), m.subject, m.internal_date, m.automatic
            FROM messages m
           WHERE m.is_draft = 0 AND m.is_sent_by_me = 0 AND m.internal_date > ?3",
     )?;
@@ -340,11 +341,13 @@ pub fn standing(conn: &Connection, message_id: &str, since: Millis) -> StoreResu
         if !(here || replies || (asked_index.is_some() && same_subject)) {
             continue;
         }
-        if is_bounce(&from, &subject) {
+        // What the message's own headers say comes first (`oagc-n3m3.4`).
+        let marked: Option<String> = r.get(5)?;
+        if marked.as_deref() == Some("bounce") || is_bounce(&from, &subject) {
             out.bounced = true;
             continue;
         }
-        if is_automatic_reply(&subject) {
+        if marked.as_deref() == Some("reply") || is_automatic_reply(&subject) {
             out.automatic = true;
             continue;
         }
@@ -360,7 +363,7 @@ pub fn standing(conn: &Connection, message_id: &str, since: Millis) -> StoreResu
 
     // Who wrote last, leaving out what is automatic.
     let mut latest = conn.prepare_cached(
-        "SELECT is_sent_by_me, COALESCE(from_email, ''), subject FROM messages
+        "SELECT is_sent_by_me, COALESCE(from_email, ''), subject, COALESCE(automatic, 'no') FROM messages
           WHERE thread_id = ?1 AND is_draft = 0 ORDER BY internal_date DESC, id DESC",
     )?;
     out.user_last_at = conn
@@ -371,7 +374,8 @@ pub fn standing(conn: &Connection, message_id: &str, since: Millis) -> StoreResu
     let mut rows = latest.query([thread])?;
     while let Some(r) = rows.next()? {
         let (mine, from, subject): (bool, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
-        if mine || !(is_bounce(&from, &subject) || is_automatic_reply(&subject)) {
+        let marked: String = r.get(3)?;
+        if mine || !(marked != "no" || is_bounce(&from, &subject) || is_automatic_reply(&subject)) {
             out.user_wrote_last = mine;
             break;
         }
@@ -688,6 +692,33 @@ mod tests {
         // A real answer after the automatic one ends it.
         received(db, "a2", "t-away", "ben@example.com", "Re: Launch day", "");
         assert_eq!(ids(db.read_blocking(answered).unwrap()), ["t-away"]);
+        // What a message's own headers said is asked first (`oagc-n3m3.4`):
+        // a failure report from an ordinary address with an ordinary
+        // subject, and an away message that looks like a reply.
+        sent(db, "t-marked-bounce", &["cal@example.com"], &[]);
+        sent(db, "t-marked-away", &["dee@example.com"], &[]);
+        received(db, "b2", "t-marked-bounce", "it@example.com", "About your message", "");
+        received(db, "a3", "t-marked-away", "dee@example.com", "Re: Launch day", "");
+        assert_eq!(
+            ids(db.read_blocking(answered).unwrap()),
+            ["t-away", "t-marked-away", "t-marked-bounce"],
+            "unmarked, both read as answers"
+        );
+        db.write_blocking(|tx| {
+            tx.execute("UPDATE messages SET automatic = 'bounce' WHERE gmail_id = 'b2'", [])?;
+            tx.execute("UPDATE messages SET automatic = 'reply' WHERE gmail_id = 'a3'", [])?;
+            // Headers that say neither leave the sender and subject to decide.
+            tx.execute("UPDATE messages SET automatic = 'no' WHERE gmail_id IN ('b1', 'a1')", [])?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(ids(db.read_blocking(answered).unwrap()), ["t-away"], "marked, neither is");
+        let marked = db.read_blocking(|c| standing(c, "t-marked-bounce-sent", NOW - 5 * DAY_MS)).unwrap();
+        assert!(marked.bounced && !marked.any_answer && marked.user_wrote_last);
+        let marked = db.read_blocking(|c| standing(c, "t-marked-away-sent", NOW - 5 * DAY_MS)).unwrap();
+        assert!(marked.automatic && !marked.any_answer && marked.user_wrote_last);
+        let still = db.read_blocking(|c| standing(c, "t-bounce-sent", NOW - 5 * DAY_MS)).unwrap();
+        assert!(still.bounced, "told by its sender, as before");
         assert!(is_bounce("postmaster@x.example", "Hello") && is_bounce("a@b.example", "Delivery Status Notification"));
         assert!(!is_bounce("ana@example.com", "Re: undeliverable parcels"));
         assert!(is_automatic_reply(" Out of Office: back Monday") && !is_automatic_reply("Re: out of office plans"));

@@ -38,13 +38,16 @@ impl Core {
                 mail_store::demo_contacts::generate(&db, now)?;
                 // A conversation long enough for the reader to fold.
                 let long = mail_store::demo_long::generate(&db, now)?;
+                // Receipts the user forwarded each month, so Teach Kaluta
+                // has a forwarding rule to propose (spec §14.15).
+                let forwards = mail_store::demo_forwarding::generate(&db, now)?;
                 // A campaign already sent and what followed, so its page
                 // is not an empty one.
                 let campaign = mail_store::demo_campaigns::generate(&db, now)?;
                 // Two weeks of days, so Today's week is not an empty section.
                 mail_store::demo_figures::generate(&db, &crate::figures::days_before(now, 13), now)?;
                 db.write_blocking(|tx| mail_store::read::set_sync_state(tx, "account_email", mail_store::demo::ME))?;
-                Ok(bulk.messages + written.messages + long.messages + campaign.messages)
+                Ok(bulk.messages + written.messages + long.messages + campaign.messages + forwards.messages)
             })
             .await
             .map_err(|e| CoreError::new(ErrorKind::Internal, e.to_string()))??;

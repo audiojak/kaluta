@@ -195,6 +195,36 @@ pub fn waiting_answer(prompt: &str) -> Option<String> {
     Some(format!(r#"{{"checks": [{}]}}"#, items.join(", ")))
 }
 
+/// The fake's answer to a Kaluta campaign replies prompt (spec §14.17),
+/// or `None`: a reply that asks not to be written to is asked to stop, one
+/// that says yes agreed, one that says no declined, another with a
+/// question a question owed, and the rest none.
+pub fn campaign_replies_answer(prompt: &str) -> Option<String> {
+    if !prompt.starts_with("Kaluta campaign replies") {
+        return None;
+    }
+    let mut items = Vec::new();
+    for block in prompt.split("<email thread_id=\"").skip(1) {
+        let Some((id, rest)) = block.split_once('"') else { continue };
+        let body = rest.split("</email>").next().unwrap_or(rest).split_once("\n\n").map(|(_, b)| b).unwrap_or("");
+        let text = body.to_lowercase();
+        let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
+        let (state, reason) = if has(&["do not write", "stop writing", "take me off", "unsubscribe"]) {
+            ("asked_to_stop", "They ask not to be written to.")
+        } else if has(&["no thank", "not for us", "we will pass", "have to decline"]) {
+            ("declined", "They say no.")
+        } else if has(&["yes", "count us in", "count me in", "we would like to", "happy to"]) {
+            ("agreed", "They say yes.")
+        } else if text.contains('?') {
+            ("question", "They ask something first.")
+        } else {
+            ("none", "")
+        };
+        items.push(format!(r#"{{"thread_id": "{id}", "state": "{state}", "reason": "{reason}"}}"#));
+    }
+    Some(format!(r#"{{"replies": [{}]}}"#, items.join(", ")))
+}
+
 /// The fake's answer to a Kaluta nudges prompt (spec §14.13), or `None`:
 /// three follow-ups for each email, addressed to its recipient.
 pub fn nudge_answer(prompt: &str) -> Option<String> {
@@ -646,6 +676,7 @@ pub fn scripted_answer(prompt: &str) -> Option<String> {
         .or_else(|| triage_answer(prompt))
         .or_else(|| reply_answers_answer(prompt))
         .or_else(|| waiting_answer(prompt))
+        .or_else(|| campaign_replies_answer(prompt))
         .or_else(|| nudge_answer(prompt))
         .or_else(|| reading_answer(prompt))
         .or_else(|| guide_answer(prompt))

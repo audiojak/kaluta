@@ -145,8 +145,17 @@ struct SamePersonSheet: View {
     @Environment(AppModel.self) private var model
     @State private var typed = ""
     @State private var found: [ContactSummary] = []
+    /// Kaluta's suggestion, shown until something is typed: the same name
+    /// at an address the user has written to. Never joined unasked.
+    @State private var suggested: [ContactSummary] = []
     @State private var error: String?
     @FocusState private var focused: Bool
+
+    /// The line over the suggestions (spec §14.16).
+    static func suggestionLine(_ count: Int) -> String {
+        count == 1 ? "You have written to this address under the same name:"
+            : "You have written to these addresses under the same name:"
+    }
 
     var body: some View {
         Dialog(title: "Same Person As…",
@@ -157,7 +166,10 @@ struct SamePersonSheet: View {
                 .onChange(of: typed) { Task { await find() } }
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    ForEach(found, id: \.listTag) { other in
+                    if typed.isEmpty, !suggested.isEmpty {
+                        Text(Self.suggestionLine(suggested.count)).font(TypeRole.meta).foregroundStyle(.secondary)
+                    }
+                    ForEach(typed.isEmpty ? suggested : found, id: \.listTag) { other in
                         Button {
                             Task { await join(other) }
                         } label: {
@@ -184,6 +196,10 @@ struct SamePersonSheet: View {
             CancelButton { model.contacts.sheet = nil }
         }
         .onAppear { focused = true }
+        .task {
+            guard let core = model.core, let id = model.contacts.contact?.personId else { return }
+            suggested = (try? await core.contactSamePersonSuggestions(id)) ?? []
+        }
     }
 
     private func find() async {

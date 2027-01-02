@@ -1082,6 +1082,26 @@ mod tests {
         assert!(block_on(core.forward_rule_proposals()).unwrap().is_empty());
     }
 
+    /// The demo's forwarded receipts are a pattern by the watcher's own
+    /// rules, so Teach Kaluta has a forwarding rule to show (`oagc-djcf`).
+    #[test]
+    fn the_demo_mailbox_has_a_forwarding_rule_to_propose() {
+        let s = crate::guide::tests::demo("forward-demo");
+        let core = &s.1;
+        crate::analysis_run::tests::stop_scheduler(core);
+        block_on(core.debug_seed_workflow_demo(20)).unwrap();
+        assert!(block_on(core.forward_rule_proposals()).unwrap().is_empty(), "made by the watcher, not seeded");
+        block_on(core.refresh_forward_rule_proposals()).unwrap();
+        let proposed = block_on(core.forward_rule_proposals()).unwrap();
+        assert_eq!(proposed.len(), 1);
+        let p = &proposed[0];
+        assert_eq!(
+            p.statement,
+            "Forward mail from billing@ledgerline.example.com starting “Receipt: Ledgerline,” to books@example.org"
+        );
+        assert_eq!(p.evidence.len(), 3);
+    }
+
     #[test]
     fn forwards_to_different_people_or_by_a_rule_are_no_pattern() {
         let sent = |n: i64, to: &str| SentForward {
@@ -1216,6 +1236,22 @@ mod tests {
         block_on(core.delete_forward_rule(rule.id)).unwrap();
         assert!(block_on(core.forward_rules()).unwrap().is_empty());
         assert!(block_on(core.forward_marks("t-new".into())).unwrap().is_empty(), "its marks go with it");
+    }
+
+    /// *Forward* in the composer carries the original's files as a rule's
+    /// forward does (`oagc-qka0`): they are the draft's own, so they show
+    /// in the composer and can be removed.
+    #[test]
+    fn a_forward_from_the_composer_carries_the_originals_files() {
+        let core = core("composer-forward");
+        put(&core, vec![arrived("m1", 1_790_000_000_000, SHOP, "Your receipt from Shop #1", Some("receipt.pdf"))]);
+        let draft = block_on(core.forward_draft("m1".into())).unwrap();
+        assert_eq!(draft.subject, "Fwd: Your receipt from Shop #1");
+        let names: Vec<&str> = draft.attachments.iter().map(|a| a.filename.as_str()).collect();
+        assert_eq!(names, ["receipt.pdf"]);
+        assert_eq!(std::fs::read(&draft.attachments[0].path).unwrap(), b"%PDF-1.4", "a copy the draft owns");
+        put(&core, vec![arrived("m2", 1_790_000_000_000, SHOP, "No file", None)]);
+        assert!(block_on(core.forward_draft("m2".into())).unwrap().attachments.is_empty());
     }
 
     /// The one place that needs a sync and a provider: mail it delivers is

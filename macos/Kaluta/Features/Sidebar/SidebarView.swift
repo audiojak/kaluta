@@ -121,6 +121,7 @@ struct SidebarView: View {
                             .badge(Int(campaign.toAnswer))
                             .tag(AppModel.campaignMailboxID(campaign.id))
                             .hoverHelp("\(campaign.name): \(CampaignsStore.subtitle(campaign))")
+                            .contextMenu { CampaignActions(campaign: campaign) }
                     }
                 }
             }

@@ -192,6 +192,8 @@ fn convert(raw: &[u8], mine: &HashSet<String>) -> Option<(IncomingMessage, Vec<L
         .collect();
     let incoming = IncomingMessage {
         sender_auth: None,
+        // An archive's messages have their headers: what they say is kept.
+        automatic: Some(headers.automatic),
         id,
         thread_id,
         rfc822_message_id: headers.message_id.clone(),

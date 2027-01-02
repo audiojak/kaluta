@@ -63,6 +63,12 @@ pub struct CampaignReply {
     pub state: String,
     /// The user gave the state; else it follows the mail.
     pub by_user: bool,
+    /// What Kaluta read the reply as, when it has and the user has given
+    /// no state: `agreed`, `question`, `declined` (then also `state`) or
+    /// `asked_to_stop` (only said; the user's X confirms it).
+    pub proposed: Option<String>,
+    /// Why Kaluta read it so, in one line; empty with no reading.
+    pub reason: String,
 }
 
 /// One person in a campaign.
@@ -436,6 +442,8 @@ impl Core {
                         name: r.name,
                         state: r.state,
                         by_user: r.by_user,
+                        proposed: r.proposed,
+                        reason: r.proposed_reason,
                     }))
                 })
                 .await?)
@@ -485,6 +493,35 @@ impl Core {
         self.account_events().emit(CoreEvent::CampaignsChanged);
         Ok(())
     }
+
+    /// Call a campaign something else. The label on its conversations
+    /// keeps the name it was made with.
+    pub async fn campaign_rename(&self, id: i64, name: String) -> Result<(), CoreError> {
+        let name = name.trim().to_owned();
+        if name.is_empty() {
+            return Err(CoreError::new(ErrorKind::InvalidInput, "a campaign needs a name"));
+        }
+        let db = self.db()?;
+        let now = mail_sync::now_millis();
+        let found =
+            runtime::run(async move { Ok(db.write(move |tx| store::rename(tx, id, &name, now)).await?) }).await?;
+        if !found {
+            return Err(CoreError::new(ErrorKind::NotFound, "no such campaign"));
+        }
+        self.account_events().emit(CoreEvent::CampaignsChanged);
+        Ok(())
+    }
+
+    /// Remove a campaign from Kaluta: its people, their states and its
+    /// follow-ups go, and with them anything queued and not yet sent. The
+    /// mail stays, and so does its label. *Asked to stop* is the
+    /// account's and stays too (ADR 0027 line 7). This cannot be undone.
+    pub async fn campaign_remove(&self, id: i64) -> Result<(), CoreError> {
+        let db = self.db()?;
+        runtime::run(async move { Ok(db.write(move |tx| store::delete(tx, id)).await?) }).await?;
+        self.account_events().emit(CoreEvent::CampaignsChanged);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -519,6 +556,51 @@ mod tests {
     }
 
     #[test]
+    fn a_campaign_is_renamed_ended_and_removed_and_asked_to_stop_outlives_it() {
+        let core = core("rename-end-remove");
+        block_on(core.debug_seed_workflow_demo(20)).unwrap();
+        let id = block_on(core.campaigns()).unwrap()[0].id;
+        let named = |core: &Arc<Core>| block_on(core.campaigns()).unwrap().into_iter().find(|c| c.id == id);
+
+        block_on(core.campaign_rename(id, "  Design partners, spring  ".into())).unwrap();
+        assert_eq!(named(&core).unwrap().name, "Design partners, spring");
+        assert!(block_on(core.campaign_rename(id, "  ".into())).is_err(), "a campaign needs a name");
+        assert!(block_on(core.campaign_rename(id + 99, "Other".into())).is_err());
+
+        // Ended: its people keep their states, and it can be set running again.
+        let before = block_on(core.campaign(id)).unwrap().people.len();
+        block_on(core.campaign_set_running(id, false)).unwrap();
+        let ended = block_on(core.campaign(id)).unwrap();
+        assert!(!ended.campaign.running);
+        assert_eq!(ended.people.len(), before);
+        block_on(core.campaign_set_running(id, true)).unwrap();
+        assert!(named(&core).unwrap().running);
+
+        // Removed: the campaign and its people go; the mail, and the word
+        // of someone who asked to stop, stay.
+        let person = ended.people.iter().find(|p| p.thread_id.is_some()).unwrap().clone();
+        block_on(core.campaign_set_state(id, person.email.clone(), Some("asked_to_stop".into()))).unwrap();
+        block_on(core.campaign_remove(id)).unwrap();
+        assert!(named(&core).is_none());
+        assert!(block_on(core.campaign(id)).is_err());
+        let (db, email, thread) = (core.db().unwrap(), person.email.clone(), person.thread_id.clone().unwrap());
+        let (stopped, mail) = block_on(crate::runtime::run(async move {
+            Ok::<_, CoreError>(
+                db.read(move |c| {
+                    Ok((
+                        store::asked_to_stop(c, &email)?,
+                        mail_store::read::get_thread(c, &mail_domain::ThreadId::new(thread))?.is_some(),
+                    ))
+                })
+                .await?,
+            )
+        }))
+        .unwrap();
+        assert!(stopped, "asked to stop is the account's");
+        assert!(mail, "the mail stays");
+    }
+
+    #[test]
     fn the_demo_has_a_campaign_and_its_page_is_not_empty() {
         let core = core("demo");
         block_on(core.debug_seed_workflow_demo(20)).unwrap();
@@ -527,7 +609,9 @@ mod tests {
         assert_eq!(all.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["Design partners", "Spring workshop"]);
         let c = &all[0];
         assert_eq!((c.name.as_str(), c.people, c.aim_count, c.running), ("Design partners", 14, Some(10), true));
-        assert_eq!((of(c, "to_answer"), of(c, "no_answer"), of(c, "agreed")), (4, 5, 2));
+        // One of the four replies Kaluta has read as a question owed.
+        assert_eq!((of(c, "to_answer"), of(c, "question"), of(c, "no_answer"), of(c, "agreed")), (3, 1, 5, 2));
+        assert_eq!(c.to_answer, 4, "all four are still owed an answer");
         // What its card on Today says is due (step C9); none to a campaign not sent.
         assert_eq!((c.follow_up_due, all[1].follow_up_due), (5, 0));
         let page = block_on(core.campaign(c.id)).unwrap();
@@ -621,7 +705,10 @@ mod tests {
         // Done with no answer sent: answered, and owed nothing.
         block_on(core.decide_workflow_item(set.id, set.items[0].key.clone(), "done".into(), 1_000)).unwrap();
         let after = block_on(core.campaigns()).unwrap().remove(0);
-        assert_eq!((after.to_answer, of(&after, "to_answer"), of(&after, "answered")), (3, 3, of(&c, "answered") + 1));
+        assert_eq!(
+            (after.to_answer, of(&after, "to_answer"), of(&after, "answered")),
+            (3, of(&c, "to_answer") - 1, of(&c, "answered") + 1)
+        );
         // Undone: to answer again.
         assert!(block_on(core.undo_workflow_decision(set.id, set.items[0].key.clone())).unwrap());
         assert_eq!(block_on(core.campaigns()).unwrap()[0].to_answer, 4);

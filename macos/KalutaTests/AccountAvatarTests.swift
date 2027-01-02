@@ -40,6 +40,9 @@ struct AccountMenuTests {
     @Test func menuTitlesShowNameAddressAndUnread() {
         #expect(AccountMenuItems.title(summary("a", email: "a@example.com")) == "a@example.com")
         #expect(AccountMenuItems.title(summary("a", email: "a@example.com", name: "Ada", unread: 12)) == "Ada — a@example.com (12)")
+        // Another account whose sign-in was refused says so in its row (`oagc-8ssu`).
+        #expect(AccountMenuItems.title(summary("a", email: "a@example.com", unread: 3), needsSignIn: true)
+            == "a@example.com (3) · Sign in again")
     }
 
     @Test func menuAvatarsRenderForPicturelessAndArchiveAccounts() {

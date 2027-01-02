@@ -28,12 +28,17 @@ final class NewMailNotifier: NSObject {
     var openGuideDecisions: ((String?) -> Void)?
     /// Opens Analysis, in this account (or the open one).
     var openAnalysis: ((String?) -> Void)?
+    /// Shows the account whose sign-in was refused, where its notice is.
+    var openSignIn: ((String?) -> Void)?
     /// A reply-landed alert's buttons: reply in the conversation, or be
     /// reminded of it tomorrow (thread, account).
     var replyInThread: ((String, String?) -> Void)?
     var remindTomorrow: ((String, String?) -> Void)?
 
     nonisolated static let replyCategory = "reply-landed"
+    /// An account needs signing in again: shown even while Kaluta is in
+    /// front, since it may be an account that is not on screen.
+    nonisolated static let signInCategory = "sign-in-needed"
     nonisolated static let replyAction = "reply"
     nonisolated static let remindAction = "remind-tomorrow"
 
@@ -144,6 +149,27 @@ final class NewMailNotifier: NSObject {
         post(UNNotificationRequest(identifier: "analysis-\(UUID().uuidString)", content: content, trigger: nil))
     }
 
+    /// An account's sign-in was refused and its mail has stopped (`oagc-8ssu`).
+    /// `onScreen`: it is the open account and Kaluta is in front, where
+    /// the notice in the window already says so.
+    func announceSignInNeeded(email: String?, accountID: String?, onScreen: Bool) {
+        guard !onScreen else { return }
+        post(Self.signInRequest(email: email, accountID: accountID))
+    }
+
+    static func signInRequest(email: String?, accountID: String?) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = "Mail has stopped syncing"
+        content.body = "Google needs you to sign in again\(email.map { " for \($0)" } ?? ""). No new mail arrives until you do."
+        content.sound = .default
+        content.categoryIdentifier = signInCategory
+        content.threadIdentifier = "sign-in"
+        // Clicking it shows the account (`openSignIn`). One an account:
+        // a later refusal replaces the earlier notification.
+        content.userInfo = ["signIn": true, "accountID": accountID ?? ""]
+        return UNNotificationRequest(identifier: "sign-in-\(accountID ?? "")", content: content, trigger: nil)
+    }
+
     func announceGuide(decisions: Int, accountID: String? = nil) {
         guard decisions > 0, !isAppActive() else { return }
         post(Self.guideRequest(decisions: decisions, accountID: accountID))
@@ -234,6 +260,7 @@ extension NewMailNotifier: UNUserNotificationCenterDelegate {
         let accountID = info["accountID"] as? String
         let guide = info["guide"] as? Bool ?? false
         let analysis = info["analysis"] as? Bool ?? false
+        let signIn = info["signIn"] as? Bool ?? false
         let action = response.actionIdentifier
         let account = accountID.flatMap { $0.isEmpty ? nil : $0 }
         if action == Self.remindAction, let threadID {
@@ -251,6 +278,7 @@ extension NewMailNotifier: UNUserNotificationCenterDelegate {
             NSApp.activate()
             if guide { openGuideDecisions?(accountID.flatMap { $0.isEmpty ? nil : $0 }) }
             if analysis { openAnalysis?(accountID.flatMap { $0.isEmpty ? nil : $0 }) }
+            if signIn { openSignIn?(account) }
             if let threadID, !threadID.isEmpty { openThread?(threadID, accountID) }
         }
     }
@@ -259,6 +287,7 @@ extension NewMailNotifier: UNUserNotificationCenterDelegate {
     /// answer the user asked to hear about is shown anyway.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        notification.request.content.categoryIdentifier == Self.replyCategory ? [.banner, .sound] : []
+        let category = notification.request.content.categoryIdentifier
+        return category == Self.replyCategory || category == Self.signInCategory ? [.banner, .sound] : []
     }
 }

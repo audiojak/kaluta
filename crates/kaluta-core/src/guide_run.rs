@@ -199,6 +199,8 @@ pub(crate) enum AgentTask {
     Waiting,
     /// Which waiting conversations deserve a nudge, and its words.
     Nudges,
+    /// Where a reply to a campaign puts its person.
+    CampaignReplies,
     /// Which task an email belongs to.
     TaskMatch,
     /// Notes about a contact from their mail.
@@ -234,6 +236,7 @@ impl AgentTask {
             AgentTask::Triage
             | AgentTask::Reading
             | AgentTask::Waiting
+            | AgentTask::CampaignReplies
             | AgentTask::TaskMatch
             | AgentTask::ContactNotes
             | AgentTask::ContactMerge => Low,
@@ -780,7 +783,13 @@ mod tests {
     #[test]
     fn background_tasks_are_quick_to_sort_and_think_more_to_write_or_learn() {
         use agent_api::Effort::{Low, Medium};
-        for task in [AgentTask::Triage, AgentTask::Reading, AgentTask::Waiting, AgentTask::TaskMatch] {
+        for task in [
+            AgentTask::Triage,
+            AgentTask::Reading,
+            AgentTask::Waiting,
+            AgentTask::TaskMatch,
+            AgentTask::CampaignReplies,
+        ] {
             assert_eq!(task.effort(), Low, "{task:?}");
         }
         for task in [AgentTask::ContactNotes, AgentTask::ContactMerge] {

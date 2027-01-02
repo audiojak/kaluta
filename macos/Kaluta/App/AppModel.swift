@@ -258,8 +258,11 @@ final class AppModel {
         if typed.lowercased().contains("tag:"), let core {
             Task {
                 let unknown = (try? await core.unknownSearchTags(typed)) ?? []
-                // Only the answer for what the field says now; a tag still being typed is not unknown yet.
-                if typed == searchText { unknownSearchTags = TagCompletion.partial(in: typed) == nil ? unknown : [] }
+                // Only the answer for what the field says now. A tag still
+                // being typed is not unknown while some tag could complete it.
+                if typed == searchText {
+                    unknownSearchTags = TagCompletion.stillCompleting(typed, tags: contacts.tags) ? [] : unknown
+                }
             }
         } else {
             unknownSearchTags = []
@@ -404,6 +407,9 @@ final class AppModel {
     }
     /// Set when Google rejected the stored credentials; shows a banner.
     private(set) var needsReauthentication = false
+    /// Accounts other than the open one whose sign-in was refused since
+    /// launch: marked in the account menu until shown (`oagc-8ssu`).
+    private(set) var signInNeededAccounts: Set<String> = []
     /// Why a sign-in is needed, so Settings can say what happened.
     enum ReauthenticationReason { case googleRejected, savedSignInUnavailable }
     private(set) var reauthenticationReason: ReauthenticationReason?
@@ -479,7 +485,6 @@ final class AppModel {
     var forwardRulesRevision = 0
     /// A forwarding rule being edited from Teach Kaluta.
     var forwardRuleSheet: ForwardRuleSheet?
-    var teachSelection: String?
     /// What the window shows when no review is open (spec §14.13): the start
     /// screen (home) or the mail view.
     var home: WorkflowHome = .start
@@ -624,6 +629,11 @@ final class AppModel {
         }
         notifier.remindTomorrow = { [weak self] thread, account in
             Task { await self?.remindTomorrow(threadID: thread, accountID: account) }
+        }
+        notifier.openSignIn = { [weak self] account in
+            guard let self, let account, account != self.openAccountID,
+                  self.accounts.contains(where: { $0.id == account }) else { return }
+            Task { await self.switchAccount(to: account) }
         }
         notifier.openAnalysis = { [weak self] account in
             guard let self else { return }
@@ -1156,6 +1166,8 @@ final class AppModel {
             placeByAccount[current] = (selectedMailboxID, selectedThreadID)
         }
         defaults.set(accountID, forKey: "accountID")
+        // Its own notice says it from here on.
+        signInNeededAccounts.remove(accountID)
         let place = placeByAccount[accountID]
         selectedThreadIDs = []
         selectedThreadID = nil
@@ -1985,6 +1997,13 @@ final class AppModel {
                 if progress.run?.status == .done { await analysisReviewed(accountID: tagged.accountID) }
             case .analysisChanged:
                 await refreshAnalysisDots()
+            case let .error(error) where error.kind == .auth:
+                // Another account's sign-in was refused: nothing on screen
+                // says so, so its menu row is marked and the user is told.
+                if let id = tagged.accountID, signInNeededAccounts.insert(id).inserted {
+                    notifier.announceSignInNeeded(email: accounts.first { $0.id == id }?.email, accountID: id,
+                                                  onScreen: false)
+                }
             default:
                 break
             }
@@ -2023,6 +2042,12 @@ final class AppModel {
         case let .error(error):
             logger.error("core error: \(error.message, privacy: .private)")
             if error.kind == .auth {
+                // Told once, when it happens, unless the window's own
+                // notice is in front of the user.
+                if !needsReauthentication {
+                    notifier.announceSignInNeeded(email: accountEmail, accountID: openAccountID,
+                                                  onScreen: notifier.isAppActive())
+                }
                 needsReauthentication = true
                 reauthenticationReason = .googleRejected
             }

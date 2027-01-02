@@ -83,20 +83,23 @@ struct AccountMenuItems: View {
                 Task { await model.switchAccount(to: account.id) }
             } label: {
                 let unseen = model.unseenAnalysisAccounts.contains(account.id)
+                let signIn = model.signInNeededAccounts.contains(account.id)
                 Image(nsImage: AccountAvatar.menuImage(account, current: account.id == model.openAccountID,
                                                        unseen: unseen))
                 // The dot is in the picture; VoiceOver reads it from the title.
-                Text(AccountMenuItems.title(account))
-                    .accessibilityLabel(AccountMenuItems.title(account) + (unseen ? ", new proposals" : ""))
+                Text(AccountMenuItems.title(account, needsSignIn: signIn))
+                    .accessibilityLabel(AccountMenuItems.title(account, needsSignIn: signIn) + (unseen ? ", new proposals" : ""))
             }
             .keyboardShortcut(index < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .control) : nil)
         }
     }
 
-    /// "Work Me — work@example.com (12)".
-    static func title(_ account: AccountSummary) -> String {
+    /// "Work Me — work@example.com (12)"; an account whose sign-in was
+    /// refused says so in words, since nothing else on screen does.
+    static func title(_ account: AccountSummary, needsSignIn: Bool = false) -> String {
         var title = account.displayName.map { "\($0) — \(account.email)" } ?? account.email
         if account.inboxUnread > 0 { title += " (\(account.inboxUnread))" }
+        if needsSignIn { title += " · Sign in again" }
         return title
     }
 }

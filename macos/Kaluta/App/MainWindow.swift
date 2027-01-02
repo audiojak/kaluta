@@ -89,12 +89,8 @@ struct MainWindow: View {
         .sheet(item: Binding(get: { model.guidePrompt }, set: { model.guidePrompt = $0 })) { prompt in
             GuidePromptSheet(prompt: prompt)
         }
-        .sheet(item: Bindable(model.campaigns).naming) { naming in
-            CampaignNameSheet(naming: naming)
-        }
-        .sheet(isPresented: Bindable(model.campaigns).starting) {
-            CampaignNewSheet()
-        }
+        // Campaigns' sheets and the question before one is removed.
+        .modifier(CampaignSheets())
         .sheet(item: Binding(get: { model.bulkTasks }, set: { if $0 == nil { model.closeBulkTasks() } })) { draft in
             BulkTaskSheet(draft: draft)
         }

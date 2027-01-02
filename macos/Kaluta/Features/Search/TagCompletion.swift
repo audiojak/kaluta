@@ -72,6 +72,13 @@ enum TagCompletion {
         return out
     }
 
+    /// The text ends in a tag that some tag on the list could still
+    /// complete: the menu is offering it, so it is not called unknown yet.
+    /// With nothing left to offer ("tag:wizard") it is (`oagc-7cgk.15`).
+    static func stillCompleting(_ text: String, tags: [ContactTagInfo]) -> Bool {
+        !groups(for: text, tags: tags).isEmpty
+    }
+
     /// Tags no contact has, shown after those in use: enough to find one
     /// by typing, not the whole list at once.
     static let unusedShown = 12

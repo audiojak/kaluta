@@ -51,6 +51,10 @@ const START_PEOPLE: &[(&str, &str)] = &[
 ];
 const START_STOPPED: &str = "rafael.quintero@example.org";
 
+/// The reply Kaluta has already read, and what it made of it.
+pub const READ_EMAIL: &str = "ines.bergstrom@example.org";
+const READ_REASON: &str = "She would like to, and asks which day the calls are on.";
+
 /// What followed the ask.
 enum Then {
     Nothing,
@@ -237,18 +241,14 @@ pub fn generate(db: &Db, now: i64) -> StoreResult<DemoStats> {
             Then::Bounced => {
                 let daemon = EmailAddress::new(Some("Mail Delivery Subsystem"), "mailer-daemon@example.com");
                 let text = format!("Your message to {email} could not be delivered: the address was not found.");
-                messages.push(message(
-                    &thread,
-                    1,
-                    daemon,
-                    me.clone(),
-                    format!("Undeliverable: {SUBJECT}"),
-                    &text,
-                    sent + MINUTE,
-                ));
+                let mut m =
+                    message(&thread, 1, daemon, me.clone(), format!("Undeliverable: {SUBJECT}"), &text, sent + MINUTE);
+                // As its headers would have said (migration 0056).
+                m.automatic = Some(mail_domain::Automatic::Bounce);
+                messages.push(m);
             }
             Then::Away(text) => {
-                messages.push(message(
+                let mut m = message(
                     &thread,
                     1,
                     them.clone(),
@@ -256,7 +256,9 @@ pub fn generate(db: &Db, now: i64) -> StoreResult<DemoStats> {
                     format!("Automatic reply: {SUBJECT}"),
                     text,
                     sent + MINUTE,
-                ));
+                );
+                m.automatic = Some(mail_domain::Automatic::Reply);
+                messages.push(m);
             }
         }
         threads.push(thread);
@@ -275,6 +277,17 @@ pub fn generate(db: &Db, now: i64) -> StoreResult<DemoStats> {
                 campaigns::set_state(tx, made.id, email, Some(state), now - DAY)?;
             }
         }
+        // Kaluta has read one of the replies (`oagc-kscm.11`): a question
+        // to answer first, which is her state until the user says.
+        campaigns::propose(
+            tx,
+            made.id,
+            READ_EMAIL,
+            &format!("{}-m1", key(READ_EMAIL)),
+            "question",
+            READ_REASON,
+            now - DAY,
+        )?;
         // Begun the day before the other went out, and still not sent.
         let began = now - 6 * DAY;
         tx.execute("INSERT OR IGNORE INTO asked_to_stop (email, at) VALUES (?1, ?2)", (START_STOPPED, now - 40 * DAY))?;
@@ -308,8 +321,19 @@ mod tests {
         let of = |s: &str| counts.iter().find(|(state, _)| state == s).map_or(0, |(_, n)| *n);
         assert_eq!(
             (of("to_answer"), of("no_answer"), of("away"), of("bounced"), of("answered"), of("agreed")),
-            (4, 5, 1, 1, 1, 2)
+            (3, 5, 1, 1, 1, 2)
         );
+        // One reply has been read by Kaluta: a question owed, by its
+        // reading, and she is still owed an answer in the round.
+        assert_eq!(of("question"), 1);
+        let round = db.read_blocking(campaigns::round).unwrap();
+        assert_eq!(round.len(), 4);
+        let read = round.iter().find(|r| r.email == READ_EMAIL).expect("the reply Kaluta read is in the round");
+        assert_eq!(
+            (read.state.as_str(), read.by_user, read.proposed.as_deref()),
+            ("question", false, Some("question"))
+        );
+        assert!(!read.proposed_reason.is_empty());
         assert_eq!(counts.iter().map(|(_, n)| n).sum::<u32>(), PEOPLE.len() as u32, "one state each");
         let people = db.read_blocking(move |c| campaigns::members(c, id)).unwrap();
         assert!(people.iter().filter(|m| m.state == "to_answer").all(|m| !m.last_said.is_empty()));

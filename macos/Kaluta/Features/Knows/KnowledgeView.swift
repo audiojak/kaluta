@@ -77,7 +77,7 @@ struct KnowledgeView: View {
     @FocusState private var filterFocused: Bool
 
     var body: some View {
-        let names = Dictionary(model.contacts.list.compactMap { c in c.personId.map { ($0, c.name) } }, uniquingKeysWith: { a, _ in a })
+        let names = model.contacts.names
         let all = KnowledgeItem.items(facts: model.facts.facts, guide: model.guide.entries)
             + KnowledgeItem.items(contactFacts: contactFacts, names: names)
         let chosen = KnowledgeItem.Tab(rawValue: tab ?? "") ?? .all

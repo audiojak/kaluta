@@ -81,6 +81,10 @@ pub struct FetchedMessage {
     /// What the provider's receiving server concluded about the sender;
     /// `None` when the provider does not say (the stored one is kept).
     pub sender_auth: Option<mail_domain::SenderAuth>,
+    /// Whether the headers mark it a delivery failure or an automatic
+    /// reply; `None` when the provider gives no headers to tell from (the
+    /// stored one is kept).
+    pub automatic: Option<mail_domain::Automatic>,
     /// `None` when only metadata was fetched.
     pub body: Option<FetchedBody>,
 }

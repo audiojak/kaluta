@@ -203,4 +203,44 @@ struct SyncStatusTextTests {
         await model.handle(.init(accountID: nil, event: .syncPaused(until: nil)))
         #expect(model.syncPausedUntil == nil)
     }
+
+    /// A sign-in Google refused is told where nothing on screen says it
+    /// (`oagc-8ssu`): another account's, once, with its menu row marked;
+    /// the open account's only while Kaluta is not in front.
+    @Test func aRefusedSignInIsToldOnceWhereTheWindowDoesNotSayIt() async {
+        let model = AppModel(core: nil, defaults: UserDefaults(suiteName: "kaluta-tests-\(UUID().uuidString)")!)
+        var posted: [UNNotificationRequest] = []
+        model.notifier.post = { posted.append($0) }
+        model.notifier.isAppActive = { true }
+        let refused = { (account: String?) in
+            CoreClientEvent.Tagged(accountID: account, event: .error(CoreClientError(kind: .auth, message: "invalid_grant")))
+        }
+        await model.handle(refused("other"))
+        await model.handle(refused("other"))
+        #expect(model.signInNeededAccounts == ["other"])
+        #expect(posted.map(\.identifier) == ["sign-in-other"], "once, even with Kaluta in front")
+        #expect(posted.first?.content.categoryIdentifier == NewMailNotifier.signInCategory)
+        #expect(posted.first?.content.userInfo["signIn"] as? Bool == true)
+        #expect(!model.needsReauthentication, "the window's notice is the open account's")
+
+        // The open account, in front of the user: the window says it.
+        await model.handle(refused(nil))
+        #expect(model.needsReauthentication && posted.count == 1)
+
+        let request = NewMailNotifier.signInRequest(email: "ada@example.com", accountID: "a")
+        #expect(request.content.title == "Mail has stopped syncing")
+        #expect(request.content.body == "Google needs you to sign in again for ada@example.com. No new mail arrives until you do.")
+    }
+
+    @Test func aRefusedSignInInTheBackgroundIsTold() async {
+        let model = AppModel(core: nil, defaults: UserDefaults(suiteName: "kaluta-tests-\(UUID().uuidString)")!)
+        var posted: [UNNotificationRequest] = []
+        model.notifier.post = { posted.append($0) }
+        model.notifier.isAppActive = { false }
+        let refused = CoreClientEvent.Tagged(accountID: nil, event: .error(CoreClientError(kind: .auth, message: "invalid_grant")))
+        await model.handle(refused)
+        await model.handle(refused)
+        #expect(model.needsReauthentication)
+        #expect(posted.count == 1, "once, when it happens")
+    }
 }

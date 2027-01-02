@@ -864,6 +864,16 @@ were refused by Gmail, and nothing on screen said so.
   arrives and changes wait, and *Sign In Again…*; it stays until fixed.
   The footer says *Not Syncing · Sign in again to get new mail*, never
   *Trying again shortly*: a rejected sign-in is not retried.
+  *Where the window does not say it (amended 2027-01-02, oagc-8ssu).*
+  The notice is the open account's, and only seen with Kaluta in front.
+  So a sign-in rejected while Kaluta is in the background, or for an
+  account that is not the open one, posts one system notification (*Mail
+  has stopped syncing*, naming the account; shown even with Kaluta in
+  front when it is another account's), once a rejection, one standing
+  per account. Clicking it shows that account. Another account's row in
+  the account menu reads *· Sign in again* until it is shown, where its
+  own notice takes over. This is not the new-mail setting's to turn
+  off: it says that mail has stopped.
 - *The calendar is kept (amended 2026-11-14).* Signing in again asked
   for mail access only, so the new token dropped the calendar and
   invitations could no longer be answered (§14.9). Signing in again now
@@ -3751,7 +3761,11 @@ outbox every 30 s or on close.
 reply's window shows the conversation above the draft, in a pane that can
 be resized or hidden: the latest message open, earlier ones as rows that
 open when clicked, as in the reader (drafts left out). A forward keeps the
-original under the draft. Writing help's field is as large as the main
+original under the draft, and carries the original's attached files
+(not its inline pictures) as the draft's own: they show in the composer
+and can be removed; a file that cannot be fetched stops the forward with
+an error rather than going without it *(fixed 2027-01-02, `oagc-qka0`:
+only a forwarding rule's forward carried them before)*. Writing help's field is as large as the main
 window's prompt and grows with what is typed (⌥Return for a new line).
 Tab in the body goes to writing help. The body sits in a frame of its own
 with a formatting bar under it, as in Gmail, in every composer: bold,
@@ -5710,7 +5724,14 @@ user asked.
   or that comes from one of the people asked, by any of their addresses
   (§14.16), under the same subject. **A delivery failure is not an
   answer, and neither is an automatic reply** (away, out of office):
-  told by sender and subject, since headers are not kept. The wait goes
+  told first by the message's own headers, kept at sync *(amended
+  2027-01-02, `oagc-n3m3.4`, migration `0056_automatic`: a delivery
+  status report, `multipart/report; report-type=delivery-status`, or
+  `X-Failed-Recipients` is a failure; `Auto-Submitted: auto-replied`,
+  `X-Autoreply`, `X-Autorespond` or `Precedence: auto_reply` is an
+  automatic reply; `messages.automatic` is `bounce`, `reply` or `no`,
+  over IMAP and the API alike)*, and otherwise, as for mail synced
+  before that, by sender and subject. The wait goes
   on; a failure is said on the item ("A delivery failure came back") and
   in the rail ("Bounced · 9 days"). **Whom a wait is on.** Everyone the
   message asked: To and Bcc (Cc when there is nobody else), without the
@@ -5887,6 +5908,8 @@ account per day, surviving a quit like the daily review: each job finds
 its own work in the store, batch by batch, and what it did each day is
 counted in `workflow_job_days` against its cap. *(Amendment 2026-11-25:
 the Contact facts job has no cap unless the user sets one, §14.16.)*
+*(Amendment 2027-01-02: a job reads the replies to running campaigns,
+§14.17.)*
 When the agent cannot
 work, the jobs wait an hour and try again; opening a workflow stops them
 between batches until it is closed. While workflows are a preview
@@ -6550,6 +6573,26 @@ writes to from two accounts is two contacts.
   topmost `Authentication-Results` naming `mx.google.com`; other
   providers store nothing, which reads as *none*.
 
+**Added 2027-01-02 (`oagc-7cgk.9`, `.10`, `.15`, `.17`).**
+
+- ***Same Person As…* suggests.** Before anything is typed the dialog
+  lists up to five other addresses under the same display name that the
+  user has written to (never one only received from), under a line
+  saying so. Choosing one joins them; nothing is joined otherwise.
+- ***Forget This Contact* is not asked first.** It is one undoable
+  change, and only what cannot be undone is confirmed (ADR 0006).
+- **The offer to keep learning** is also made in Learning Settings,
+  above *Learn From Past Mail…*, once a dive has finished with the job
+  off; it is the same one-time offer as on a contact's page.
+- **A tag nobody has is said at once.** "No tag named …" shows as soon
+  as no tag on the list could complete what is typed, without waiting
+  for a space after it.
+- **What Kaluta Knows names every contact** whatever the Contacts list
+  is filtered to.
+- **Still different:** a wait or a task on the page opens its
+  conversation, not the Waiting or Tasks workflow, and a wait says the
+  date it began, not how long ago.
+
 ### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; built as far as step C9)**
 
 A campaign is one ask to many people, sent as the user from their own
@@ -6628,8 +6671,29 @@ is then kept for the account. A state the user gave stays when the
 person writes again; they are in the round all the same, marked *Wrote
 again* on the page. The round ends on *That's the round* with where each
 campaign stands (agreed against the aim, still to answer, still to hear
-from). A reply the round holds is in neither Triage nor Replies. Kaluta
-does not yet propose the state from the reply.
+from). A reply the round holds is in neither Triage nor Replies.
+
+**Built (2027-01-02, `oagc-kscm.11`): Kaluta proposes the state.** A
+background job, *campaign replies* (§14.13 Background jobs; ten replies
+a prompt, 100 a day for the account, low effort), reads each reply owed
+an answer in a running campaign, with the campaign's aim, and says
+where it puts its person: *agreed*, *a question owed*, *declined*,
+*asked to stop*, or none of these, with one line why. *Agreed*, *a
+question owed* and *declined* become the person's state, marked as
+Kaluta's reading, until the user gives one: the round's card says
+"agreed, as Kaluta reads it", the line under it says why, the state's
+button carries Kaluta's ring, and its key makes the state the user's;
+any other key says otherwise. A reading deals with nobody: the person
+is still owed an answer, and is in the round. *Asked to stop* is never
+taken from a reading: the card says Kaluta reads the reply so, and
+nothing is set, for the campaign or the account, until the user presses
+X and confirms (ADR 0027 line 7). A reply is read once; when the person
+writes again the reading no longer stands and the new reply is read. A
+state the user gave is never changed by a reading. Stored on
+`campaign_members` (`proposed`, `proposed_reason`, `proposed_for`:
+migration `0057_campaign_proposed`). The demo campaign has one reply
+read. Not built: the round does not ask for ready answers itself; they
+show where triage has looked.
 
 **Built (2026-12-30, step C6): the follow-up.** A running campaign is
 *due* a follow-up when people in *No answer yet* have had its last
@@ -6736,6 +6800,17 @@ how many ("4 replies to your campaigns are waiting") and starts the
 round, which then goes back to Today. The round is the *Next* card only
 when no other job has anything in it; comparing it with the age of the
 other things owed is not built.
+
+**Built (2027-01-02, `oagc-kscm.10`): rename, end, remove.** A campaign's
+row in the sidebar has a menu, and its page has the same one
+(*Campaign*): **Rename…** gives it another name (the label on its
+conversations keeps the name it was made with); **End Campaign** stops
+it being followed, its people keeping their states, and **Set Running
+Again** undoes that; **Remove from Kaluta…** is asked first, since it
+cannot be undone: the campaign, its people and their states, its
+follow-ups and anything queued and not yet sent go; the mail and its
+label stay, and *asked to stop* stays with the account. If the removed
+campaign's page was open, Today takes its place.
 
 ## 15. Security Model and Threat Model
 

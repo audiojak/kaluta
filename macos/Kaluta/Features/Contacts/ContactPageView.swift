@@ -553,8 +553,9 @@ struct ContactLearningAsk: View {
     private static let fill = 0.5
 }
 
-/// After a first deep dive with learning still off: offered once.
-private struct KeepLearningOffer: View {
+/// After a first deep dive with learning still off: offered once, on the
+/// contact's page and, for a dive begun there, in Learning Settings.
+struct KeepLearningOffer: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {

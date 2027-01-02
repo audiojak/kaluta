@@ -6,7 +6,7 @@
 //! helpers feed small synthetic snippets through the same parser so there is
 //! one decoder for encoded words, address lists, dates and charsets.
 
-use mail_domain::{EmailAddress, ListHeaders, Millis, SenderAuth};
+use mail_domain::{Automatic, EmailAddress, ListHeaders, Millis, SenderAuth};
 use mail_parser::{Address, Encoding, HeaderValue, MessageParser, MessagePart, MimeHeaders, PartType};
 
 /// A message as parsed from MIME. `html` is the original, unsanitized HTML.
@@ -36,6 +36,8 @@ pub struct ParsedHeaders {
     /// last server to handle the message added. Any below it may have been
     /// written by the sender.
     pub authentication_results: Option<String>,
+    /// What the headers say of a machine having sent it (`automatic`).
+    pub automatic: Automatic,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -265,7 +267,39 @@ fn headers_of(msg: &mail_parser::Message<'_>) -> ParsedHeaders {
             .find(|(name, _)| name.eq_ignore_ascii_case("Authentication-Results"))
             .map(|(_, value)| unfold(value))
             .filter(|v| !v.is_empty()),
+        automatic: automatic(msg),
     }
+}
+
+/// A delivery failure or an automatic reply, told from the headers that
+/// mail systems and responders add for the purpose:
+///
+/// - a delivery status report (`multipart/report; report-type=delivery-status`,
+///   RFC 3464) or `X-Failed-Recipients` is a bounce;
+/// - `Auto-Submitted: auto-replied` (RFC 3834), `X-Autoreply`, `X-Autorespond`
+///   or `Precedence: auto_reply` is an automatic reply.
+///
+/// `Auto-Submitted: auto-generated` alone says only that no person wrote
+/// it (a receipt, a notification), which is neither.
+fn automatic(msg: &mail_parser::Message<'_>) -> Automatic {
+    let header = |wanted: &str| {
+        msg.headers_raw()
+            .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
+            .map(|(_, value)| unfold(value).to_ascii_lowercase())
+    };
+    let report = msg.content_type().is_some_and(|c| {
+        c.ctype().eq_ignore_ascii_case("multipart")
+            && c.subtype().is_some_and(|s| s.eq_ignore_ascii_case("report"))
+            && c.attribute("report-type").is_some_and(|t| t.eq_ignore_ascii_case("delivery-status"))
+    });
+    if report || header("X-Failed-Recipients").is_some() {
+        return Automatic::Bounce;
+    }
+    let replied = header("Auto-Submitted").is_some_and(|v| v.starts_with("auto-replied"))
+        || header("X-Autoreply").is_some_and(|v| v != "no")
+        || header("X-Autorespond").is_some()
+        || header("Precedence").is_some_and(|v| v == "auto_reply");
+    if replied { Automatic::Reply } else { Automatic::No }
 }
 
 /// The DMARC verdict in an `Authentication-Results` value (RFC 8601), if
