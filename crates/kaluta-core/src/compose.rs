@@ -149,14 +149,21 @@ impl Core {
         .await
     }
 
+    /// A forward of `message_id`, with the original's attached files copied
+    /// into the draft (spec §14.5): they show in the composer and can be
+    /// removed there. A file that cannot be fetched is an error, never a
+    /// forward that silently leaves it out.
     pub async fn forward_draft(&self, message_id: String) -> Result<DraftInfo, CoreError> {
         self.refuse_if_archive()?;
         let db = self.db()?;
         let service = self.sync_service();
+        let cache = self.attachment_cache_dir()?;
+        let drafts_dir = self.data_path().join("DraftAttachments");
         runtime::run(async move {
             let id = MessageId(message_id);
             download_for_quote(service.as_deref(), &id).await;
-            Ok(mail_sync::forward_draft(&db, &id).await?.into())
+            let provider = service.as_ref().map(|s| s.engine().provider());
+            Ok(mail_sync::forward_draft_with_attachments(&db, provider, &cache, &drafts_dir, &id).await?.into())
         })
         .await
     }

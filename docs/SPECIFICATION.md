@@ -3751,7 +3751,11 @@ outbox every 30 s or on close.
 reply's window shows the conversation above the draft, in a pane that can
 be resized or hidden: the latest message open, earlier ones as rows that
 open when clicked, as in the reader (drafts left out). A forward keeps the
-original under the draft. Writing help's field is as large as the main
+original under the draft, and carries the original's attached files
+(not its inline pictures) as the draft's own: they show in the composer
+and can be removed; a file that cannot be fetched stops the forward with
+an error rather than going without it *(fixed 2027-01-02, `oagc-qka0`:
+only a forwarding rule's forward carried them before)*. Writing help's field is as large as the main
 window's prompt and grows with what is typed (⌥Return for a new line).
 Tab in the body goes to writing help. The body sits in a frame of its own
 with a formatting bar under it, as in Gmail, in every composer: bold,

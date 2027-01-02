@@ -1218,6 +1218,22 @@ mod tests {
         assert!(block_on(core.forward_marks("t-new".into())).unwrap().is_empty(), "its marks go with it");
     }
 
+    /// *Forward* in the composer carries the original's files as a rule's
+    /// forward does (`oagc-qka0`): they are the draft's own, so they show
+    /// in the composer and can be removed.
+    #[test]
+    fn a_forward_from_the_composer_carries_the_originals_files() {
+        let core = core("composer-forward");
+        put(&core, vec![arrived("m1", 1_790_000_000_000, SHOP, "Your receipt from Shop #1", Some("receipt.pdf"))]);
+        let draft = block_on(core.forward_draft("m1".into())).unwrap();
+        assert_eq!(draft.subject, "Fwd: Your receipt from Shop #1");
+        let names: Vec<&str> = draft.attachments.iter().map(|a| a.filename.as_str()).collect();
+        assert_eq!(names, ["receipt.pdf"]);
+        assert_eq!(std::fs::read(&draft.attachments[0].path).unwrap(), b"%PDF-1.4", "a copy the draft owns");
+        put(&core, vec![arrived("m2", 1_790_000_000_000, SHOP, "No file", None)]);
+        assert!(block_on(core.forward_draft("m2".into())).unwrap().attachments.is_empty());
+    }
+
     /// The one place that needs a sync and a provider: mail it delivers is
     /// put to the rules when the round ends, with nothing else asking, and
     /// what an automatic rule sends reaches the provider with the
