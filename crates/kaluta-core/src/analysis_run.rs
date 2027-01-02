@@ -751,6 +751,10 @@ pub(crate) mod tests {
         let s = crate::guide::tests::demo("analysis-daily");
         let core = &s.1;
         core.debug_use_fake_agents();
+        // The scheduler looks too, once the guide is learned. As if it had
+        // just tried, so that it does not start the day's review on half of
+        // what this test sets up (`oagc-gcca`: three pairs and no cap).
+        core.agents.analysis_attempts.lock().unwrap().insert("demo".into(), mail_sync::now_millis());
         learned(core);
         let now = mail_sync::now_millis();
         let first = pair(core, now - 3 * DAY, 0.3);
@@ -766,6 +770,9 @@ pub(crate) mod tests {
             core.agents.analysis_attempts.lock().unwrap().clear();
         }
         settled(core);
+        // Everything is in place: whichever look comes first, this one or
+        // the scheduler's, starts the same review.
+        core.agents.analysis_attempts.lock().unwrap().clear();
         rt(core.analysis_tick_inner(now)).unwrap();
         let run = wait_done(core);
         assert_eq!(run.status, GuideRunStatus::Done);
