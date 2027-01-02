@@ -412,6 +412,7 @@ fn inbound_message(record: &wire::Inbound, raw: Option<&[u8]>) -> FetchedMessage
             let snippet = snippet(parsed.text.as_deref().or(parsed.html.as_deref()).unwrap_or(""));
             FetchedMessage {
                 sender_auth: None,
+                automatic: None,
                 id,
                 thread_id,
                 label_ids,
@@ -458,6 +459,7 @@ fn inbound_message(record: &wire::Inbound, raw: Option<&[u8]>) -> FetchedMessage
             let text = record.body_text.clone();
             FetchedMessage {
                 sender_auth: None,
+                automatic: None,
                 id,
                 thread_id,
                 label_ids,
@@ -502,6 +504,7 @@ fn outbound_message(record: &wire::Sent) -> FetchedMessage {
     let text = record.body_text.clone();
     FetchedMessage {
         sender_auth: None,
+        automatic: None,
         id,
         thread_id,
         label_ids: vec![LabelId::new(system_labels::SENT)],

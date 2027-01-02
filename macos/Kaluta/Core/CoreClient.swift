@@ -941,6 +941,21 @@ final class CoreClient: Sendable {
         try await call { try await core.campaign(id: id) }
     }
 
+    /// Call a campaign something else; its label keeps its name.
+    func campaignRename(_ id: Int64, name: String) async throws(CoreClientError) {
+        try await call { try await core.campaignRename(id: id, name: name) }
+    }
+
+    /// End a campaign, or set it running again. Its people keep their states.
+    func campaignSetRunning(_ id: Int64, running: Bool) async throws(CoreClientError) {
+        try await call { try await core.campaignSetRunning(id: id, running: running) }
+    }
+
+    /// Remove a campaign from Kaluta. The mail and its label stay.
+    func campaignRemove(_ id: Int64) async throws(CoreClientError) {
+        try await call { try await core.campaignRemove(id: id) }
+    }
+
     /// Make a campaign of the conversations a search finds. Sends nothing.
     func campaignAdopt(name: String, query: String) async throws(CoreClientError) -> CampaignAdopted {
         try await call { try await core.campaignAdopt(name: name, query: query) }
@@ -1611,6 +1626,12 @@ final class CoreClient: Sendable {
 
     func contact(_ personID: Int64) async throws(CoreClientError) -> ContactInfo {
         try await call { try await core.contact(personId: personID) }
+    }
+
+    /// Whom *Same Person As…* suggests: the same display name at another
+    /// address the user has written to.
+    func contactSamePersonSuggestions(_ personID: Int64) async throws(CoreClientError) -> [ContactSummary] {
+        try await call { try await core.contactSamePersonSuggestions(personId: personID) }
     }
 
     /// The Contacts list: those with every tag in `tagIDs`, and with `search` anyone matching.

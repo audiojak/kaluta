@@ -852,6 +852,7 @@ fn to_fetched(
         date: h.date,
         list: h.list,
         sender_auth: Some(mail_mime::dmarc_verdict(h.authentication_results.as_deref(), crate::AUTHSERV_ID)),
+        automatic: Some(h.automatic),
         body: Some(FetchedBody {
             text: parsed.text,
             html: parsed.html,

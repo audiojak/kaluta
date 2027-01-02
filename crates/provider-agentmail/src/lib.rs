@@ -414,6 +414,7 @@ fn message_of(record: &wire::Message, raw: Option<&[u8]>) -> FetchedMessage {
         let snippet = snippet(parsed.text.as_deref().or(parsed.html.as_deref()).unwrap_or(""));
         return FetchedMessage {
             sender_auth: None,
+            automatic: None,
             id,
             thread_id,
             label_ids,
@@ -472,6 +473,7 @@ fn message_of(record: &wire::Message, raw: Option<&[u8]>) -> FetchedMessage {
     let text = record.text.clone();
     FetchedMessage {
         sender_auth: None,
+        automatic: None,
         id,
         thread_id,
         label_ids,

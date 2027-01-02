@@ -16,6 +16,12 @@ final class CampaignsStore {
         let more: Bool
     }
 
+    /// A campaign a sheet or a question is about (rename, remove).
+    struct Chosen: Identifiable, Equatable {
+        let campaign: Campaign
+        var id: Int64 { campaign.id }
+    }
+
     private(set) var list: [Campaign] = []
     /// The open campaign and its people, by state.
     private(set) var page: CampaignPage?
@@ -27,6 +33,10 @@ final class CampaignsStore {
     var openAt: CampaignFollowUpStage?
     /// The list the page opens at, when it was reached from a figure on Today.
     var showState: String?
+    /// *Rename…*: the campaign whose new name is being asked for.
+    var renaming: Chosen?
+    /// *Remove from Kaluta…*: the campaign the question is about.
+    var removing: Chosen?
     /// *New Campaign*: its name and aim are being asked for.
     var starting = false
     /// What the last adding of people did, while the first message's
@@ -83,6 +93,8 @@ final class CampaignsStore {
     func reset() {
         list = []
         naming = nil
+        renaming = nil
+        removing = nil
         starting = false
         showState = nil
         added = nil
@@ -123,6 +135,13 @@ final class CampaignsStore {
         case "delayed": "Delayed"
         default: state
         }
+    }
+
+    /// What removing a campaign takes and what it leaves, said before it is done.
+    nonisolated static func removeMessage(_ campaign: Campaign) -> String {
+        let people = campaign.people == 1 ? "its 1 person and their state" : "its \(campaign.people.formatted()) people and their states"
+        return "Kaluta forgets the campaign: \(people), its follow-ups, and anything queued and not yet sent. "
+            + "Your mail stays, with its label, and anyone who asked to stop is still left alone. This cannot be undone."
     }
 
     /// How many are in any of these states.

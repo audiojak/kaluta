@@ -321,3 +321,46 @@ fn the_topmost_authentication_results_is_the_receiving_servers() {
     }
     assert_eq!(dmarc_verdict(Some("mx.google.com 1; DMARC=Pass (p=none)"), "mx.google.com"), SenderAuth::Pass);
 }
+
+/// A delivery failure and an automatic reply are told from the headers
+/// made for saying so (`oagc-n3m3.4`), whichever way the headers arrive.
+#[test]
+fn the_headers_say_when_a_machine_sent_it() {
+    use mail_domain::Automatic;
+    use mail_mime::{parse, parse_headers};
+    let said = |headers: &[(&str, &str)]| parse_headers(headers.iter().copied()).automatic;
+    // A person's reply, whatever its subject says.
+    assert_eq!(said(&[("From", "Ana <ana@example.com>"), ("Subject", "Out of office plans")]), Automatic::No);
+    // RFC 3464: a delivery status report, from any address.
+    let report = "multipart/report; report-type=delivery-status; boundary=\"b\"";
+    assert_eq!(
+        said(&[("From", "it@example.com"), ("Subject", "About your message"), ("Content-Type", report)]),
+        Automatic::Bounce
+    );
+    assert_eq!(
+        said(&[("X-Failed-Recipients", "gone@example.com"), ("Subject", "Mail delivery failed")]),
+        Automatic::Bounce
+    );
+    // A report of something else (a read receipt) is not a failure.
+    let receipt = "multipart/report; report-type=disposition-notification; boundary=\"b\"";
+    assert_eq!(said(&[("Content-Type", receipt)]), Automatic::No);
+    // RFC 3834 and the responders' own marks.
+    assert_eq!(said(&[("Auto-Submitted", "auto-replied"), ("Subject", "Re: Launch day")]), Automatic::Reply);
+    assert_eq!(said(&[("Auto-Submitted", "Auto-Replied; owner-email=\"ben@example.com\"")]), Automatic::Reply);
+    assert_eq!(said(&[("X-Autoreply", "yes")]), Automatic::Reply);
+    assert_eq!(said(&[("X-Autorespond", "Away until Monday")]), Automatic::Reply);
+    assert_eq!(said(&[("Precedence", "auto_reply")]), Automatic::Reply);
+    // Made by a machine, but not in answer to anyone: a receipt, a notification.
+    assert_eq!(said(&[("Auto-Submitted", "auto-generated"), ("Subject", "Your receipt")]), Automatic::No);
+    assert_eq!(said(&[("Auto-Submitted", "no"), ("Precedence", "bulk"), ("X-Autoreply", "no")]), Automatic::No);
+
+    // The same from a whole message, as IMAP gives it.
+    let raw = b"From: Mail Delivery Subsystem <mailer-daemon@example.com>\r\n\
+                To: me@example.com\r\n\
+                Subject: Returned mail\r\n\
+                Content-Type: multipart/report; report-type=delivery-status; boundary=\"x\"\r\n\r\n\
+                --x\r\nContent-Type: text/plain\r\n\r\nThe address was not found.\r\n--x--\r\n";
+    assert_eq!(parse(raw).unwrap().headers.automatic, Automatic::Bounce);
+    let away = b"From: Ben <ben@example.com>\r\nSubject: Re: Launch day\r\nAuto-Submitted: auto-replied\r\n\r\nBack Monday.\r\n";
+    assert_eq!(parse(away).unwrap().headers.automatic, Automatic::Reply);
+}

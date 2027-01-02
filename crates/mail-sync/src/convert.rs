@@ -54,6 +54,7 @@ pub fn to_incoming(m: FetchedMessage) -> IncomingMessage {
         attachments,
         list: m.list,
         sender_auth: m.sender_auth,
+        automatic: m.automatic,
         headers_json: None,
     }
 }

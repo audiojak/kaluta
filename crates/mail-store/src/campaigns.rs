@@ -27,6 +27,10 @@ pub const STATES: [&str; 13] = [
     "left_out",
 ];
 
+/// What Kaluta may read a reply as (`proposed`); `none` is a reply read
+/// with nothing to propose.
+pub const PROPOSED: [&str; 5] = ["agreed", "question", "declined", "asked_to_stop", "none"];
+
 /// The states only the user gives a person.
 pub const USER_STATES: [&str; 5] = ["agreed", "question", "declined", "asked_to_stop", "left_out"];
 
@@ -76,6 +80,25 @@ pub struct RoundItem {
     pub name: String,
     pub state: String,
     pub by_user: bool,
+    /// What Kaluta read their latest reply as, when it has read it and
+    /// the user has given no state: `agreed`, `question`, `declined` or
+    /// `asked_to_stop`. The first three are also `state`; asked to stop
+    /// is only said, until the user confirms it.
+    pub proposed: Option<String>,
+    /// Why, in one line.
+    pub proposed_reason: String,
+}
+
+/// A reply Kaluta has not read yet: a person owed an answer in a running
+/// campaign whose state the user has not given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadReply {
+    pub campaign_id: i64,
+    pub aim: String,
+    pub email: String,
+    /// The conversation the reply is in, and the reply (provider ids).
+    pub thread_id: String,
+    pub message_id: String,
 }
 
 /// What adopting made.
@@ -277,17 +300,21 @@ pub fn refresh(tx: &Transaction, id: i64, now: Millis) -> StoreResult<u32> {
         ),
         [id],
     )?;
-    let mut q = tx.prepare_cached(
-        "SELECT email, message_id, sent_at, state, by_user, handled_at, owed FROM campaign_members
-          WHERE campaign_id = ?1 AND message_id IS NOT NULL AND sent_at IS NOT NULL AND state <> 'left_out'",
-    )?;
-    type Row = (String, String, Millis, String, bool, Option<Millis>, bool);
+    let mut q = tx.prepare_cached(&format!(
+        "SELECT m.email, m.message_id, m.sent_at, m.state, m.by_user, m.handled_at, m.owed,
+                CASE WHEN m.proposed_for = {REPLY_MESSAGE} THEN m.proposed END
+           FROM campaign_members m
+          WHERE m.campaign_id = ?1 AND m.message_id IS NOT NULL AND m.sent_at IS NOT NULL AND m.state <> 'left_out'"
+    ))?;
+    type Row = (String, String, Millis, String, bool, Option<Millis>, bool, Option<String>);
     let rows: Vec<Row> = q
-        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?
+        .query_map([id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?))
+        })?
         .collect::<Result<_, _>>()?;
     let mut changed = 0;
     let mut standings: Vec<(String, Standing)> = Vec::new();
-    for (email, message, sent_at, state, by_user, handled_at, owed) in rows {
+    for (email, message, sent_at, state, by_user, handled_at, owed, proposed) in rows {
         if !standings.iter().any(|(m, _)| *m == message) {
             standings.push((message.clone(), waiting::standing(tx, &message, sent_at)?));
         }
@@ -296,6 +323,15 @@ pub fn refresh(tx: &Transaction, id: i64, now: Millis) -> StoreResult<u32> {
         // on this Mac): the state stays as it was.
         let Some(who) = standing.asked.iter().find(|a| a.email.eq_ignore_ascii_case(&email)) else { continue };
         let (now_state, now_owed) = state_of(standing, who, handled_at);
+        // They answered, and Kaluta has read that answer as an outcome:
+        // that is their state until the user says otherwise. Asked to
+        // stop is never taken from a reading (ADR 0027).
+        let now_state = match proposed.as_deref() {
+            Some(p @ ("agreed" | "question" | "declined")) if matches!(now_state, "to_answer" | "answered") => {
+                PROPOSED.iter().copied().find(|s| *s == p).unwrap_or(now_state)
+            }
+            _ => now_state,
+        };
         // A state the user gave stays; whether they are owed an answer
         // still follows the mail.
         if by_user {
@@ -332,13 +368,77 @@ const REPLY_THREAD: &str = "COALESCE((SELECT t.gmail_id FROM messages x JOIN thr
                                          AND x.internal_date > COALESCE(m.sent_at, 0)
                                        ORDER BY x.internal_date DESC, x.id DESC LIMIT 1), m.thread_id)";
 
+/// A person's latest reply since the campaign's message (the provider's
+/// message id); NULL when they have not written.
+const REPLY_MESSAGE: &str = "(SELECT x.gmail_id FROM messages x
+                               WHERE x.is_sent_by_me = 0 AND x.is_draft = 0
+                                 AND x.from_email = m.email COLLATE NOCASE
+                                 AND x.internal_date > COALESCE(m.sent_at, 0)
+                               ORDER BY x.internal_date DESC, x.id DESC LIMIT 1)";
+
+/// What Kaluta read the latest reply as, for a person whose state the
+/// user has not given: nothing once they write again, or for `none`.
+const READ_AS: &str =
+    "CASE WHEN m.by_user = 0 AND m.proposed <> 'none' AND m.proposed_for = (SELECT x.gmail_id FROM messages x
+                               WHERE x.is_sent_by_me = 0 AND x.is_draft = 0
+                                 AND x.from_email = m.email COLLATE NOCASE
+                                 AND x.internal_date > COALESCE(m.sent_at, 0)
+                               ORDER BY x.internal_date DESC, x.id DESC LIMIT 1) THEN m.proposed END";
+
+/// Replies Kaluta has not read: owed an answer in a running campaign, no
+/// state from the user, and the latest reply not the one last read.
+/// Oldest first, at most `limit`.
+pub fn unread_replies(conn: &Connection, limit: usize) -> StoreResult<Vec<UnreadReply>> {
+    let mut q = conn.prepare_cached(&format!(
+        "SELECT c.id, c.aim, m.email, {REPLY_THREAD}, {REPLY_MESSAGE}
+           FROM campaign_members m JOIN campaigns c ON c.id = m.campaign_id
+          WHERE c.status = 'running' AND m.owed = 1 AND m.by_user = 0 AND m.thread_id IS NOT NULL
+            AND {REPLY_MESSAGE} IS NOT NULL
+            AND COALESCE(m.proposed_for, '') <> {REPLY_MESSAGE}
+          ORDER BY m.state_at, c.id, m.email LIMIT ?1"
+    ))?;
+    let rows = q.query_map([limit as i64], |r| {
+        Ok(UnreadReply {
+            campaign_id: r.get(0)?,
+            aim: r.get(1)?,
+            email: r.get(2)?,
+            thread_id: r.get(3)?,
+            message_id: r.get(4)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Keep what Kaluta read a person's reply (`message_id`) as: one of
+/// [`PROPOSED`], and why. The person's state follows (see [`refresh`]).
+pub fn propose(
+    tx: &Transaction,
+    id: i64,
+    email: &str,
+    message_id: &str,
+    proposed: &str,
+    reason: &str,
+    now: Millis,
+) -> StoreResult<()> {
+    if !PROPOSED.contains(&proposed) {
+        return Err(rusqlite::Error::InvalidParameterName(format!("not a reading of a reply: {proposed}")).into());
+    }
+    tx.execute(
+        "UPDATE campaign_members SET proposed = ?3, proposed_reason = ?4, proposed_for = ?5
+          WHERE campaign_id = ?1 AND email = ?2 AND by_user = 0",
+        params![id, email, proposed, reason, message_id],
+    )?;
+    refresh(tx, id, now)?;
+    Ok(())
+}
+
 /// The replies owed across the running campaigns, for the round: one a
 /// conversation (the one the reply is in), the campaigns oldest first, in
 /// each the reply that has waited longest first.
 pub fn round(conn: &Connection) -> StoreResult<Vec<RoundItem>> {
     let mut q = conn.prepare_cached(&format!(
         "SELECT c.id, c.name, c.aim, {REPLY_THREAD}, m.email, COALESCE(NULLIF(m.name, ''), m.email), m.state,
-                m.by_user
+                m.by_user, {READ_AS}, m.proposed_reason
            FROM campaign_members m JOIN campaigns c ON c.id = m.campaign_id
           WHERE c.status = 'running' AND m.owed = 1 AND m.thread_id IS NOT NULL
           ORDER BY c.created_at, c.id, m.state_at, m.email"
@@ -363,6 +463,8 @@ fn round_item(r: &rusqlite::Row) -> rusqlite::Result<RoundItem> {
         name: r.get(5)?,
         state: r.get(6)?,
         by_user: r.get(7)?,
+        proposed_reason: r.get::<_, Option<String>>(8)?.map_or_else(String::new, |_| r.get(9).unwrap_or_default()),
+        proposed: r.get(8)?,
     })
 }
 
@@ -372,7 +474,8 @@ fn round_item(r: &rusqlite::Row) -> rusqlite::Result<RoundItem> {
 pub fn on_thread(conn: &Connection, thread_id: &str) -> StoreResult<Option<RoundItem>> {
     Ok(conn
         .prepare_cached(&format!(
-            "SELECT c.id, c.name, c.aim, ?1, m.email, COALESCE(NULLIF(m.name, ''), m.email), m.state, m.by_user
+            "SELECT c.id, c.name, c.aim, ?1, m.email, COALESCE(NULLIF(m.name, ''), m.email), m.state, m.by_user,
+                    {READ_AS}, m.proposed_reason
                FROM campaign_members m JOIN campaigns c ON c.id = m.campaign_id
               WHERE m.thread_id = ?1 OR {REPLY_THREAD} = ?1
               ORDER BY c.status = 'ended', m.owed DESC, c.created_at, m.email LIMIT 1"
@@ -514,6 +617,12 @@ pub fn set_label(tx: &Transaction, id: i64, label_id: &str) -> StoreResult<()> {
 pub fn delete(tx: &Transaction, id: i64) -> StoreResult<()> {
     tx.execute("DELETE FROM campaigns WHERE id = ?1", [id])?;
     Ok(())
+}
+
+/// Call a campaign something else. Its label keeps the name it was made
+/// with. Returns whether there is such a campaign.
+pub fn rename(tx: &Transaction, id: i64, name: &str, now: Millis) -> StoreResult<bool> {
+    Ok(tx.execute("UPDATE campaigns SET name = ?2, updated_at = ?3 WHERE id = ?1", params![id, name.trim(), now])? > 0)
 }
 
 /// Say what the campaign is for; `count` is the number it is met at.
@@ -712,6 +821,76 @@ pub(crate) mod tests {
         db.write_blocking(move |tx| set_state(tx, id, "fay@example.com", None, NOW)).unwrap();
         assert!(states(db, id).contains(&("fay@example.com".to_owned(), "to_answer".to_owned())));
         assert!(!db.read_blocking(|c| asked_to_stop(c, "fay@example.com")).unwrap());
+    }
+
+    /// `oagc-kscm.11`: what Kaluta read a reply as is the person's state
+    /// until the user gives one; they stay owed an answer; asked to stop
+    /// is only ever said; and a later reply is read again.
+    #[test]
+    fn what_kaluta_read_a_reply_as_is_the_state_until_the_user_says() {
+        let Store(_, db) = &store("proposed");
+        let threads = asked(db);
+        let id = db.write_blocking(move |tx| adopt(tx, "Design partners", &threads, NOW)).unwrap().id;
+        let unread = |db: &Db| -> Vec<(String, String, String)> {
+            db.read_blocking(|c| unread_replies(c, 10))
+                .unwrap()
+                .into_iter()
+                .map(|u| (u.email, u.thread_id, u.message_id))
+                .collect()
+        };
+        // Ana and Eli are owed an answer; nobody else's mail is read.
+        assert_eq!(
+            unread(db),
+            [
+                ("ana@example.com".to_owned(), "c-ana".to_owned(), "c-ana-1".to_owned()),
+                ("eli@example.com".to_owned(), "c-eli-new".to_owned(), "c-eli-new-0".to_owned()),
+            ]
+        );
+        db.write_blocking(move |tx| propose(tx, id, "ana@example.com", "c-ana-1", "agreed", "She says yes.", NOW))
+            .unwrap();
+        db.write_blocking(move |tx| {
+            propose(tx, id, "eli@example.com", "c-eli-new-0", "asked_to_stop", "He asks not to be written to.", NOW)
+        })
+        .unwrap();
+        assert!(unread(db).is_empty(), "read once");
+        // Ana is agreed, by Kaluta's reading, and still owed an answer.
+        let ana = db.read_blocking(|c| on_thread(c, "c-ana")).unwrap().unwrap();
+        assert_eq!((ana.state.as_str(), ana.by_user, ana.proposed.as_deref()), ("agreed", false, Some("agreed")));
+        assert_eq!(ana.proposed_reason, "She says yes.");
+        assert_eq!(db.read_blocking(round).unwrap().len(), 2);
+        // Eli's reading is only said: his state is the mail's, and the
+        // account has nobody asked to stop.
+        let eli = db.read_blocking(|c| on_thread(c, "c-eli-new")).unwrap().unwrap();
+        assert_eq!((eli.state.as_str(), eli.proposed.as_deref()), ("to_answer", Some("asked_to_stop")));
+        assert!(!db.read_blocking(|c| asked_to_stop(c, "eli@example.com")).unwrap());
+        // Dealt with in the round with nothing said: the reading stays.
+        db.write_blocking(|tx| handle(tx, "c-ana", true, NOW)).unwrap();
+        assert!(states(db, id).contains(&("ana@example.com".to_owned(), "agreed".to_owned())));
+        db.write_blocking(|tx| handle(tx, "c-ana", false, NOW)).unwrap();
+
+        // The user says otherwise with one key: theirs, and no longer Kaluta's.
+        db.write_blocking(move |tx| set_state(tx, id, "ana@example.com", Some("declined"), NOW)).unwrap();
+        let ana = db.read_blocking(|c| on_thread(c, "c-ana")).unwrap().unwrap();
+        assert_eq!((ana.state.as_str(), ana.by_user, ana.proposed), ("declined", true, None));
+        // A reading never overwrites what the user said.
+        db.write_blocking(move |tx| propose(tx, id, "ana@example.com", "c-ana-1", "agreed", "", NOW)).unwrap();
+        assert!(states(db, id).contains(&("ana@example.com".to_owned(), "declined".to_owned())));
+        // Taken back: it follows the mail, which Kaluta has read.
+        db.write_blocking(move |tx| set_state(tx, id, "ana@example.com", None, NOW)).unwrap();
+        assert!(states(db, id).contains(&("ana@example.com".to_owned(), "agreed".to_owned())));
+
+        // She writes again: that reply has not been read, so the reading
+        // no longer stands and it is read again.
+        message(db, "c-ana", 2, "ana@example.com", "", "Re: Would you be a design partner?", -1);
+        db.write_blocking(move |tx| refresh(tx, id, NOW + 2 * DAY)).unwrap();
+        let ana = db.read_blocking(|c| on_thread(c, "c-ana")).unwrap().unwrap();
+        assert_eq!((ana.state.as_str(), ana.proposed), ("to_answer", None));
+        assert_eq!(unread(db).iter().map(|u| u.2.as_str()).collect::<Vec<_>>(), ["c-ana-2"]);
+        // Read with nothing to propose: not read again, and nothing shown.
+        db.write_blocking(move |tx| propose(tx, id, "ana@example.com", "c-ana-2", "none", "", NOW + 2 * DAY)).unwrap();
+        assert!(unread(db).is_empty());
+        assert_eq!(db.read_blocking(|c| on_thread(c, "c-ana")).unwrap().unwrap().proposed, None);
+        assert!(db.write_blocking(move |tx| propose(tx, id, "ana@example.com", "c-ana-2", "maybe", "", NOW)).is_err());
     }
 
     #[test]

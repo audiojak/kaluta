@@ -92,6 +92,30 @@ impl SenderAuth {
     }
 }
 
+/// Whether a message's own headers mark it as sent by a machine in
+/// answer to one of the user's (spec §14.13, ADR 0027 line 6): a delivery
+/// failure, or an automatic reply (away, out of office). `No`: the headers
+/// were read and say neither; what is told from sender and subject still
+/// applies, as it does to mail synced before this was kept.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Automatic {
+    Bounce,
+    Reply,
+    #[default]
+    No,
+}
+
+impl Automatic {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Bounce => "bounce",
+            Self::Reply => "reply",
+            Self::No => "no",
+        }
+    }
+}
+
 impl ListHeaders {
     pub fn is_empty(&self) -> bool {
         self.id.is_none() && self.unsubscribe.is_none() && self.unsubscribe_post.is_none()

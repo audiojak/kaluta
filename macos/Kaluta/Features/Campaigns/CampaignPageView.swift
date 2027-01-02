@@ -109,8 +109,17 @@ private struct CampaignSummary: View {
         let agreed = CampaignsStore.count(campaign, ["agreed"])
         let bounced = CampaignsStore.count(campaign, ["bounced"])
         VStack(alignment: .leading, spacing: Space.l) {
-            if !campaign.aim.isEmpty {
-                Text(campaign.aim).font(TypeRole.reading).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: Space.l) {
+                if !campaign.aim.isEmpty {
+                    Text(campaign.aim).font(TypeRole.reading).fixedSize(horizontal: false, vertical: true)
+                } else if !campaign.running {
+                    Text("Ended").font(TypeRole.reading).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: Space.m)
+                Menu("Campaign") { CampaignActions(campaign: campaign) }
+                    .fixedSize()
+                    .controlSize(.small)
+                    .hoverHelp("Rename this campaign, end it or set it running again, or remove it from Kaluta")
             }
             HStack(alignment: .top, spacing: Space.page) {
                 if let aim = campaign.aimCount {
@@ -217,6 +226,106 @@ private struct CampaignPersonRow: View {
 
     /// Why they were left out, else what they last said.
     private var detail: String { person.note.isEmpty ? person.lastSaid : person.note }
+}
+
+/// The sheets campaigns put over the mail window: naming one made from a
+/// search, starting a new one, renaming, and the question before removing.
+/// One modifier, so the window's own chain stays short enough to compile.
+struct CampaignSheets: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        let campaigns = Bindable(model.campaigns)
+        content
+            .sheet(item: campaigns.naming) { naming in
+                CampaignNameSheet(naming: naming)
+            }
+            .sheet(isPresented: campaigns.starting) {
+                CampaignNewSheet()
+            }
+            .sheet(item: campaigns.renaming) { chosen in
+                CampaignRenameSheet(campaign: chosen.campaign)
+            }
+            // Removing cannot be undone, so it is asked first (ADR 0006).
+            .confirmationDialog(removeTitle, isPresented: removing, presenting: model.campaigns.removing) { chosen in
+                Button("Remove Campaign", role: .destructive) { // no-help: confirmation dialog button
+                    Task { await model.removeCampaign(chosen.id) }
+                }
+            } message: { chosen in
+                Text(CampaignsStore.removeMessage(chosen.campaign))
+            }
+    }
+
+    private var removeTitle: String {
+        "Remove “\(model.campaigns.removing?.campaign.name ?? "")” from Kaluta?"
+    }
+
+    private var removing: Binding<Bool> {
+        Binding(get: { model.campaigns.removing != nil }, set: { if !$0 { model.campaigns.removing = nil } })
+    }
+}
+
+/// What can be done to a campaign as a whole, in the sidebar row's menu
+/// and the page's: rename, end or set running again, remove.
+struct CampaignActions: View {
+    @Environment(AppModel.self) private var model
+    let campaign: Campaign
+
+    var body: some View {
+        Button("Rename…") { model.campaigns.renaming = .init(campaign: campaign) } // no-help: menu
+        if campaign.running {
+            Button("End Campaign") { Task { await model.setCampaign(campaign.id, running: false) } } // no-help: menu
+        } else {
+            Button("Set Running Again") { Task { await model.setCampaign(campaign.id, running: true) } } // no-help: menu
+        }
+        Divider() // menu
+        Button("Remove from Kaluta…", role: .destructive) { // no-help: menu
+            model.campaigns.removing = .init(campaign: campaign)
+        }
+    }
+}
+
+/// *Rename…*: another name for a campaign. Its label in the mail service
+/// keeps the name it was made with.
+struct CampaignRenameSheet: View {
+    @Environment(AppModel.self) private var model
+    let campaign: Campaign
+    @State private var name = ""
+    @State private var error: String?
+    @State private var saving = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Dialog(title: "Rename Campaign",
+               message: "The label on its conversations in your mail service keeps the name it was made with.") {
+            TextField("What to call it", text: $name)
+                .textFieldStyle(.roundedBorder)
+                .focused($focused)
+                .onSubmit { Task { await save() } }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle").font(TypeRole.meta).foregroundStyle(Tone.failure)
+            }
+        } buttons: {
+            CancelButton { model.campaigns.renaming = nil }
+            Button("Rename") { Task { await save() } }
+                .keyboardShortcut(.defaultAction)
+                .disabled(trimmed.isEmpty || trimmed == campaign.name || saving)
+                .hoverHelp("Give the campaign this name (Return)")
+        }
+        .onAppear {
+            name = campaign.name
+            focused = true
+        }
+    }
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
+
+    private func save() async {
+        guard !trimmed.isEmpty, trimmed != campaign.name, !saving else { return }
+        saving = true
+        error = await model.renameCampaign(campaign.id, to: trimmed)
+        saving = false
+    }
 }
 
 /// *Make a Campaign from These*: a name for the campaign a search of Sent
