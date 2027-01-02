@@ -232,7 +232,8 @@ final class AppModel {
     /// tab when there are tabs (`INBOX+IMPORTANT+CATEGORY_SOCIAL`).
     var listMailboxID: String? {
         guard let id = selectedMailboxID, id != Self.tasksMailboxID, id != Self.guideMailboxID,
-              id != Self.factsMailboxID, id != Self.knowsMailboxID, id != Self.contactsMailboxID else { return nil }
+              id != Self.factsMailboxID, id != Self.knowsMailboxID, id != Self.contactsMailboxID,
+              Self.campaignID(mailbox: id) == nil else { return nil }
         var parts = [id]
         if id == "INBOX" {
             if inboxImportantOnly { parts.append("IMPORTANT") }
@@ -545,6 +546,8 @@ final class AppModel {
     let facts: FactsStore
     /// The open account's contacts and what is known about them (spec §14.16).
     let contacts: ContactsStore
+    /// The open account's campaigns (spec §14.17).
+    let campaigns: CampaignsStore
     /// Undo for the user's mail actions, one stack per account (spec §14.6a).
     let undo: MailUndo
     /// The Clean Up window's state (spec §14.12).
@@ -579,6 +582,7 @@ final class AppModel {
         analysis = AnalysisStore(core: core)
         facts = FactsStore(core: core)
         contacts = ContactsStore(core: core)
+        campaigns = CampaignsStore(core: core)
         undo = MailUndo(core: core)
         cleanUp = CleanUpStore(core: core, undo: undo)
         cleanUp.openComposer = { [weak self] in self?.compose($0) }
@@ -652,6 +656,8 @@ final class AppModel {
         if !CoreClient.isRunningTests { indexer?.start() }
         // Anything scheduled to send while Kaluta was not running.
         await sendDueScheduled()
+        // A campaign's queue goes on where it was (spec §14.17).
+        await runCampaignQueue()
         await loadWatched()
     }
 
@@ -814,6 +820,8 @@ final class AppModel {
             // Nor the last account's contacts: they are per account.
             contacts.reset()
             await contacts.load()
+            campaigns.reset()
+            await campaigns.load()
             await checkGuideInvite()
             if let summary = accounts.first(where: { $0.id == accountID }) {
                 accountEmail = summary.email
@@ -1861,7 +1869,10 @@ final class AppModel {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak core, weak self] _ in
             core?.syncNow()
             // A scheduled send's time may have passed while asleep.
-            Task { @MainActor in await self?.sendDueScheduled() }
+            Task { @MainActor in
+                await self?.sendDueScheduled()
+                await self?.runCampaignQueue()
+            }
         }))
         subscriptions.network.pathUpdateHandler = { [weak core] path in
             if path.status == .satisfied { core?.syncNow() }
@@ -1898,6 +1909,10 @@ final class AppModel {
 
         if isTaskList { Task { await tasks.load() } }
         if isContacts { Task { await contacts.load() } }
+        // By the place chosen, not by what the column shows: a search
+        // being left is still set at this moment.
+        campaigns.closePage()
+        if let id = Self.campaignID(mailbox: selectedMailboxID) { Task { await campaigns.loadPage(id) } }
         if selectedMailboxID == "DRAFT" { Task { await loadKalutaWritten() } }
         if isGuide { Task { await guide.load(); await proposalsShown(.rules) } }
         if isFacts { Task { await proposalsShown(.facts) } }
@@ -2084,6 +2099,8 @@ final class AppModel {
             await analysisChanged()
         case .contactsChanged:
             await contactsChanged()
+        case .campaignsChanged:
+            await campaignsChanged()
         case .factsChanged:
             factsRevision += 1
             await facts.load()

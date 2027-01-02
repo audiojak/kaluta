@@ -64,6 +64,12 @@ final class WorkflowSession {
     var writer: WorkflowWriter? {
         didSet { if oldValue !== writer { oldValue?.close() } }
     }
+    /// The campaigns' round: whose reply each conversation is, and the
+    /// state they are in.
+    var campaignReplies: [String: CampaignReply] = [:]
+    /// Asked to stop is said only when the user confirms it (ADR 0027):
+    /// the conversation it is being asked about.
+    var confirmingStop: String?
     /// A task being made on the item's screen (Triage).
     var taskForm: WorkflowTaskForm?
     /// Every task in a Tasks set, finished ones too, by id: the rail.

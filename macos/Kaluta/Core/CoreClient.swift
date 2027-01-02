@@ -931,6 +931,111 @@ final class CoreClient: Sendable {
         try await call { try await core.weekDecided() }
     }
 
+    /// The account's campaigns, running first (spec §14.17).
+    func campaigns() async throws(CoreClientError) -> [Campaign] {
+        try await call { try await core.campaigns() }
+    }
+
+    /// A campaign's page: the campaign and its people, by state.
+    func campaign(_ id: Int64) async throws(CoreClientError) -> CampaignPage {
+        try await call { try await core.campaign(id: id) }
+    }
+
+    /// Make a campaign of the conversations a search finds. Sends nothing.
+    func campaignAdopt(name: String, query: String) async throws(CoreClientError) -> CampaignAdopted {
+        try await call { try await core.campaignAdopt(name: name, query: query) }
+    }
+
+    /// Give a person a state, or with nil hand it back to follow the mail.
+    /// The campaign reply a conversation is, for the round's screen.
+    func campaignReply(_ threadID: String) async throws(CoreClientError) -> CampaignReply? {
+        try await call { try await core.campaignReply(threadId: threadID) }
+    }
+
+    /// Begin a campaign: its name and aim, nobody in it yet, and a first
+    /// message to write and review. Sends nothing.
+    func campaignStart(name: String, aim: String, aimCount: UInt32?) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignStart(name: name, aim: aim, aimCount: aimCount) }
+    }
+
+    /// Add people to a campaign whose first message is under review: from
+    /// a list, a search of the user's mail, or their contacts.
+    func campaignStartAdd(_ id: Int64, source: CampaignPeopleSource,
+                          text: String) async throws(CoreClientError) -> CampaignPeopleAdded {
+        try await call { try await core.campaignStartAdd(id: id, source: source, text: text) }
+    }
+
+    /// Take someone out of a campaign that has not written to them.
+    func campaignStartRemove(_ id: Int64, email: String) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignStartRemove(id: id, email: email) }
+    }
+
+    /// Change a first message's subject: it is approved and read again.
+    func campaignFollowUpSetSubject(_ id: Int64, subject: String) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpSetSubject(id: id, subject: subject) }
+    }
+
+    /// Start reviewing the follow-up a campaign is due, or go on with the
+    /// one under review. Queues nobody and sends nothing.
+    func campaignFollowUpBegin(_ id: Int64) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpBegin(campaignId: id) }
+    }
+
+    func campaignFollowUpSetText(_ id: Int64, text: String) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpSetText(id: id, text: text) }
+    }
+
+    func campaignFollowUpApprove(_ id: Int64) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpApprove(id: id) }
+    }
+
+    func campaignFollowUpSetPart(_ id: Int64, email: String, namePart: String?, line: String?,
+                                 leftOut: Bool?) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call {
+            try await core.campaignFollowUpSetPart(id: id, email: email, namePart: namePart, line: line, leftOut: leftOut)
+        }
+    }
+
+    func campaignFollowUpSetDraft(_ id: Int64, email: String, text: String?) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpSetDraft(id: id, email: email, text: text) }
+    }
+
+    func campaignFollowUpRead(_ id: Int64, email: String) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpRead(id: id, email: email) }
+    }
+
+    func campaignFollowUpPartsShown(_ id: Int64) async throws(CoreClientError) -> CampaignFollowUp {
+        try await call { try await core.campaignFollowUpPartsShown(id: id) }
+    }
+
+    /// Queue a reviewed follow-up; refused, with what is missing, before
+    /// the review is complete. Sends nothing.
+    func campaignFollowUpQueue(_ id: Int64) async throws(CoreClientError) -> CampaignFollowUpQueued {
+        try await call { try await core.campaignFollowUpQueue(id: id) }
+    }
+
+    /// One turn of every open account's campaign queue: at most one message each.
+    func campaignQueueTick(_ settings: CampaignQueueSettings) async throws(CoreClientError) -> CampaignQueueTick {
+        try await call { try await core.campaignQueueTick(settings: settings) }
+    }
+
+    func campaignQueueStatus(_ settings: CampaignQueueSettings) async throws(CoreClientError) -> CampaignQueueStatus {
+        try await call { try await core.campaignQueueStatus(settings: settings) }
+    }
+
+    /// Stop what has not gone; returns how many were not written to.
+    func campaignQueueStop(_ id: Int64) async throws(CoreClientError) -> UInt32 {
+        try await call { try await core.campaignQueueStop(campaignId: id) }
+    }
+
+    func campaignFollowUpDiscard(_ id: Int64) async throws(CoreClientError) {
+        try await call { try await core.campaignFollowUpDiscard(id: id) }
+    }
+
+    func campaignSetState(_ id: Int64, email: String, state: String?) async throws(CoreClientError) {
+        try await call { try await core.campaignSetState(id: id, email: email, state: state) }
+    }
+
     /// Today's open set of `kind`, resumed, or a new one fixed from now.
     func startWorkflow(_ kind: WorkflowKind) async throws(CoreClientError) -> WorkflowSet {
         try await call { try await core.startWorkflow(kind: kind) }
@@ -2421,6 +2526,23 @@ typealias WorkflowOverview = KalutaCore.WorkflowOverview
 typealias WeekFigures = KalutaCore.WeekFigures
 typealias DayFigure = KalutaCore.DayFigure
 typealias SuggestionDecided = KalutaCore.SuggestionDecided
+typealias Campaign = KalutaCore.Campaign
+typealias CampaignPage = KalutaCore.CampaignPage
+typealias CampaignPerson = KalutaCore.CampaignPerson
+typealias CampaignCount = KalutaCore.CampaignCount
+typealias CampaignReply = KalutaCore.CampaignReply
+typealias CampaignAdopted = KalutaCore.CampaignAdopted
+typealias CampaignFollowUp = KalutaCore.CampaignFollowUp
+typealias CampaignFollowUpPerson = KalutaCore.CampaignFollowUpPerson
+typealias CampaignFollowUpDue = KalutaCore.CampaignFollowUpDue
+typealias CampaignFollowUpProgress = KalutaCore.CampaignFollowUpProgress
+typealias CampaignFollowUpQueued = KalutaCore.CampaignFollowUpQueued
+typealias CampaignPeopleSource = KalutaCore.CampaignPeopleSource
+typealias CampaignPeopleAdded = KalutaCore.CampaignPeopleAdded
+typealias CampaignLeftOut = KalutaCore.CampaignLeftOut
+typealias CampaignQueueSettings = KalutaCore.CampaignQueueSettings
+typealias CampaignQueueStatus = KalutaCore.CampaignQueueStatus
+typealias CampaignQueueTick = KalutaCore.CampaignQueueTick
 typealias WorkflowSummary = KalutaCore.WorkflowSummary
 typealias WorthLook = KalutaCore.WorthLook
 typealias WrittenSince = KalutaCore.WrittenSince
@@ -2507,6 +2629,8 @@ enum CoreClientEvent: Sendable, Equatable {
     case factsChanged
     /// Contacts, their items or the tag list changed (spec §14.16).
     case contactsChanged
+    /// A campaign was made, ended, or a person changed state (spec §14.17).
+    case campaignsChanged
     /// An agent mailbox's publishing to a rules server moved on (spec §10.6).
     case rulesPublicationChanged
     case importProgress(ImportStatus)
@@ -2608,6 +2732,8 @@ private extension CoreClientEvent {
             self = .factsChanged
         case .contactsChanged:
             self = .contactsChanged
+        case .campaignsChanged:
+            self = .campaignsChanged
         case .rulesPublicationChanged:
             self = .rulesPublicationChanged
         case let .agentEvents(sessionId, events):

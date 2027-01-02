@@ -61,6 +61,10 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
     case pick1, pick2, pick3
     /// 4 and 5: *Remind me later*'s further times (next month, a day).
     case pick4, pick5
+    /// Y, Q, D and X: the state a campaign's reply puts its person in
+    /// (agreed, a question owed, declined, asked to stop); the same key
+    /// again takes it back (the campaigns' round).
+    case markAgreed, markQuestion, markDeclined, markStop
     /// /: tell Kaluta what to say.
     case tellKaluta
     /// ⇧Return: skip the question Kaluta asked (a [blank] stands for it).
@@ -125,6 +129,10 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
         case .pick4: "4"
         case .pick5: "5"
         case .tellKaluta: "/"
+        case .markAgreed: "Y"
+        case .markQuestion: "Q"
+        case .markDeclined: "D"
+        case .markStop: "X"
         case .skipQuestion: "⇧Return"
         case .attach: "⇧⌘A"
         case .addCc: "⇧⌘C"
@@ -146,6 +154,7 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
         "e": .done, "t": .task, "l": .later, "b": .remind, "s": .skip, "r": .replyNow, "o": .openInFull, "w": .edit, "g": .openInGmail, "a": .replyAll,
         "f": .forward, "p": .previousMessage, "n": .nextMessage, "?": .showKeys,
         "i": .backToInbox, "c": .copyCode, "m": .note,
+        "y": .markAgreed, "q": .markQuestion, "d": .markDeclined, "x": .markStop,
         "1": .pick1, "2": .pick2, "3": .pick3, "4": .pick4, "5": .pick5, "/": .tellKaluta,
     ]
 
@@ -184,6 +193,7 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
         case .done:
             switch kind {
             case .triage, .replies: "Archive"
+            case .campaign: "No answer needed"
             case .tasks, .agents: "Done"
             case .waiting: "Let it go"
             case .reading: "Read, next"
@@ -197,7 +207,7 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
             case .tasks: "Tomorrow"
             case .waiting: "Check again later"
             case .reading: "Keep for later"
-            case .followups: "Tomorrow"
+            case .followups, .campaign: "Tomorrow"
             default: "Later"
             }
         case .remind: "Remind me later"
@@ -228,6 +238,10 @@ enum WorkflowCommand: String, CaseIterable, Identifiable {
         case .pick4: "Fourth choice"
         case .pick5: "Fifth choice"
         case .tellKaluta: "Tell Kaluta what to say"
+        case .markAgreed: "Mark agreed"
+        case .markQuestion: "Mark a question owed"
+        case .markDeclined: "Mark declined"
+        case .markStop: "Mark asked to stop"
         case .skipQuestion: "Skip the question"
         case .attach: "Attach a file"
         case .addCc: "Add Cc"

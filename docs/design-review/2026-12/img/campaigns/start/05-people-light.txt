@@ -1,0 +1,447 @@
+Application | Kaluta
+  Window | Autumn roadmap – 94 people
+            Outline | Sidebar
+                    Heading | Favorites
+                  Button | Today
+                  StaticText | Inbox | 99
+                  StaticText | Starred | 7
+                  StaticText | Sent
+                  StaticText | Tasks | 3
+                  StaticText | Writing Guide | 3
+                  Unknown | New
+                  StaticText | Facts | 2
+                  Unknown | New
+                  StaticText | Contacts | 4
+                  StaticText | What Kaluta Knows
+                  Button | Teach Kaluta | 5
+                  Button | Agents | 1
+                    Heading | Campaigns
+                  StaticText | Autumn roadmap
+                  StaticText | Design partners | 4
+                  StaticText | Spring workshop
+                    Heading | Demo Mailbox
+                  StaticText | Important | 23
+                  StaticText | Drafts
+                  StaticText | Spam
+                  StaticText | Trash
+                  StaticText | Archive
+                  Heading | Customers | 27
+                  StaticText | Hiring | 5
+                  Heading | Marked Important | 20
+                  StaticText | Newsletters | 11
+                  Heading | Projects | 16
+                  StaticText | Receipts | 9
+                  StaticText | Task | 3
+                  StaticText | Travel | 11
+                  StaticText | Waiting
+                    Heading | Routines
+                  Button | Sort important mail, Sorted 12 threads · 1 minute ago
+                  Button | Manage Routines…
+          Heading | Autumn roadmap
+          StaticText | 94 people
+          StaticText | Fifteen customers read the roadmap and say what is missing
+          StaticText | 0 of 15, agreed, of the aim
+          Button | Answer 4 Replies
+          Button | Go On with This Campaign…
+          StaticText | Not sent yet: 93 people wait for your review of the message. Nobody has been written to.
+                    Heading | Not sent, 93
+                  StaticText | Alex Ibrahim, alex.ibrahim@example.net
+                  StaticText | Alex Nguyen, alex.nguyen@example.net
+                  StaticText | Alex Novak, alex.novak@example.net
+                  StaticText | Alex Schmidt, alex.schmidt@example.org
+                  StaticText | Alex Silva, alex.silva@example.org
+                  StaticText | Avery Moreau, avery.moreau@example.net
+                  StaticText | Avery Okafor, avery.okafor@example.com
+                  StaticText | Billing Team, billing@example.net
+                  StaticText | Careers, careers@example.com
+                  StaticText | Casey Ibrahim, casey.ibrahim@example.org
+                  StaticText | Casey Novak, casey.novak@example.com
+                  StaticText | Drew Moreau, drew.moreau@example.net
+                  StaticText | Drew Park, drew.park@example.org
+                  StaticText | Drew Rivera, drew.rivera@example.net
+                  StaticText | Drew Silva, drew.silva@example.net
+                  StaticText | Emerson Chen, emerson.chen@example.com
+                  StaticText | Emerson Novak, emerson.novak@example.org
+                  StaticText | Emerson Park, emerson.park@example.com
+                  StaticText | Emerson Schmidt, emerson.schmidt@example.org
+                  StaticText | Events Team, events@example.org
+                  StaticText | Hayden Mendes, hayden.mendes@example.net
+                  StaticText | Hayden Schmidt, hayden.schmidt@example.com
+                  StaticText | Hayden Schmidt, hayden.schmidt@example.org
+                  StaticText | Hayden Tanaka, hayden.tanaka@example.com
+                  StaticText | Jamie Chen, jamie.chen@example.org
+                  StaticText | Jamie Haddad, jamie.haddad@example.com
+                  StaticText | Jamie Nguyen, jamie.nguyen@example.org
+                  StaticText | Jamie Novak, jamie.novak@example.net
+                  StaticText | Jamie Rivera, jamie.rivera@example.org
+                  StaticText | Jamie Silva, jamie.silva@example.org
+                  StaticText | Jordan Chen, jordan.chen@example.com
+                  StaticText | Jordan Kowalski, jordan.kowalski@example.com
+                  StaticText | Jordan Moreau, jordan.moreau@example.com
+                  StaticText | Jordan Novak, jordan.novak@example.org
+                  StaticText | Jordan Schmidt, jordan.schmidt@example.net
+                  StaticText | Jordan Tanaka, jordan.tanaka@example.net
+                  StaticText | Kendall Haddad, kendall.haddad@example.org
+                  StaticText | Kendall Mendes, kendall.mendes@example.org
+                  StaticText | Kendall Okafor, kendall.okafor@example.net
+                  StaticText | Kendall Silva, kendall.silva@example.com
+                  StaticText | Logan Chen, logan.chen@example.com
+                  StaticText | Logan Kim, logan.kim@example.org
+                  StaticText | Logan Schmidt, logan.schmidt@example.org
+                  StaticText | Morgan Ibrahim, morgan.ibrahim@example.org
+                  StaticText | Morgan Lindqvist, morgan.lindqvist@example.net
+                  StaticText | Morgan Moreau, morgan.moreau@example.net
+                  StaticText | Morgan Park, morgan.park@example.org
+                  StaticText | Parker Chen, parker.chen@example.org
+                  StaticText | Parker Haddad, parker.haddad@example.com
+                  StaticText | Parker Silva, parker.silva@example.com
+                  StaticText | Peyton Ibrahim, peyton.ibrahim@example.net
+                  StaticText | Peyton Lindqvist, peyton.lindqvist@example.net
+                  StaticText | Peyton Schmidt, peyton.schmidt@example.net
+                  StaticText | Quinn Chen, quinn.chen@example.com
+                  StaticText | Quinn Chen, quinn.chen@example.org
+                  StaticText | Quinn Moreau, quinn.moreau@example.com
+                  StaticText | Reese Ibrahim, reese.ibrahim@example.net
+                  StaticText | Reese Moreau, reese.moreau@example.com
+                  StaticText | Reese Schmidt, reese.schmidt@example.net
+                  StaticText | Reese Schmidt, reese.schmidt@example.org
+                  StaticText | Riley Kowalski, riley.kowalski@example.net
+                  StaticText | Riley Schmidt, riley.schmidt@example.com
+                  StaticText | Rowan Ibrahim, rowan.ibrahim@example.com
+                  StaticText | Rowan Ibrahim, rowan.ibrahim@example.net
+                  StaticText | Rowan Schmidt, rowan.schmidt@example.com
+                  StaticText | Rowan Tanaka, rowan.tanaka@example.org
+                  StaticText | Sam Haddad, sam.haddad@example.com
+                  StaticText | Sam Kim, sam.kim@example.com
+                  StaticText | Sam Okafor, sam.okafor@example.org
+                  StaticText | Skyler Chen, skyler.chen@example.net
+                  StaticText | Skyler Nguyen, skyler.nguyen@example.org
+                  StaticText | Skyler Novak, skyler.novak@example.org
+                  StaticText | Skyler Park, skyler.park@example.com
+                  StaticText | Skyler Rivera, skyler.rivera@example.net
+                  StaticText | Status Alerts, alerts@example.net
+                  StaticText | Taylor Haddad, taylor.haddad@example.com
+                  StaticText | Taylor Ibrahim, taylor.ibrahim@example.org
+                  StaticText | Taylor Novak, taylor.novak@example.com
+                  StaticText | Taylor Novak, taylor.novak@example.org
+                  StaticText | Taylor Okafor, taylor.okafor@example.org
+                  StaticText | The Digest, digest@example.org
+                  StaticText | Avery Kim, avery.kim@example.com
+                  StaticText | Jordan Park, jordan.park@example.org
+                  StaticText | Kendall Lindqvist, kendall.lindqvist@example.org
+                  StaticText | Morgan Okafor, morgan.okafor@example.com
+                  StaticText | Peyton Kowalski, peyton.kowalski@example.com
+                  StaticText | Quinn Silva, quinn.silva@example.org
+                  StaticText | Reese Tanaka (pricing), reese.tanaka@example.org
+                  StaticText | Riley Moreau, riley.moreau@example.org
+                  StaticText | Sam Rivera, sam.rivera@example.com
+                  StaticText | Taylor Chen, taylor.chen@example.com
+                  StaticText | Ana Lima, ana.lima@example.com
+                  StaticText | ben.okafor@example.org
+                    Heading | Left out, 1
+                  StaticText | Rafael Quintero, rafael.quintero@example.org, Set by you, Asked not to be written to
+          MenuButton | Choose the agent | Sparkle
+          TextField | Ask Kaluta
+          Button | Send
+        MenuButton | Account: me@example.com. Switch account | Accounts
+      Button | Hide Sidebar
+        MenuButton | Filter | None
+      Button | Check for New Mail
+      Button | New Message
+          Button | Search
+        StaticText | Write to 93 people
+        StaticText | The campaign's first message: a new conversation with each person. Nothing is sent until you have approved the text, read five whole drafts and looked over each person's part.
+        StaticText | The aim, done
+        StaticText | The people, done
+        StaticText | The text, to do
+        StaticText | Whole drafts, to do
+        StaticText | Each person's part, to do
+        RadioGroup | Add people from
+          RadioButton | A List
+          RadioButton | Your Mail
+          RadioButton | Your Contacts
+        StaticText | A search of your mail, as in the search field: label:Customers, or from:example.com. The people of the conversations it finds are added.
+        Button | Add These People
+          StaticText | Added 81 people.
+          StaticText | Alex Ibrahim
+          StaticText | alex.ibrahim@example.net
+          Link | Remove Alex Ibrahim
+          StaticText | Alex Nguyen
+          StaticText | alex.nguyen@example.net
+          Link | Remove Alex Nguyen
+          StaticText | Alex Novak
+          StaticText | alex.novak@example.net
+          Link | Remove Alex Novak
+          StaticText | Alex Schmidt
+          StaticText | alex.schmidt@example.org
+          Link | Remove Alex Schmidt
+          StaticText | Alex Silva
+          StaticText | alex.silva@example.org
+          Link | Remove Alex Silva
+          StaticText | Ana Lima
+          StaticText | ana.lima@example.com
+          Link | Remove Ana Lima
+          StaticText | Avery Kim
+          StaticText | avery.kim@example.com
+          Link | Remove Avery Kim
+          StaticText | Avery Moreau
+          StaticText | avery.moreau@example.net
+          Link | Remove Avery Moreau
+          StaticText | Avery Okafor
+          StaticText | avery.okafor@example.com
+          Link | Remove Avery Okafor
+          StaticText | ben.okafor@example.org
+          Link | Remove ben.okafor@example.org
+          StaticText | Billing Team
+          StaticText | billing@example.net
+          Link | Remove Billing Team
+          StaticText | Careers
+          StaticText | careers@example.com
+          Link | Remove Careers
+          StaticText | Casey Ibrahim
+          StaticText | casey.ibrahim@example.org
+          Link | Remove Casey Ibrahim
+          StaticText | Casey Novak
+          StaticText | casey.novak@example.com
+          Link | Remove Casey Novak
+          StaticText | Drew Moreau
+          StaticText | drew.moreau@example.net
+          Link | Remove Drew Moreau
+          StaticText | Drew Park
+          StaticText | drew.park@example.org
+          Link | Remove Drew Park
+          StaticText | Drew Rivera
+          StaticText | drew.rivera@example.net
+          Link | Remove Drew Rivera
+          StaticText | Drew Silva
+          StaticText | drew.silva@example.net
+          Link | Remove Drew Silva
+          StaticText | Emerson Chen
+          StaticText | emerson.chen@example.com
+          Link | Remove Emerson Chen
+          StaticText | Emerson Novak
+          StaticText | emerson.novak@example.org
+          Link | Remove Emerson Novak
+          StaticText | Emerson Park
+          StaticText | emerson.park@example.com
+          Link | Remove Emerson Park
+          StaticText | Emerson Schmidt
+          StaticText | emerson.schmidt@example.org
+          Link | Remove Emerson Schmidt
+          StaticText | Events Team
+          StaticText | events@example.org
+          Link | Remove Events Team
+          StaticText | Hayden Mendes
+          StaticText | hayden.mendes@example.net
+          Link | Remove Hayden Mendes
+          StaticText | Hayden Schmidt
+          StaticText | hayden.schmidt@example.com
+          Link | Remove Hayden Schmidt
+          StaticText | Hayden Schmidt
+          StaticText | hayden.schmidt@example.org
+          Link | Remove Hayden Schmidt
+          StaticText | Hayden Tanaka
+          StaticText | hayden.tanaka@example.com
+          Link | Remove Hayden Tanaka
+          StaticText | Jamie Chen
+          StaticText | jamie.chen@example.org
+          Link | Remove Jamie Chen
+          StaticText | Jamie Haddad
+          StaticText | jamie.haddad@example.com
+          Link | Remove Jamie Haddad
+          StaticText | Jamie Nguyen
+          StaticText | jamie.nguyen@example.org
+          Link | Remove Jamie Nguyen
+          StaticText | Jamie Novak
+          StaticText | jamie.novak@example.net
+          Link | Remove Jamie Novak
+          StaticText | Jamie Rivera
+          StaticText | jamie.rivera@example.org
+          Link | Remove Jamie Rivera
+          StaticText | Jamie Silva
+          StaticText | jamie.silva@example.org
+          Link | Remove Jamie Silva
+          StaticText | Jordan Chen
+          StaticText | jordan.chen@example.com
+          Link | Remove Jordan Chen
+          StaticText | Jordan Kowalski
+          StaticText | jordan.kowalski@example.com
+          Link | Remove Jordan Kowalski
+          StaticText | Jordan Moreau
+          StaticText | jordan.moreau@example.com
+          Link | Remove Jordan Moreau
+          StaticText | Jordan Novak
+          StaticText | jordan.novak@example.org
+          Link | Remove Jordan Novak
+          StaticText | Jordan Park
+          StaticText | jordan.park@example.org
+          Link | Remove Jordan Park
+          StaticText | Jordan Schmidt
+          StaticText | jordan.schmidt@example.net
+          Link | Remove Jordan Schmidt
+          StaticText | Jordan Tanaka
+          StaticText | jordan.tanaka@example.net
+          Link | Remove Jordan Tanaka
+          StaticText | Kendall Haddad
+          StaticText | kendall.haddad@example.org
+          Link | Remove Kendall Haddad
+          StaticText | Kendall Lindqvist
+          StaticText | kendall.lindqvist@example.org
+          Link | Remove Kendall Lindqvist
+          StaticText | Kendall Mendes
+          StaticText | kendall.mendes@example.org
+          Link | Remove Kendall Mendes
+          StaticText | Kendall Okafor
+          StaticText | kendall.okafor@example.net
+          Link | Remove Kendall Okafor
+          StaticText | Kendall Silva
+          StaticText | kendall.silva@example.com
+          Link | Remove Kendall Silva
+          StaticText | Logan Chen
+          StaticText | logan.chen@example.com
+          Link | Remove Logan Chen
+          StaticText | Logan Kim
+          StaticText | logan.kim@example.org
+          Link | Remove Logan Kim
+          StaticText | Logan Schmidt
+          StaticText | logan.schmidt@example.org
+          Link | Remove Logan Schmidt
+          StaticText | Morgan Ibrahim
+          StaticText | morgan.ibrahim@example.org
+          Link | Remove Morgan Ibrahim
+          StaticText | Morgan Lindqvist
+          StaticText | morgan.lindqvist@example.net
+          Link | Remove Morgan Lindqvist
+          StaticText | Morgan Moreau
+          StaticText | morgan.moreau@example.net
+          Link | Remove Morgan Moreau
+          StaticText | Morgan Okafor
+          StaticText | morgan.okafor@example.com
+          Link | Remove Morgan Okafor
+          StaticText | Morgan Park
+          StaticText | morgan.park@example.org
+          Link | Remove Morgan Park
+          StaticText | Parker Chen
+          StaticText | parker.chen@example.org
+          Link | Remove Parker Chen
+          StaticText | Parker Haddad
+          StaticText | parker.haddad@example.com
+          Link | Remove Parker Haddad
+          StaticText | Parker Silva
+          StaticText | parker.silva@example.com
+          Link | Remove Parker Silva
+          StaticText | Peyton Ibrahim
+          StaticText | peyton.ibrahim@example.net
+          Link | Remove Peyton Ibrahim
+          StaticText | Peyton Kowalski
+          StaticText | peyton.kowalski@example.com
+          Link | Remove Peyton Kowalski
+          StaticText | Peyton Lindqvist
+          StaticText | peyton.lindqvist@example.net
+          Link | Remove Peyton Lindqvist
+          StaticText | Peyton Schmidt
+          StaticText | peyton.schmidt@example.net
+          Link | Remove Peyton Schmidt
+          StaticText | Quinn Chen
+          StaticText | quinn.chen@example.com
+          Link | Remove Quinn Chen
+          StaticText | Quinn Chen
+          StaticText | quinn.chen@example.org
+          Link | Remove Quinn Chen
+          StaticText | Quinn Moreau
+          StaticText | quinn.moreau@example.com
+          Link | Remove Quinn Moreau
+          StaticText | Quinn Silva
+          StaticText | quinn.silva@example.org
+          Link | Remove Quinn Silva
+          StaticText | Reese Ibrahim
+          StaticText | reese.ibrahim@example.net
+          Link | Remove Reese Ibrahim
+          StaticText | Reese Moreau
+          StaticText | reese.moreau@example.com
+          Link | Remove Reese Moreau
+          StaticText | Reese Schmidt
+          StaticText | reese.schmidt@example.net
+          Link | Remove Reese Schmidt
+          StaticText | Reese Schmidt
+          StaticText | reese.schmidt@example.org
+          Link | Remove Reese Schmidt
+          StaticText | Reese Tanaka (pricing)
+          StaticText | reese.tanaka@example.org
+          Link | Remove Reese Tanaka (pricing)
+          StaticText | Riley Kowalski
+          StaticText | riley.kowalski@example.net
+          Link | Remove Riley Kowalski
+          StaticText | Riley Moreau
+          StaticText | riley.moreau@example.org
+          Link | Remove Riley Moreau
+          StaticText | Riley Schmidt
+          StaticText | riley.schmidt@example.com
+          Link | Remove Riley Schmidt
+          StaticText | Rowan Ibrahim
+          StaticText | rowan.ibrahim@example.com
+          Link | Remove Rowan Ibrahim
+          StaticText | Rowan Ibrahim
+          StaticText | rowan.ibrahim@example.net
+          Link | Remove Rowan Ibrahim
+          StaticText | Rowan Schmidt
+          StaticText | rowan.schmidt@example.com
+          Link | Remove Rowan Schmidt
+          StaticText | Rowan Tanaka
+          StaticText | rowan.tanaka@example.org
+          Link | Remove Rowan Tanaka
+          StaticText | Sam Haddad
+          StaticText | sam.haddad@example.com
+          Link | Remove Sam Haddad
+          StaticText | Sam Kim
+          StaticText | sam.kim@example.com
+          Link | Remove Sam Kim
+          StaticText | Sam Okafor
+          StaticText | sam.okafor@example.org
+          Link | Remove Sam Okafor
+          StaticText | Sam Rivera
+          StaticText | sam.rivera@example.com
+          Link | Remove Sam Rivera
+          StaticText | Skyler Chen
+          StaticText | skyler.chen@example.net
+          Link | Remove Skyler Chen
+          StaticText | Skyler Nguyen
+          StaticText | skyler.nguyen@example.org
+          Link | Remove Skyler Nguyen
+          StaticText | Skyler Novak
+          StaticText | skyler.novak@example.org
+          Link | Remove Skyler Novak
+          StaticText | Skyler Park
+          StaticText | skyler.park@example.com
+          Link | Remove Skyler Park
+          StaticText | Skyler Rivera
+          StaticText | skyler.rivera@example.net
+          Link | Remove Skyler Rivera
+          StaticText | Status Alerts
+          StaticText | alerts@example.net
+          Link | Remove Status Alerts
+          StaticText | Taylor Chen
+          StaticText | taylor.chen@example.com
+          Link | Remove Taylor Chen
+          StaticText | Taylor Haddad
+          StaticText | taylor.haddad@example.com
+          Link | Remove Taylor Haddad
+          StaticText | Taylor Ibrahim
+          StaticText | taylor.ibrahim@example.org
+          Link | Remove Taylor Ibrahim
+          StaticText | Taylor Novak
+          StaticText | taylor.novak@example.com
+          Link | Remove Taylor Novak
+          StaticText | Taylor Novak
+          StaticText | taylor.novak@example.org
+          Link | Remove Taylor Novak
+          StaticText | Taylor Okafor
+          StaticText | taylor.okafor@example.org
+          Link | Remove Taylor Okafor
+          StaticText | The Digest
+          StaticText | digest@example.org
+          Link | Remove The Digest
+        StaticText | 93 people
+        Button | Write the Message
+        Button | Discard…
+        Button | Close

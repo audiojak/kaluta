@@ -89,6 +89,12 @@ struct MainWindow: View {
         .sheet(item: Binding(get: { model.guidePrompt }, set: { model.guidePrompt = $0 })) { prompt in
             GuidePromptSheet(prompt: prompt)
         }
+        .sheet(item: Bindable(model.campaigns).naming) { naming in
+            CampaignNameSheet(naming: naming)
+        }
+        .sheet(isPresented: Bindable(model.campaigns).starting) {
+            CampaignNewSheet()
+        }
         .sheet(item: Binding(get: { model.bulkTasks }, set: { if $0 == nil { model.closeBulkTasks() } })) { draft in
             BulkTaskSheet(draft: draft)
         }
@@ -320,6 +326,7 @@ struct MainWindow: View {
         if model.isFacts { return "Facts" }
         if model.isKnows { return "What Kaluta Knows" }
         if model.isContacts { return "Contacts" }
+        if model.isCampaign { return model.campaigns.page?.campaign.name ?? "Campaign" }
         return selectedMailbox.map { LabelTree.leafName($0.name) } ?? "Kaluta"
     }
 
@@ -348,6 +355,9 @@ struct MainWindow: View {
             parts.append(count == 1 ? "1 contact" : "\(count.formatted()) contacts")
             if model.contacts.held > 0 { parts.append("\(model.contacts.held.formatted()) to review") }
             return parts.joined(separator: " · ")
+        }
+        if model.isCampaign {
+            return model.campaigns.page.map { CampaignsStore.subtitle($0.campaign) } ?? ""
         }
         if model.isTaskList {
             if model.tasks.showsDone { return "Done" }
@@ -444,6 +454,8 @@ struct MainWindow: View {
                     ContactsList(store: model.contacts)
                 } else if model.isTaskList {
                     TaskListView()
+                } else if model.isCampaign {
+                    CampaignPageView()
                 } else {
                     ThreadListArea()
                 }

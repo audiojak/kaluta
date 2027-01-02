@@ -47,6 +47,11 @@ guide-ready | -KalutaSnapshotGuidePrompt ready
 facts | -KalutaSnapshotGuide facts
 facts-proposed | -KalutaSnapshotGuide facts-proposed
 contacts-list | -KalutaSnapshotContacts list
+campaign | -KalutaDemoWorkflows YES -KalutaSnapshotMailbox @campaign:1
+campaign-follow-up-text | -KalutaDemoWorkflows YES -KalutaSnapshotMailbox @campaign:1 -KalutaSnapshotFollowUp text
+campaign-follow-up-drafts | -KalutaDemoWorkflows YES -KalutaSnapshotMailbox @campaign:1 -KalutaSnapshotFollowUp drafts
+campaign-follow-up-parts | -KalutaDemoWorkflows YES -KalutaSnapshotMailbox @campaign:1 -KalutaSnapshotFollowUp parts
+wf-campaign | -KalutaDemoWorkflows YES -KalutaSnapshotWorkflow campaign
 contact-page | -KalutaSnapshotContacts page
 contact-ask | -KalutaSnapshotContacts ask
 contact-addtag | -KalutaSnapshotContacts addtag

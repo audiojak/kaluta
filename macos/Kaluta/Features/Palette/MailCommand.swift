@@ -90,6 +90,29 @@ extension AppModel {
                 NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
             },
         ]
+        // From a search of Sent: the conversations become a campaign (spec §14.17).
+        commands.append(MailCommand(id: "make-campaign", title: "Make a Campaign from These…",
+                                    unavailable: campaignUnavailable) { self.nameCampaign() })
+        // A campaign started here: its people, its message, the review (step C8).
+        commands.append(MailCommand(id: "campaign-new", title: "New Campaign…",
+                                    unavailable: newCampaignUnavailable) { self.newCampaign() })
+        // The campaigns' round (spec §14.17): shown once there is a campaign.
+        if !campaigns.list.isEmpty {
+            commands.append(MailCommand(id: "campaign-round", title: "Answer Campaign Replies",
+                                        unavailable: campaignRoundUnavailable) {
+                Task { await self.beginCampaignRound() }
+            })
+            // A follow-up to those who have not answered: reviewed first.
+            commands.append(MailCommand(id: "campaign-follow-up", title: "Follow Up on This Campaign…",
+                                        unavailable: campaignFollowUpUnavailable) {
+                Task { await self.beginCampaignFollowUp() }
+            })
+            // Stop what has not gone (ADR 0006 line 6 as amended).
+            commands.append(MailCommand(id: "campaign-stop", title: "Stop the Campaign Mail Not Yet Sent",
+                                        unavailable: campaignStopUnavailable) {
+                Task { await self.stopCampaignQueue() }
+            })
+        }
         if groupingOffered {
             commands.append(MailCommand(id: "group", title: isGrouped ? "Show the List by Date" : "Group the List by What Is Needed",
                                         keys: "G", listKey: "g", unavailable: groupingUnavailable) { self.toggleGrouping() })

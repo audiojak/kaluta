@@ -51,7 +51,7 @@ The short version. Everything below elaborates on these.
 | Forwarding rules | *(Amendment 2026-11-14, ADR 0021; built 2026-11-14.)* Kaluta proposes a rule when mail from one sender with one subject prefix is always forwarded to one address; an accepted rule forwards new matches automatically or asks each time, as the user chose when accepting it; matching is code in the core, never an agent (§14.15) |
 | Contact facts | *(Amendment 2026-11-25, ADR 0026; built 2026-11-25.)* Facts, open topics, commitments and tags (from a list the user keeps) about each person the user corresponds with, learned from the mail between them (received mail included) by a daily job, off until the user turns it on when first opening Contacts, and by a deep dive the user starts for one contact; high-risk items are held for the user by rules in code the agent cannot lower; used in drafting only when that contact is a recipient; the contact's page also shows the user's waits on them and tasks from their mail, by query (§14.16) |
 | One window | *(Amendment 2026-12-14, ADR 0028; built 2026-12-14.)* The main window is a sidebar and one column; a conversation opens in the list's place; Today is the first page; Esc only closes (§14.3) |
-| Campaigns | *(Amendment 2026-12-14, ADR 0027; decided, not built.)* One ask to many people from the user's own mailbox, each person in one state, sent through one paced queue and followed to an aim by a daily round (§14.17) |
+| Campaigns | *(Amendment 2026-12-14, ADR 0027; built as far as adopting a campaign already sent, its page and its round of replies.)* One ask to many people from the user's own mailbox, each person in one state, sent through one paced queue and followed to an aim by a daily round (§14.17) |
 | Figures over time | *(Amendment 2026-12-14, ADR 0029; decided, not built.)* One row of counts and durations per account per day, compared in words with the week before; never a score (§14.13) |
 | Issue tracking | beads (`bd`) in the repo |
 
@@ -6550,7 +6550,7 @@ writes to from two accounts is two contacts.
   topmost `Authentication-Results` naming `mx.google.com`; other
   providers store nothing, which reads as *none*.
 
-### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; decided, not built)**
+### 14.17 Campaigns **(Amendment 2026-12-14, ADR 0027; built as far as step C9)**
 
 A campaign is one ask to many people, sent as the user from their own
 mailbox and followed to an aim. Detail and screens:
@@ -6587,6 +6587,155 @@ mailbox and followed to an aim. Detail and screens:
 - Counts are shown with their base, and a rate only above a stated base.
 - Not decided: campaigns from agent mailboxes (§7.9); reading the outcome
   from anywhere but mail.
+
+**Built (2026-12-30, step C4).** A campaign is made from a search of
+Sent: *Make a Campaign from These…* (the palette and the Message menu;
+greyed out with the reason unless the search has `in:sent` and found
+something). It reads and sends nothing. Each person the user's message
+in each conversation asked is in it once, in one state worked out from
+what followed, and worked out again on every look until the user sets
+it: *to answer* (they answered, by any route, and the user has not
+written since), *answered*, *no answer yet*, *away* (only an automatic
+reply), *bounced*. The states only the user gives (*agreed*, *a question
+owed*, *declined*, *asked to stop*, *left out*) are kept in the store and
+have no screen yet; they come with the round. *Asked to stop* is kept in
+its own table for the account. The conversations are labelled
+`Campaign/<name>`. Each campaign is a place in the sidebar under
+*Campaigns* (no campaign, no section; the badge counts replies to
+answer); its page shows the aim, the counts with their bases, and the
+people in lists by state, and a person opens their conversation in the
+list's place. Which message in a conversation is the campaign's: the
+campaign began at the earliest of the conversations' last sends, and in
+each conversation it is the user's first message from then on.
+
+**Built (2026-12-30, step C5): the round.** A person is *owed an
+answer* when they wrote after the user last wrote in the campaign's
+conversation with them, or last dealt with them in a round. The round is
+a workflow kind (§14.13) over every running campaign: its set is the
+replies owed when it starts, one a conversation, fixed for the day and
+resumed like any set. It is started from a campaign's page (*Answer N
+Replies*), the palette or the Message menu (*Answer Campaign Replies*);
+it has no card on Today yet and is not in the day's minutes. Each reply
+is read in the conversation it arrived in, which may be a new one. On
+its screen: *Reply* (Return) opens the writer, and the reply ends on its
+own editable screen as every reply does; *No answer needed* (E) and
+*Tomorrow* (L); *Skip for now* (S). Answered or needing none, the
+conversation leaves the Inbox and the person is owed nothing until they
+write again; put off, they are in tomorrow's round. One key says where
+the reply puts its person, and the same key takes it back: Y *agreed*, Q
+*a question owed*, D *declined*, X *asked to stop*, which asks first and
+is then kept for the account. A state the user gave stays when the
+person writes again; they are in the round all the same, marked *Wrote
+again* on the page. The round ends on *That's the round* with where each
+campaign stands (agreed against the aim, still to answer, still to hear
+from). A reply the round holds is in neither Triage nor Replies. Kaluta
+does not yet propose the state from the reply.
+
+**Built (2026-12-30, step C6): the follow-up.** A running campaign is
+*due* a follow-up when people in *No answer yet* have had its last
+message for five days; there are at most two, and each person is at one
+step (the first message, the first follow-up, the second). Those who
+asked to stop, whose state the user set, who bounced or are away are
+never due. The page offers *Follow Up with N People…* (also the palette
+and the Message menu); it starts a review and sends nothing. The review
+is one sheet in three parts, kept if closed and taken up where it was
+left. *The text*: the shared text, changed there and approved as it
+stands; `{name}` is each person's first name, from the campaign's
+conversation or their contact, and where none is known the greeting
+goes without one. *Whole drafts*: five drafts (all of them, when fewer
+go), one at a time, each as it would go and to whom; a change made
+there is that person's alone. *Each person's part*: one page of only
+what differs per person, namely the name they are greeted by, a line of
+their own that only the user writes, and *Leave out*; *Queue for N
+People* is under it and works once the last person has come into view.
+Changing the text takes back its approval and the drafts read; changing
+a person's part or draft makes theirs unread. The store refuses to
+queue a follow-up whose review is not complete and says what is
+missing; nothing else can queue one. Queueing puts each person in
+*Queued*; anyone who answered while it was reviewed is left out, and
+the page says how many. A queued follow-up is sent one person at a
+time, as a reply on the campaign's own message to them, with no Undo
+Send hold. Immediately before each one the core checks: mail was
+checked within the last ten minutes; this campaign has not already
+written this step to them, and no earlier try for them was left
+unfinished; they have not asked to be left alone, in any campaign; the
+user has not given them a state; and nothing has come from them by any
+route since the campaign wrote (an answer in the conversation, one
+under the same subject in a new conversation, a bounce, an automatic
+reply). Any of these and nothing is sent to them: they are counted on
+the page as left out because they answered, left out because they asked
+to stop, or not sent because Kaluta could not check. Stale mail leaves
+them queued for a later try. Queued follow-ups are sent only by the
+account's queue (step C7, below).
+Not yet built: Today's cards.
+
+**Built (2026-12-30, step C7): the queue.** Queued campaign mail goes
+through one queue for the account: one message at a time, about one a
+minute, on weekdays from nine to five in the user's time zone (a
+setting, on by default), and at most the cap in any 24 hours. The cap
+is 50 by default (Settings › General › Campaigns: 20, 50, 100, 200) and
+is counted from what the account sent in the last day, the user's own
+mail included, with what is on its way out; only campaign mail is ever
+held back by it. Over the cap or outside the window the people waiting
+are *Delayed*, the page says until when, and they go on by themselves;
+the count holds across a quit because it is read from the mail, not
+kept. When mail has not been checked in the last ten minutes the queue
+waits and says so. Paced sends are not held for Undo Send, and the
+review's last part says so before queueing; Undo (⌘Z), the page's *Stop
+the N Not Yet Sent* and the command *Stop the Campaign Mail Not Yet Sent*
+take those not yet written to out of the queue, and what went stays
+sent. A stopped follow-up is reviewed again before it can be queued.
+The queue runs while Kaluta is running and the Mac is awake. Not built:
+slowing when bounces rise, and trying again a send the mail service
+refused.
+
+**Built (2026-12-30, step C8): starting a campaign.** *New Campaign…*
+(the palette and the Message menu) asks for a name, the aim in the
+user's words and, optionally, how many agreeing meets it. Making it
+sends nothing. The campaign's first message is then reviewed in one
+sheet of five parts, the aim already given: **the people**, added from
+a list the user pastes ("Name <address>", or addresses by line or
+comma), a search of their mail (the people of the conversations it
+finds) or their contacts, never found by Kaluta; each is in the
+campaign once, at most 2,000, and whoever is not added is listed with
+why (not an address, already in it, the user's own address, asked not
+to be written to); **the text**, with its subject, `{name}` standing
+for each person's first name, and nothing added to it (no tracking,
+links as written); **whole drafts**, five read (each, of fewer than
+five); **each person's part**, their name and an optional line of
+their own, with *Leave out*; then queueing, which is refused until all
+of that is done. Leaving the sheet part-way keeps what was written,
+and the campaign's page offers *Go On with This Campaign…* and says
+nobody has been written to. The first message goes through the queue
+of step C7 as a new conversation with each person alone. Just before
+each send Kaluta checks that this campaign has not already written to
+that person (its own record and the Sent mail) and that they have not
+asked to be left alone or been set aside by the user; a check that
+cannot be made is a send not made. The campaign's label is made when
+it is queued and put on each conversation once the mail service has
+it. Stopping returns those not yet written to to *Not sent*, to be
+reviewed again; discarding a first message nobody was sent removes the
+campaign. The demo holds a campaign begun and not sent. Not built: a
+campaign that begins as replies on conversations already under way
+(adopting one already sent does that), adding people after the first
+message has gone, and starting one from the sidebar or from Ask Kaluta.
+
+**Built (2026-12-30, step C9): campaigns on Today.** Under the day's
+jobs, *Campaigns*: a card for each running campaign, two a row when
+there is room; no running campaign, no section. A card has the
+campaign's name and its outcome (those agreed against the aim's count,
+else those answered of those sent to), which open its page, and three
+figures: replies **to answer today**; **follow-up due** (the people a
+follow-up could be started to now) or, when none is due, **no answer
+yet**; and **bounced**. Each is a count with the people sent to named
+beside it as its base, never a rate, and each opens the campaign's page
+at the list it counts, its first person chosen. A campaign begun and
+not sent says so and has no figures. The replies waiting are **counted
+in the headline's minutes**, and **the line under the headline** says
+how many ("4 replies to your campaigns are waiting") and starts the
+round, which then goes back to Today. The round is the *Next* card only
+when no other job has anything in it; comparing it with the age of the
+other things owed is not built.
 
 ## 15. Security Model and Threat Model
 

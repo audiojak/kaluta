@@ -176,6 +176,9 @@ pub enum CoreEvent {
     /// Contacts, their items or the tag list changed (spec §14.16);
     /// re-read them.
     ContactsChanged,
+    /// A campaign was made, ended, or one of its people changed state
+    /// (spec §14.17); re-read them.
+    CampaignsChanged,
     /// An agent mailbox's publishing to a rules server moved on: pushed,
     /// failed, started or stopped (spec §10.6); re-read its status.
     RulesPublicationChanged,

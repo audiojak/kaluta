@@ -1,0 +1,33 @@
+# Stage C7: the campaign queue. A cap of one message in a day, so the
+# queued follow-up is delayed at once and the page says until when; then
+# the rest are stopped. No send window, so the hour of the run does not
+# change the pictures.
+launch -KalutaWalkMailbox @campaign:1 -KalutaCampaignWindow NO -KalutaCampaignCap 1
+wait 6
+key esc
+wait 2
+press Follow Up with 5 People…
+wait 2
+press Approve the Text
+wait 2
+press Read, Next
+wait 1
+press Read, Next
+wait 1
+press Read, Next
+wait 1
+press Read, Next
+wait 1
+press Read
+wait 2
+shot 01-the-parts-with-pacing
+say 01-the-parts-with-pacing
+press Queue for 5 People
+wait 4
+shot 02-page-delayed
+say 02-page-delayed
+press Not Yet Sent
+wait 3
+shot 03-page-stopped
+say 03-page-stopped
+quit

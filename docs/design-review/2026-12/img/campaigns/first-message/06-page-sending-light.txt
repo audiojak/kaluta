@@ -1,0 +1,71 @@
+Application | Kaluta
+  Window | Spring workshop – 8 people
+            Outline | Sidebar
+                    Heading | Favorites
+                  Button | Today
+                  StaticText | Inbox | 99
+                  StaticText | Starred | 7
+                  StaticText | Sent
+                  StaticText | Tasks | 3
+                  StaticText | Writing Guide | 3
+                  Unknown | New
+                  StaticText | Facts | 2
+                  Unknown | New
+                  StaticText | Contacts | 4
+                  StaticText | What Kaluta Knows
+                  Button | Teach Kaluta | 5
+                  Button | Agents | 1
+                    Heading | Campaigns
+                  StaticText | Design partners | 4
+                  StaticText | Spring workshop
+                    Heading | Demo Mailbox
+                  StaticText | Important | 23
+                  StaticText | Drafts
+                  StaticText | Spam
+                  StaticText | Trash
+                  StaticText | Archive
+                  Heading | Campaign
+                  Heading | Customers | 27
+                  StaticText | Hiring | 5
+                  Heading | Marked Important | 20
+                  StaticText | Newsletters | 11
+                  Heading | Projects | 16
+                  StaticText | Receipts | 9
+                  StaticText | Task | 3
+                  StaticText | Travel | 11
+                  StaticText | Waiting
+                    Heading | Routines
+                  Button | Sort important mail, Sorted 12 threads · 35 seconds ago
+                  Button | Manage Routines…
+          Heading | Spring workshop
+          StaticText | 8 people
+          StaticText | Twenty people come to the spring workshop
+          StaticText | 0 of 20, agreed, of the aim
+          StaticText | 0 of 1, answered, of those sent to
+          Button | Answer 4 Replies
+          StaticText | Queued for 6 people. They are not held for Undo Send: Undo (⌘Z) stops those not yet sent.
+          StaticText | First message: 1 sent · 5 queued
+          StaticText | Sending about one a minute. 2 of 50 sent in the last day.
+          Button | Stop the 5 Not Yet Sent
+          StaticText | Your writing guide is ready: 3 decisions wait in Teach Kaluta
+          Button | Close
+                    Heading | No answer yet, 1
+                  StaticText | Amara Lindqvist, amara.lindqvist@example.com
+                    Heading | Queued, 5
+                  StaticText | Bastien Oyelaran, bastien.oyelaran@example.org
+                  StaticText | Chiara Vandermeer, chiara.vandermeer@example.com
+                  StaticText | Devika Sorensen, devika.sorensen@example.org
+                  StaticText | Emeka Halvorsen, emeka.halvorsen@example.com
+                  StaticText | Greta Maalouf, greta.maalouf@example.com
+                    Heading | Left out, 2
+                  StaticText | f.arceneaux@example.org, Set by you, Left out before it was sent
+                  StaticText | Rafael Quintero, rafael.quintero@example.org, Set by you, Asked not to be written to
+          MenuButton | Choose the agent | Sparkle
+          TextField | Ask Kaluta
+          Button | Send
+        MenuButton | Account: me@example.com. Switch account | Accounts
+      Button | Hide Sidebar
+        MenuButton | Filter | None
+      Button | Check for New Mail
+      Button | New Message
+          Button | Search

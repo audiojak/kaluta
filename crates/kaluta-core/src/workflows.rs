@@ -35,10 +35,12 @@ pub enum WorkflowKind {
     Agents,
     Teach,
     Followups,
+    /// The campaigns' round: the day's replies to them (spec §14.17).
+    Campaign,
 }
 
 impl WorkflowKind {
-    pub const ALL: [WorkflowKind; 8] = [
+    pub const ALL: [WorkflowKind; 9] = [
         WorkflowKind::Triage,
         WorkflowKind::Replies,
         WorkflowKind::Tasks,
@@ -47,6 +49,7 @@ impl WorkflowKind {
         WorkflowKind::Agents,
         WorkflowKind::Teach,
         WorkflowKind::Followups,
+        WorkflowKind::Campaign,
     ];
 
     pub fn key(self) -> &'static str {
@@ -59,6 +62,7 @@ impl WorkflowKind {
             WorkflowKind::Agents => "agents",
             WorkflowKind::Teach => "teach",
             WorkflowKind::Followups => "followups",
+            WorkflowKind::Campaign => "campaign",
         }
     }
 
@@ -70,7 +74,7 @@ impl WorkflowKind {
     fn default_ms(self) -> i64 {
         match self {
             WorkflowKind::Triage => 30_000,
-            WorkflowKind::Replies | WorkflowKind::Tasks | WorkflowKind::Followups => 120_000,
+            WorkflowKind::Replies | WorkflowKind::Tasks | WorkflowKind::Followups | WorkflowKind::Campaign => 120_000,
             WorkflowKind::Waiting | WorkflowKind::Reading | WorkflowKind::Teach => 20_000,
             WorkflowKind::Agents => 30_000,
         }
@@ -503,7 +507,12 @@ impl Core {
                             worth,
                         });
                     }
-                    let next = workflows.iter().find(|w| w.count > 0).map(|w| w.kind);
+                    // The campaigns' round counts in the day's minutes
+                    // (spec §14.17, step C9) and is the next job only when
+                    // no other has anything in it.
+                    let jobs = || workflows.iter().filter(|w| w.kind != WorkflowKind::Campaign);
+                    let round = workflows.iter().find(|w| w.kind == WorkflowKind::Campaign && w.count > 0);
+                    let next = jobs().find(|w| w.count > 0).or(round).map(|w| w.kind);
                     let estimate_secs = workflows.iter().map(|w| w.estimate_secs).sum();
                     let done_today = store::day_summary(c, &today)?
                         .into_iter()
@@ -533,6 +542,10 @@ impl Core {
             Ok(db
                 .write(move |tx| {
                     let today = day_of(now);
+                    // The round is of the mail as it is now.
+                    if kind == WorkflowKind::Campaign {
+                        crate::campaigns::refresh_running(tx, now)?;
+                    }
                     if let Some(open) = store::open_set(tx, kind.key(), &today)? {
                         // A task finished meanwhile shows done (spec §14.13).
                         // Someone answered meanwhile: off the list, and said so.
@@ -561,6 +574,7 @@ impl Core {
                                 store::decide_handled_elsewhere(tx, open.id, now)?
                             }
                             WorkflowKind::Teach => store::decide_taught_elsewhere(tx, open.id, now)?,
+                            WorkflowKind::Campaign => crate::campaigns::decide_dealt_elsewhere(tx, open.id, now)?,
                             _ => 0,
                         };
                         // Reminders that came due meanwhile: up next.
@@ -603,16 +617,20 @@ impl Core {
     ) -> Result<(), CoreError> {
         let db = self.db()?;
         let now = mail_sync::now_millis();
-        runtime::run(async move {
+        let campaign = runtime::run(async move {
             Ok(db
                 .write(move |tx| {
                     store::decide(tx, set_id, &key, &decision, now, millis)?;
                     crate::triage_rules::on_decided(tx, set_id, &key, Some(&decision), now)?;
-                    crate::followups::on_decided(tx, &key, Some(&decision), now)
+                    crate::followups::on_decided(tx, &key, Some(&decision), now)?;
+                    crate::campaigns::on_decided(tx, set_id, &key, Some(&decision), now)
                 })
                 .await?)
         })
         .await?;
+        if campaign {
+            self.account_events().emit(CoreEvent::CampaignsChanged);
+        }
         self.workflows_changed();
         Ok(())
     }
@@ -621,17 +639,21 @@ impl Core {
     pub async fn undo_workflow_decision(&self, set_id: i64, key: String) -> Result<bool, CoreError> {
         let db = self.db()?;
         let now = mail_sync::now_millis();
-        let undone = runtime::run(async move {
+        let (undone, campaign) = runtime::run(async move {
             Ok(db
                 .write(move |tx| {
                     let undone = store::undecide(tx, set_id, &key)?;
                     crate::triage_rules::on_decided(tx, set_id, &key, None, now)?;
                     crate::followups::on_decided(tx, &key, None, now)?;
-                    Ok(undone)
+                    let campaign = crate::campaigns::on_decided(tx, set_id, &key, None, now)?;
+                    Ok((undone, campaign))
                 })
                 .await?)
         })
         .await?;
+        if campaign {
+            self.account_events().emit(CoreEvent::CampaignsChanged);
+        }
         self.workflows_changed();
         Ok(undone)
     }
@@ -776,6 +798,8 @@ fn fresh_set(
             // (*Remind me later*); those still to come wait.
             let due = mail_store::reminders::due(conn, now)?;
             let found = store::triage_new(conn, since, now, MAX_SET, &due)?;
+            // A campaign's replies are its round's, not Triage's (ADR 0027).
+            let found = crate::campaigns::without_round(conn, found)?;
             let ranked = rank(conn, found)?;
             let card = triage_card(&ranked);
             let ordered: Vec<(&store::Candidate, TriageGroup)> = due
@@ -795,6 +819,7 @@ fn fresh_set(
         }
         WorkflowKind::Replies => {
             let found = store::replies_candidates(conn, now, REPLIES_DAYS, MAX_SET)?;
+            let found = crate::campaigns::without_round(conn, found)?;
             Fresh {
                 preview: found.iter().take(5).map(name_of).collect(),
                 keys: found.iter().map(|c| format!("thread:{}", c.thread_id)).collect(),
@@ -853,6 +878,18 @@ fn fresh_set(
         }
         // Agents is the caller's.
         WorkflowKind::Agents => Fresh { keys: vec![], preview: vec![], later: 0, card: None, groups: vec![] },
+        // The replies owed across the running campaigns (spec §14.17);
+        // beyond the set, those still to hear from.
+        WorkflowKind::Campaign => {
+            let round = mail_store::campaigns::round(conn)?;
+            Fresh {
+                preview: round.iter().take(5).map(|r| r.name.clone()).collect(),
+                keys: round.iter().map(|r| format!("thread:{}", r.thread_id)).collect(),
+                later: mail_store::campaigns::still_to_hear(conn)?,
+                card: None,
+                groups: vec![],
+            }
+        }
         // Meetings that deserve a follow-up, newest first (spec §14.14).
         WorkflowKind::Followups => {
             let (keys, preview) = crate::followups::waiting_keys(conn, now)?;
@@ -920,7 +957,7 @@ mod tests {
         }]))
         .unwrap();
         let o = block_on(core.workflow_overview()).unwrap();
-        assert_eq!(o.workflows.len(), 7);
+        assert_eq!(o.workflows.len(), 8, "every kind but Follow-ups, which needs Granola");
         assert_eq!(o.next, Some(WorkflowKind::Triage));
         let triage = summary(&o, WorkflowKind::Triage);
         assert!(triage.count >= 10, "{triage:?}");

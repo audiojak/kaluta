@@ -111,6 +111,19 @@ struct SidebarView: View {
                     }
                 }
             }
+            // Each campaign is a place (spec §14.17); the badge is the
+            // replies to answer. No campaign, no section.
+            if !model.campaigns.list.isEmpty {
+                Section("Campaigns") {
+                    ForEach(model.campaigns.list, id: \.id) { campaign in
+                        Label(campaign.name, systemImage: "point.3.connected.trianglepath.dotted")
+                            .foregroundStyle(campaign.running ? .primary : .secondary)
+                            .badge(Int(campaign.toAnswer))
+                            .tag(AppModel.campaignMailboxID(campaign.id))
+                            .hoverHelp("\(campaign.name): \(CampaignsStore.subtitle(campaign))")
+                    }
+                }
+            }
             Section(model.accountSectionTitle) {
                 ForEach(model.mailboxes.accountMailboxes, id: \.id) { mailbox in
                     MailboxRow(mailbox: mailbox)

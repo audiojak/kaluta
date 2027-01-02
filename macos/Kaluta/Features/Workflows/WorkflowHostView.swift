@@ -16,7 +16,10 @@ struct WorkflowHostView: View {
     var body: some View {
         let actions = model.workflowActions()
         VStack(spacing: 0) {
-            WorkflowHeader(kind: session.kind, progress: session.progress, pill: model.workflowPill(session),
+            // The campaigns' round goes back to where it was begun: Today, or a campaign's page.
+            let back = model.home == .start ? WorkflowKind.triage.backTitle : session.kind.backTitle
+            WorkflowHeader(kind: session.kind, progress: session.progress, backTitle: back,
+                           pill: model.workflowPill(session),
                            keys: session.isFinished ? nil : { session.showsKeys = true }) {
                 model.leaveWorkflow()
             }
@@ -389,6 +392,9 @@ struct WorkflowItemView: View {
             if session.kind == .waiting, let threadID, let wait = session.waits[threadID] {
                 WaitingLine(wait: wait, kind: session.kind)
             }
+            if session.kind == .campaign, let threadID, let reply = session.campaignReplies[threadID] {
+                CampaignReplyLine(session: session, threadID: threadID, reply: reply)
+            }
             if session.kind == .triage || session.kind == .replies, let threadID {
                 if session.kind == .triage, let reminder = session.reminders[threadID],
                    let line = Self.reminderLine(reminder) {
@@ -426,7 +432,7 @@ struct WorkflowItemView: View {
                     let latest = AppModel.shownMessage(detail, session.kind)
                     // The rest of the conversation, one line until opened (C).
                     let others = AppModel.otherMessages(detail, session.kind)
-                    if [.triage, .replies, .tasks, .waiting].contains(session.kind), !others.isEmpty {
+                    if [.triage, .replies, .tasks, .waiting, .campaign].contains(session.kind), !others.isEmpty {
                         ConversationStack(session: session, threadID: detail.thread.id, messages: others,
                                           earlierOnly: others.allSatisfy { $0.date <= latest?.date ?? .max })
                     }
@@ -471,7 +477,7 @@ struct WorkflowItemView: View {
                                 .hoverHelp(HiddenTextNote.summary([hidden]))
                             }
                             // At the top, where a long email cannot push it out of view.
-                            if [.triage, .replies, .tasks, .waiting].contains(session.kind) {
+                            if [.triage, .replies, .tasks, .waiting, .campaign].contains(session.kind) {
                                 Button { Task { await model.performWorkflow(.openInFull) } } label: {
                                     HStack(spacing: Space.s) {
                                         Text("Open the email")
@@ -666,7 +672,7 @@ struct WorkflowItemView: View {
 
     /// Workflows where the user answers the email: its questions are marked.
     static func asksAnswer(_ kind: WorkflowKind) -> Bool {
-        kind == .replies || kind == .tasks
+        kind == .replies || kind == .tasks || kind == .campaign
     }
 
     /// "To: Aniket Shah · Cc: Me"; nil when it went to the user alone.
@@ -1196,6 +1202,12 @@ struct WorkflowEndView: View {
                     if let line = Self.subline(score) {
                         Text(line).font(TypeRole.workflowContent).foregroundStyle(.secondary)
                     }
+                    // Where each campaign of the round stands now.
+                    if session.kind == .campaign {
+                        ForEach(model.campaignRoundLines(session), id: \.self) { line in
+                            Text(line).font(TypeRole.workflowContent).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 .multilineTextAlignment(.center)
                 if let score, !score.counts.isEmpty {
@@ -1211,7 +1223,9 @@ struct WorkflowEndView: View {
                         model.continueAfter(session)
                     }
                 }
-                WorkflowButton(title: "Back to Today", key: "Esc", style: .quiet, kind: session.kind) {
+                // The round goes back to where it was begun: a campaign's page, or Today.
+                WorkflowButton(title: "Back to \(session.kind == .campaign && model.home != .start ? "the campaign" : "Today")", key: "Esc",
+                               style: .quiet, kind: session.kind) {
                     model.leaveWorkflow()
                 }
             }
@@ -1244,6 +1258,7 @@ struct WorkflowEndView: View {
         case .triage: return "Everything new is decided."
         case .tasks: return "Today's tasks are done."
         case .replies: return "Everyone has an answer."
+        case .campaign: return "That's the round."
         case .waiting: return "Nobody is left hanging."
         case .reading: return "The reading is done."
         case .teach: return "Every proposal is decided."
@@ -1326,7 +1341,8 @@ extension AppModel {
     /// it; after Triage, the mail that arrived meanwhile comes first (spec
     /// §14.13, arrivals wait for the end).
     func nextWorkflow(after kind: WorkflowKind) -> WorkflowKind? {
-        guard let overview = workflowOverview else { return nil }
+        // The campaigns' round goes back to the campaign.
+        guard let overview = workflowOverview, kind != .campaign else { return nil }
         if kind == .triage, arrivals(overview) > 0 { return .triage }
         let order = WorkflowKind.all
         let start = (order.firstIndex(of: kind) ?? 0) + 1
@@ -1345,6 +1361,11 @@ extension AppModel {
 
     /// Return at an end: the next workflow, else the start screen.
     func continueAfter(_ session: WorkflowSession) {
+        // The round ends on the campaign's page, brought up to date.
+        if session.kind == .campaign {
+            leaveWorkflow()
+            return
+        }
         let next = nextWorkflow(after: session.kind)
         workflowSession = nil
         if let next { Task { await beginWorkflow(next) } } else { Task { await refreshWorkflowOverview() } }

@@ -57,6 +57,13 @@ struct TodayFiguresTests {
         let quiet = overview([summary(.triage, 0, secs: 0), summary(.teach, 62, secs: 1260)])
         #expect(StartScreenView.next(quiet) == nil)
         #expect(StartScreenView.headline(quiet) == "You're all caught up.", "what Kaluta would learn is not owed")
+        // Replies to the campaigns are mail too, and next when no job has anything.
+        let round = overview(quiet.workflows + [summary(.campaign, 4, secs: 480)])
+        #expect(StartScreenView.next(round) == .campaign && StartScreenView.campaignReplies(round) == 4)
+        #expect(StartScreenView.headline(round) == "About 8 minutes of mail today.")
+        let both = overview(o.workflows + [summary(.campaign, 4, secs: 480)])
+        #expect(StartScreenView.next(both) == .replies && StartScreenView.headline(both) == "About 12 minutes of mail today.")
+        #expect(StartScreenView.jobs(both).count == 5, "the round has no job card: its campaigns have their own")
         let granola = overview(o.workflows + [summary(.followups, 3, secs: 300)])
         #expect(StartScreenView.keysHint(granola) == "Return starts · 1–5 and 8 chooses")
     }

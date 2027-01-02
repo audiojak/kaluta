@@ -39,7 +39,7 @@ fn sort_due(all: Vec<ScheduledSendInfo>, now: i64, grace_ms: i64) -> (Vec<Schedu
 
 impl Core {
     /// The open accounts' ids, to look in each.
-    fn open_account_ids(&self) -> Vec<String> {
+    pub(crate) fn open_account_ids(&self) -> Vec<String> {
         self.open_accounts.read().unwrap_or_else(|e| e.into_inner()).stores.keys().cloned().collect()
     }
 
