@@ -9,15 +9,11 @@ import SwiftUI
 enum ReviewMode: Equatable {
     case rules
     case facts
-    /// Teach Kaluta (spec §14.13): one queue of routine changes, rules and
-    /// facts, grouped by kind.
-    case teach
 
     var title: String {
         switch self {
         case .rules: "Proposed Rules"
         case .facts: "Proposed Facts"
-        case .teach: "Teach Kaluta"
         }
     }
 }
@@ -36,8 +32,6 @@ struct ReviewItem: Identifiable, Equatable {
     let symbol: String
     /// A pattern short of the threshold: shown last, not yet proposed.
     var watching = false
-    /// Its kind's heading in Teach Kaluta's queue.
-    var group = ""
     var id: String { tag }
 
     static func routineTag(_ id: Int64) -> String { "routine:\(id)" }
@@ -65,7 +59,6 @@ extension AppModel {
     /// Done or Esc: back to the page, a category or fact chosen.
     func leaveReview() {
         reviewMode = nil
-        teachSelection = nil
         reviewItems = []
         reviewOutcomes = [:]
         analysis.reviewingRules = false
@@ -76,19 +69,7 @@ extension AppModel {
 
     /// The queue for a page, in the order the user goes down it.
     func reviewQueue(for mode: ReviewMode) -> [ReviewItem] {
-        if mode == .teach {
-            // Routine changes, then the guide's, then facts; what is still
-            // collecting evidence last.
-            let routines = routineProposals.map { p in
-                ReviewItem(tag: ReviewItem.routineTag(p.id), statement: p.statement,
-                           caption: Self.routineCaption(p), symbol: "tray.and.arrow.down", group: "Sorting routine")
-            }
-            let rules = reviewQueue(for: .rules).map { var x = $0; x.group = "Writing guide"; return x }
-            let facts = reviewQueue(for: .facts).map { var x = $0; x.group = "Facts"; return x }
-            let all = routines + rules + facts
-            return all.filter { !$0.watching } + all.filter(\.watching)
-        }
-        return switch mode {
+        switch mode {
         case .rules:
             guide.decisions.map { entry in
                 ReviewItem(tag: AnalysisStore.tag(entry), statement: entry.statement,
@@ -99,19 +80,12 @@ extension AppModel {
                            caption: Self.reviewCaption(proposal, in: self), symbol: proposal.symbol,
                            watching: proposal.watching)
             }
-        case .facts, .teach:
+        case .facts:
             analysis.factProposals.map { proposal in
                 ReviewItem(tag: AnalysisStore.tag(proposal), statement: proposal.headline, caption: proposal.subtitle,
                            symbol: proposal.symbol)
             }
         }
-    }
-
-    /// "From 2 conversations you moved back to the Inbox".
-    static func routineCaption(_ p: RoutineProposalInfo) -> String {
-        let n = p.evidence.count
-        if p.isTriageRule { return "Triage rule · from \(n) suggestion\(n == 1 ? "" : "s") you overruled" }
-        return "Routine change · from \(n) conversation\(n == 1 ? "" : "s") you moved back to the Inbox"
     }
 
     /// Whether an item still waits (it is in the stores), else its outcome.
@@ -132,18 +106,12 @@ extension AppModel {
         get {
             switch reviewMode {
             case .facts: facts.selection
-            case .teach: teachSelection
             default: analysis.selection
             }
         }
         set {
             switch reviewMode {
             case .facts: facts.selection = newValue
-            case .teach:
-                teachSelection = newValue
-                // The rule or fact pages' own detail follows the queue.
-                if let newValue, AnalysisStore.isFactProposalTag(newValue) { facts.selection = newValue }
-                else if let newValue, !newValue.hasPrefix("routine:") { analysis.selection = newValue }
             default: analysis.selection = newValue
             }
         }
@@ -168,12 +136,9 @@ extension AppModel {
     @discardableResult
     func reviewAct(_ action: ReviewAction, on tag: String? = nil) -> Bool {
         guard let tag = tag ?? reviewSelection else { return false }
-        let acted = decideReviewItem(action, tag: tag)
-        // Accept or reject, and the next one waiting comes up (Edit… opens
-        // a sheet and stays). Review mode for rules or facts alone moves on
-        // in their stores, once the decision is made.
-        if acted, action != .edit, reviewMode == .teach { reviewAdvance(from: tag) }
-        return acted
+        // The next one waiting comes up in the rules' or facts' own store,
+        // once the decision is made.
+        return decideReviewItem(action, tag: tag)
     }
 
     private func decideReviewItem(_ action: ReviewAction, tag: String) -> Bool {
@@ -257,13 +222,6 @@ extension AppModel {
     /// of the user's (rules), or every proposed fact.
     func reviewAcceptAll() async {
         switch reviewMode {
-        case .teach:
-            for item in reviewItems where reviewOutcome(of: item) == nil && !item.watching {
-                reviewOutcomes[item.tag] = .accepted
-            }
-            for p in routineProposals { await decideRoutineProposal(p, accept: true) }
-            await acceptAllProposedRules()
-            await decideProposedFacts(analysis.factProposals, accept: true)
         case .rules:
             for item in reviewItems where reviewOutcome(of: item) == nil { reviewOutcomes[item.tag] = .accepted }
             await acceptAllProposedRules()
@@ -271,18 +229,6 @@ extension AppModel {
             for item in reviewItems where reviewOutcome(of: item) == nil { reviewOutcomes[item.tag] = .accepted }
             await decideProposedFacts(analysis.factProposals, accept: true)
         case nil: break
-        }
-    }
-
-    /// After a decision: the next item waiting, below `tag` and then from
-    /// the top (patterns still collecting evidence are not waiting); the
-    /// decided one stays shown when none is left.
-    func reviewAdvance(from tag: String) {
-        let tags = reviewItems.filter { !$0.watching }.map(\.tag)
-        let at = tags.firstIndex(of: tag) ?? tags.count - 1
-        let order = tags.suffix(from: min(at + 1, tags.count)) + tags.prefix(max(at, 0))
-        if let next = order.first(where: { reviewOutcomes[$0] == nil && reviewIsWaiting($0) }) {
-            reviewSelection = next
         }
     }
 
@@ -422,20 +368,9 @@ struct ReviewQueueView: View {
         let waiting = model.reviewItems.filter { !$0.watching }
         let watching = model.reviewItems.filter(\.watching)
         List(selection: Binding(get: { model.reviewSelection }, set: { model.reviewSelection = $0 })) {
-            if mode == .teach {
-                // Teach Kaluta: grouped by kind.
-                ForEach(Self.groups(waiting), id: \.self) { group in
-                    Section(group) {
-                        ForEach(waiting.filter { $0.group == group }) { item in
-                            ReviewQueueRow(item: item, outcome: model.reviewOutcome(of: item)).tag(item.tag)
-                        }
-                    }
-                }
-            } else {
-                // No heading over the queue: the toolbar's title names it.
-                ForEach(waiting) { item in
-                    ReviewQueueRow(item: item, outcome: model.reviewOutcome(of: item)).tag(item.tag)
-                }
+            // No heading over the queue: the toolbar's title names it.
+            ForEach(waiting) { item in
+                ReviewQueueRow(item: item, outcome: model.reviewOutcome(of: item)).tag(item.tag)
             }
             if !watching.isEmpty {
                 Section("Collecting evidence") {
@@ -473,13 +408,6 @@ struct ReviewQueueView: View {
     }
 
     static let focusTries = 5
-
-    /// The kinds present, in the queue's order.
-    static func groups(_ items: [ReviewItem]) -> [String] {
-        var out: [String] = []
-        for item in items where !out.contains(item.group) { out.append(item.group) }
-        return out
-    }
 }
 
 private struct ReviewQueueRow: View {
@@ -1077,7 +1005,6 @@ struct ReviewSummaryView: View {
         switch mode {
         case .rules: "Rules the daily review and learning propose wait here."
         case .facts: "Facts the daily review finds in your mail wait here."
-        case .teach: "Changes Kaluta proposes to your routine, your writing guide and your facts wait here."
         }
     }
 
@@ -1086,7 +1013,6 @@ struct ReviewSummaryView: View {
         let home = switch mode {
         case .rules: "your writing guide"
         case .facts: "your facts"
-        case .teach: "what Kaluta knows"
         }
         var parts: [String] = []
         if accepted > 0 { parts.append("\(accepted) added to \(home)") }

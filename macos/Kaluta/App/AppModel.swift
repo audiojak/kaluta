@@ -482,7 +482,6 @@ final class AppModel {
     var forwardRulesRevision = 0
     /// A forwarding rule being edited from Teach Kaluta.
     var forwardRuleSheet: ForwardRuleSheet?
-    var teachSelection: String?
     /// What the window shows when no review is open (spec §14.13): the start
     /// screen (home) or the mail view.
     var home: WorkflowHome = .start

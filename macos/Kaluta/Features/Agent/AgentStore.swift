@@ -116,6 +116,7 @@ final class AgentStore {
     func loadProviders(refresh: Bool = false) async {
         guard let core else { return }
         providers = await core.agentProviders(refresh: refresh)
+        providersLoaded = true
         // Fall back to whichever agent is ready.
         if !isProviderReady, let ready = providers.first(where: { if case .ready = $0.status { true } else { false } }) {
             providerID = ready.id
@@ -133,9 +134,14 @@ final class AgentStore {
 
     @ObservationIgnored private var lastReadyCheck = Date.distantPast
 
+    /// Whether the agents have been looked for at all. An empty answer is
+    /// an answer: the bar then says the agent is not set up, rather than
+    /// "Looking for…" for as long as the app runs (`oagc-2x9g`).
+    private(set) var providersLoaded = false
+
     /// Why the agent cannot be asked yet, in a line; nil when it can.
     var notReadyReason: String? {
-        Self.notReadyReason(for: provider, named: providerName, loaded: !providers.isEmpty)
+        Self.notReadyReason(for: provider, named: providerName, loaded: providersLoaded)
     }
 
     static func notReadyReason(for provider: AgentProviderInfo?, named name: String, loaded: Bool) -> String? {
