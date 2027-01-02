@@ -258,8 +258,11 @@ final class AppModel {
         if typed.lowercased().contains("tag:"), let core {
             Task {
                 let unknown = (try? await core.unknownSearchTags(typed)) ?? []
-                // Only the answer for what the field says now; a tag still being typed is not unknown yet.
-                if typed == searchText { unknownSearchTags = TagCompletion.partial(in: typed) == nil ? unknown : [] }
+                // Only the answer for what the field says now. A tag still
+                // being typed is not unknown while some tag could complete it.
+                if typed == searchText {
+                    unknownSearchTags = TagCompletion.stillCompleting(typed, tags: contacts.tags) ? [] : unknown
+                }
             }
         } else {
             unknownSearchTags = []

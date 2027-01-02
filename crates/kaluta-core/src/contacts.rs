@@ -1035,6 +1035,45 @@ impl Core {
         .await
     }
 
+    /// Whom *Same Person As…* suggests for a contact: other people's
+    /// addresses under the same display name that the user has written to
+    /// (spec §14.16). Never joined without the user choosing one.
+    pub async fn contact_same_person_suggestions(&self, person_id: i64) -> Result<Vec<ContactSummary>, CoreError> {
+        let db = self.db()?;
+        let own = self.own_addresses().await.unwrap_or_default();
+        runtime::run(async move {
+            Ok(db
+                .read(move |c| {
+                    let tags = store::tags(c)?;
+                    let counts = store::tag_counts(c)?;
+                    let mut out: Vec<ContactSummary> = Vec::new();
+                    for row in store::same_name_addresses(c, person_id)? {
+                        if own.iter().any(|a| a.eq_ignore_ascii_case(&row.email))
+                            || !store::is_person(c, &row.email)?
+                            || out.iter().any(|o| row.person_id.is_some() && o.person_id == row.person_id)
+                        {
+                            continue;
+                        }
+                        let person_tags = match row.person_id {
+                            Some(id) => tags_of(c, id, &tags, &counts)?,
+                            None => Vec::new(),
+                        };
+                        out.push(ContactSummary {
+                            person_id: row.person_id,
+                            name: row.name.clone().unwrap_or_default(),
+                            email: row.email,
+                            tags: person_tags,
+                            held: 0,
+                            latest: row.last_seen,
+                        });
+                    }
+                    Ok(out)
+                })
+                .await?)
+        })
+        .await
+    }
+
     /// The Contacts list: contacts with items or something held, most
     /// recent first, having every tag in `tag_ids`. With `search`, also
     /// any person's address that matches by name or address.

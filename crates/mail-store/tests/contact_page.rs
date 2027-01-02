@@ -129,3 +129,47 @@ fn recent_conversations_and_counts_cover_every_address() {
     let nobody = db.read_blocking(|c| mail_stats(c, &["nobody@example.com".to_string()])).unwrap();
     assert_eq!((nobody.first, nobody.sent, nobody.received), (None, 0, 0));
 }
+
+/// *Same Person As…* suggests (`oagc-7cgk.10`): another address under the
+/// same display name, only if the user has written to it, never one of
+/// the person's own, and never somebody under another name.
+#[test]
+fn the_same_name_at_an_address_written_to_is_suggested_and_nothing_else() {
+    use mail_store::contact_facts::{ensure_person, same_name_addresses};
+    let db = open("same-name");
+    let named = |name: &str, email: &str| EmailAddress::new(Some(name), email);
+    let to = |id: &str, at: i64, who: EmailAddress| IncomingMessage { to: vec![who], ..mail(id, id, at, ME, &[], &[]) };
+    let from = |id: &str, at: i64, who: EmailAddress| IncomingMessage {
+        from: Some(who),
+        ..mail(id, id, at, "x@example.com", &[ME], &[])
+    };
+    let person = db
+        .write_blocking(move |tx| {
+            let mut w = MailWriter::new(tx);
+            for m in [
+                to("s1", 100, named("Reese Carter", REESE)),
+                // Written to, under the same name in another case.
+                to("s2", 200, named("reese carter", "reese@home.example")),
+                // The same name, only ever received from: anyone can type a name.
+                from("r1", 300, named("Reese Carter", "reese@stranger.example")),
+                // Written to, under another name.
+                to("s3", 400, named("Ada Lovelace", ADA)),
+            ] {
+                w.upsert_message(&m)?;
+            }
+            w.finish()?;
+            ensure_person(tx, REESE, 500)
+        })
+        .unwrap();
+    let suggested = |db: &Db| -> Vec<String> {
+        db.read_blocking(move |c| same_name_addresses(c, person)).unwrap().into_iter().map(|a| a.email).collect()
+    };
+    assert_eq!(suggested(&db), ["reese@home.example"]);
+    // Once it is theirs it is not suggested again.
+    db.write_blocking(move |tx| {
+        tx.execute("UPDATE contacts SET person_id = ?1 WHERE email = 'reese@home.example'", [person])?;
+        Ok(())
+    })
+    .unwrap();
+    assert!(suggested(&db).is_empty());
+}

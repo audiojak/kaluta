@@ -167,6 +167,26 @@ pub fn address_row(conn: &Connection, email: &str) -> StoreResult<Option<Address
         .optional()?)
 }
 
+/// Addresses that may be the same person as `person_id`: under the same
+/// display name as one of the person's addresses (whatever its case), not
+/// theirs already, and written to by the user at least once. Most written
+/// to first. A suggestion only: a display name is whatever the sender
+/// typed, so nothing is joined on it (spec §14.16).
+pub fn same_name_addresses(conn: &Connection, person_id: i64) -> StoreResult<Vec<AddressRow>> {
+    Ok(conn
+        .prepare_cached(&format!(
+            "SELECT {ADDRESS_COLUMNS} FROM contacts o
+              WHERE o.sent_count > 0 AND COALESCE(o.person_id, -1) <> ?1
+                AND TRIM(COALESCE(o.name, '')) <> '' AND instr(o.name, '@') = 0
+                AND EXISTS (SELECT 1 FROM contacts mine
+                             WHERE mine.person_id = ?1
+                               AND LOWER(TRIM(mine.name)) = LOWER(TRIM(o.name)))
+              ORDER BY o.sent_count DESC, o.last_seen DESC, o.email LIMIT 5"
+        ))?
+        .query_map([person_id], address)?
+        .collect::<Result<_, _>>()?)
+}
+
 /// The person an address belongs to, if one has been made.
 pub fn person_for_email(conn: &Connection, email: &str) -> StoreResult<Option<i64>> {
     Ok(address_row(conn, email)?.and_then(|a| a.person_id))

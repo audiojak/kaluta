@@ -27,6 +27,9 @@ final class ContactsStore {
     }
 
     private(set) var list: [ContactSummary] = []
+    /// Every contact's name by person, whatever the list is filtered to:
+    /// other pages name a contact by it (What Kaluta Knows; `oagc-7cgk.9`).
+    private(set) var names: [Int64: String] = [:]
     private(set) var tags: [ContactTagInfo] = []
     /// Items held for review, across contacts (the sidebar's count).
     private(set) var held = 0
@@ -80,6 +83,8 @@ final class ContactsStore {
             let list = try await core.contacts(tagIDs: filterTagIDs, search: search)
             let tags = try await core.contactTags()
             let held = try await core.heldContactFactCount()
+            let everyone = filterTagIDs.isEmpty && search.isEmpty ? list : try await core.contacts(tagIDs: [], search: "")
+            names = Dictionary(everyone.compactMap { c in c.personId.map { ($0, c.name) } }, uniquingKeysWith: { a, _ in a })
             self.list = list
             self.tags = tags
             self.held = Int(held)

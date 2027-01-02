@@ -73,9 +73,19 @@ struct ContactLearningSettings: View {
                 .controlSize(.small)
             }
         } else {
+            // A batch that finished with the job off: the one-time offer
+            // is made where it was started (`oagc-7cgk.17`).
+            if Self.offersToKeepLearning(store.learning) { KeepLearningOffer() }
             Button("Learn From Past Mail…") { store.settingsSheet = .pastMail }
                 .hoverHelp("Read all your mail with everyone you wrote to in a number of days; says how much first")
         }
+    }
+
+    /// Whether Settings makes the one-time offer to keep learning: a dive
+    /// has finished, the job is off, and the offer has not been answered.
+    static func offersToKeepLearning(_ learning: ContactLearning?) -> Bool {
+        guard let learning else { return false }
+        return learning.offerAfterDive && !learning.unavailable && !learning.on
     }
 
     /// "Read today: 12 · yesterday: 30".
