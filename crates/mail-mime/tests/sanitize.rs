@@ -225,3 +225,17 @@ fn outlooks_sheet_hidden_in_a_comment_inside_style_is_kept() {
     assert!(out.contains("p.e-MsoNormal, li.e-MsoNormal{margin:0in;font-size:11pt"), "{out}");
     assert!(!out.contains("<!--") && !out.contains("-->"), "{out}");
 }
+
+/// A `style` nested deeper than the CSS parser allows is untrusted input
+/// like any other: it is sanitized, not a panic (RUSTSEC-2026-0756, fixed
+/// in ammonia 4.2.9).
+#[test]
+fn deeply_nested_css_in_a_style_attribute_does_not_panic() {
+    let nested = format!("color: {}red{}", ":is(".repeat(200), ")".repeat(200));
+    let blocks = format!("color: red; {}{}", "{".repeat(200), "}".repeat(200));
+    for style in [nested, blocks] {
+        let html = format!("<p style=\"{style}\">Lunch Tuesday?</p>");
+        let out = mail_mime::sanitize_html(&html);
+        assert!(out.html.contains("Lunch Tuesday?"), "{}", out.html);
+    }
+}
