@@ -1,0 +1,24 @@
+# oagc-7cen: switching to the agent mailbox right after it was seeded, in
+# the same launch, once ended the app. Switch at once, and back and forth.
+launch
+wait 3
+key esc
+key ctrl+2
+wait 2
+shot 01-agent-mailbox
+say 01-agent-mailbox
+key ctrl+1
+wait 1
+key ctrl+2
+key ctrl+1
+key ctrl+2
+wait 2
+key cmd+1
+wait 1
+shot 02-agent-inbox
+say 02-agent-inbox
+key ctrl+1
+wait 2
+shot 03-back
+say 03-back
+quit
